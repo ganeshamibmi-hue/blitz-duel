@@ -51,7 +51,7 @@ function rollRarity() { let r = Math.random() * 100; for (const [k, v] of Object
 // ---------------- shop ----------------
 export function createShop(ctx) {
   const { WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel, thumb } = ctx;
-  const KEY = 'blitzduel_shop1';
+  const KEY = ctx.key || 'blitzduel_shop1';
   let st = { coins: 300, skins: [], wraps: [], chars: ['base'], fins: [], eq: { skin: {}, wrap: {}, char: 'base', fin: {} }, uid: 1 };
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s.coins === 'number') st = Object.assign(st, s, { eq: Object.assign(st.eq, s.eq || {}) }); } catch (e) { }
   // old pattern skins (before skins became real guns): refund them

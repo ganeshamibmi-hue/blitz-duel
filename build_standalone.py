@@ -7,7 +7,9 @@ mods = [('three', 'three.module.js', {}),
         ('models', 'js/models.js', {'../three.module.js': 'three'}),
         ('maps', 'js/maps.js', {'../three.module.js': 'three', './models.js': 'models'}),
         ('shop', 'js/shop.js', {'../three.module.js': 'three'}),
-        ('main', 'js/main.js', {'../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './maps.js': 'maps', './shop.js': 'shop'})]
+        ('p2p', 'js/p2p.js', {}),
+        ('account', 'js/account.js', {}),
+        ('main', 'js/main.js', {'../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './maps.js': 'maps', './shop.js': 'shop', './p2p.js': 'p2p', './account.js': 'account'})]
 blocks = []
 for name, path, deps in mods:
     src = (root / path).read_text(encoding='utf-8').replace('</script', '<\\/script')
@@ -16,7 +18,7 @@ loader = """<script>
 // tiny module loader: each inlined module becomes a blob URL; imports are rewritten to point at them
 (() => {
   const urls = {};
-  for (const name of ['three', 'audio', 'models', 'maps', 'shop', 'main']) {
+  for (const name of ['three', 'audio', 'models', 'maps', 'shop', 'p2p', 'account', 'main']) {
     const el = document.getElementById('mod-' + name), deps = JSON.parse(el.dataset.deps);
     let src = el.textContent;
     for (const [spec, dep] of Object.entries(deps)) src = src.split("'" + spec + "'").join("'" + urls[dep] + "'");

@@ -180,7 +180,7 @@ input[type=range]{accent-color:var(--hot);width:140px;height:28px}
 .item.on{outline:2px solid #2de2c9}.item span{font-size:12px;color:var(--dim)}.item .sw{height:64px;border-radius:7px}
 .sm{padding:6px 10px!important;min-height:0!important;font-size:13px!important}.dim{color:var(--dim);font-size:13px}
 .wsel{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}.wsel button{padding:5px 9px;border-radius:7px;border:1px solid var(--line);background:var(--card);font-size:12px}.wsel button.on{background:#2de2c9;color:#111}
-#tabOnline input{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px;color:inherit;font:inherit}
+#tabAcc textarea{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px;color:inherit;font:12px monospace;word-break:break-all}#tabAcc input,#tabOnline input{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px;color:inherit;font:inherit}
 #netPlayers{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#netPlayers span{padding:5px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px}
 
 .dl{display:inline-flex;align-items:center;text-decoration:none;color:inherit}.dl[hidden]{display:none}
@@ -229,7 +229,7 @@ input[type=range]{accent-color:var(--hot);width:140px;height:28px}
 <div id="menu" class="ov" hidden>
   <div class="panel">
     <div class="brand"><h1>BLITZ <span>DUEL</span></h1><p><b id="mctx" class="ctx">로비</b> 아레나 FPS · 1v1~5v5 봇 대전 · 연습장</p></div>
-    <div class="mtabs" id="mtabs" role="tablist"><button data-t="match" class="on">매치</button><button data-t="load">장비</button><button data-t="shop">상점</button><button data-t="online">온라인</button><button data-t="set">설정</button><span class="coins">🪙 <b class="coinN">0</b></span></div>
+    <div class="mtabs" id="mtabs" role="tablist"><button data-t="match" class="on">매치</button><button data-t="load">장비</button><button data-t="shop">상점</button><button data-t="online">온라인</button><button data-t="set">설정</button><button data-t="acc" id="accTab">👤 게스트</button><span class="coins">🪙 <b class="coinN">0</b></span></div>
     <div id="tabMatch">
       <div class="sect">게임 모드</div><div id="modes"></div>
       <div class="row" style="margin-top:14px">
@@ -253,6 +253,25 @@ input[type=range]{accent-color:var(--hot);width:140px;height:28px}
         <p class="dim" id="netStatus">같은 방 코드를 입력한 친구들과 FFA로 싸워요 (최대 10명). 서버 주소를 비워 두면 서버 없이 이 웹사이트 안의 실시간 방으로 연결돼요 — 친구는 이 게임 링크를 공유받아 Claude에 로그인한 상태로 열면 됩니다.</p>
         <div id="netPlayers"></div>
       </div>
+    </div>
+    <div id="tabAcc" hidden>
+      <div class="sect">계정</div>
+      <div id="accIn" hidden>
+        <p><b id="accName"></b> 님으로 로그인 중이에요. 코인·스킨·캐릭터가 이 계정에 저장돼요.</p>
+        <div class="row actions"><button class="ghost" id="accOut">로그아웃</button><button class="ghost" id="accCopy">계정 코드 복사</button></div>
+        <p class="dim">다른 컴퓨터에서 이어 하려면 계정 코드를 복사해 두었다가 그 컴퓨터의 '계정 코드로 가져오기'에 붙여 넣고 PIN을 입력하세요.</p>
+        <textarea id="accCode" readonly rows="3" style="width:100%" hidden></textarea>
+      </div>
+      <div id="accOutBox">
+        <p class="dim">가입 없이 닉네임과 숫자 PIN만 정하면 돼요. 한 컴퓨터를 여러 명이 같이 써도 계정마다 코인과 아이템이 따로 저장돼요.</p>
+        <div class="row"><div class="grp"><span>닉네임</span><input id="accN" maxlength="12" placeholder="2~12자"></div><div class="grp"><span>PIN (숫자 4~8자리)</span><input id="accP" type="password" inputmode="numeric" maxlength="8" placeholder="••••"></div></div>
+        <div class="row actions" style="margin-top:10px"><button class="big" id="accLogin">로그인</button><button class="ghost" id="accNew">새 계정 만들기</button></div>
+        <div id="accList" class="dim"></div>
+        <div class="sect">계정 코드로 가져오기 (다른 컴퓨터에서 만든 계정)</div>
+        <textarea id="accImp" rows="3" style="width:100%" placeholder="BD1-…"></textarea>
+        <div class="row actions" style="margin-top:8px"><button class="ghost" id="accImport">가져오기 (위의 PIN 칸에 PIN 입력)</button></div>
+      </div>
+      <p id="accMsg" class="dim"></p>
     </div>
     <div id="tabSet" hidden>
       <div class="row">

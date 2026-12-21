@@ -3,6 +3,7 @@ import { A, audioInit, setVol, S, updateListener, stopLoops, audioTick } from '.
 import { M, TX, placeSeg, BUILD, VARIANTS, buildBot, rocketModel, thrownModel, arrowModel } from './models.js';
 import { createMaps, MAP_INFO, LOBBY_MAP, PRACTICE_MAP } from './maps.js';
 import { createShop } from './shop.js';
+import * as ACC from './account.js';
 
 const V3 = THREE.Vector3;
 const $ = id => document.getElementById(id);
@@ -2033,7 +2034,7 @@ function setHudMode() {
 }
 function loadMap(i) { mapInfo = maps.build(i); rebuildEnv(); computeSpawns(); }
 function enterFree(kind) {
-  if (net.ws || net.rm) netClose(true);
+  if (net.ws || net.rm || net.pp) netClose(true);
   stopLoops(); clearWorldObjects(); removeAllBots(); pdmg.length = 0;
   game.mode = 'none'; game.state = kind; game.paused = false;
   loadMap(kind === 'lobby' ? LOBBY_MAP : PRACTICE_MAP);
@@ -2699,7 +2700,7 @@ $('lgrid').addEventListener('click', e => {
 function setMenuTab(t) {
   mtab = t;
   document.querySelectorAll('#mtabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  $('tabMatch').hidden = t !== 'match'; $('tabLoad').hidden = t !== 'load'; $('tabSet').hidden = t !== 'set'; $('tabShop').hidden = t !== 'shop'; if ($('tabOnline')) $('tabOnline').hidden = t !== 'online';
+  $('tabMatch').hidden = t !== 'match'; $('tabLoad').hidden = t !== 'load'; $('tabSet').hidden = t !== 'set'; $('tabShop').hidden = t !== 'shop'; if ($('tabOnline')) $('tabOnline').hidden = t !== 'online'; $('tabAcc').hidden = t !== 'acc'; if (t === 'acc') renderAcc();
   if (t === 'shop' && shop) shop.render();
 }
 $('mtabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMenuTab(b.dataset.t); });
@@ -2831,7 +2832,42 @@ onResize();
 // ================= ONLINE (WebSocket relay; see server/server.js) =================
 const net = { ws: null, on: false, id: 0, room: '', peers: new Map(), sendT: 0, lastW: '' };
 const BLASTS = { 'RPG': ROCKET_BLAST, '수류탄': GRENADE_BLAST, 'C4': C4_BLAST, '지뢰': MINE_BLAST };
-function netSend(m) { if (net.rm) roomSend(m); else if (net.ws && net.ws.readyState === 1) net.ws.send(JSON.stringify(m)); }
+function netSend(m) { if (net.pp) p2pSend(m); else if (net.rm) roomSend(m); else if (net.ws && net.ws.readyState === 1) net.ws.send(JSON.stringify(m)); }
+// ---- serverless transport for a plain static website (e.g. GitHub Pages): players connect to each other
+// directly (WebRTC); free public relays are only used to find each other. No accounts, no server to run.
+const P2P_APP = 'blitz-duel-fps-v1';
+const ppLabel = id => id === RM_ME ? net.pp.me : ([...net.pp.ids].find(([, i]) => i === id) || [null])[0];
+const ppId = lab => (lab && lab === net.pp.me) ? RM_ME : (lab && net.pp.ids.get(lab)) || 0;
+function p2pStatus() { const P = net.pp; if (P) netStatus(`방 "${net.room}" · ${net.peers.size + 1}명 접속 중 — 친구가 같은 방 코드로 들어오면 자동으로 연결돼요`); }
+function p2pSend(m) {
+  const P = net.pp; if (!P || !P.send) return;
+  const x = { ...m }; if ('to' in x) x.to = ppLabel(x.to); if ('by' in x) x.by = ppLabel(x.by);
+  if (m.t === 'hit') { if (x.to) P.send(x, x.to); } else P.send(x);
+}
+async function p2pJoin(name, code) {
+  const P = net.pp = { room: null, me: '', ids: new Map(), next: 0, send: null };
+  netStatus('온라인 연결 준비 중…');
+  let mod; try { mod = await import('./p2p.js'); } catch (e) { if (net.pp === P) net.pp = null; netStatus('온라인 기능을 불러오지 못했어요. 인터넷 연결을 확인하세요.'); return; }
+  if (net.pp !== P) return;
+  let room; try { room = mod.joinRoom({ appId: P2P_APP }, roomName(code)); } catch (e) { net.pp = null; netStatus('방 참가 실패: ' + (e && e.message || e)); return; }
+  P.room = room;
+  const act = room.makeAction('g');
+  P.send = (m, target) => act.send(m, target ? { target } : undefined).catch(() => { });
+  room.getSelf().then(s => { if (s) P.me = s.peerId; }).catch(() => { });
+  room.onError && room.onError(e => console.warn('p2p', e && e.code, e && e.message));
+  room.onPeerJoin(({ peerId }) => { if (net.pp === P) P.send({ t: 'hello', nm: player.name }, peerId); });
+  room.onPeerLeave(({ peerId }) => { if (net.pp !== P) return; const id = P.ids.get(peerId); if (id) { P.ids.delete(peerId); netOn({ t: 'left', id }); } p2pStatus(); });
+  act.onMessage((m, ctx) => {
+    if (net.pp !== P || !m || typeof m !== 'object' || !ctx) return;
+    const peerId = ctx.peerId; let id = P.ids.get(peerId);
+    if (m.t === 'hello') { if (!id) { if (net.peers.size >= 9) return; id = ++P.next; P.ids.set(peerId, id); netOn({ t: 'join', id, name: String(m.nm || '플레이어').slice(0, 12) }); P.send({ t: 'hello', nm: player.name }, peerId); } p2pStatus(); return; }
+    if (!id || !['st', 'fire', 'boom', 'hit', 'died'].includes(m.t)) return;
+    const x = { ...m, id }; if ('to' in m) x.to = ppId(m.to); if ('by' in m) x.by = ppId(m.by);
+    try { netOn(x); } catch (err) { console.error(err); }
+  });
+  player.name = name; net.room = code; net.id = RM_ME; net.on = true; $('netLeave').hidden = false; $('netJoin').hidden = true;
+  enterOnline(roomMap(code)); p2pStatus();
+}
 // ---- built-in transport: the website's own real-time room (no server to run) ----
 // State and a short rolling log of events ride in each player's presence, so everyone who can open the page can play.
 const RM_ME = 999;
@@ -2887,11 +2923,20 @@ async function roomJoin(name, code) {
 function netStatus(t) { const e = $('netStatus'); if (e) e.textContent = t; }
 function netDefaultUrl() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host; }
 function netJoin() {
-  if (net.ws || net.rm) return;
+  if (net.ws || net.rm || net.pp) return;
   const name = ($('netName').value || '').trim().slice(0, 12) || '플레이어', room = ($('netRoom').value || '').trim().slice(0, 10) || 'public';
   try { localStorage.setItem('blitzduel_net', JSON.stringify({ url: $('netUrl').value, name, room })); } catch (e) { }
-  if (!($('netUrl').value || '').trim() && window.claude && typeof window.claude.use === 'function') { roomJoin(name, room); return; }
-  const url = ($('netUrl').value || '').trim() || netDefaultUrl();
+  if (!($('netUrl').value || '').trim()) {
+    if (window.claude && typeof window.claude.use === 'function') { roomJoin(name, room); return; }
+    // our own Node server answers /health: use its WebSocket relay; any other host (static site, file) goes peer-to-peer
+    if (location.protocol === 'file:') { p2pJoin(name, room); return; }
+    net.pp = { probing: true }; netStatus('연결 방식 확인 중…');
+    fetch('/health', { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '').then(h => { net.pp = null; if (String(h).trim() === 'ok') wsJoin(name, room, netDefaultUrl()); else p2pJoin(name, room); });
+    return;
+  }
+  wsJoin(name, room, ($('netUrl').value || '').trim());
+}
+function wsJoin(name, room, url) {
   if (!/^wss?:\/\//.test(url) || /^wss?:\/\/(null)?$/.test(url)) { netStatus('서버 주소가 올바르지 않아요 (예: wss://my-server.onrender.com)'); return; }
   netStatus('연결 중… ' + url);
   let ws; try { ws = new WebSocket(url); } catch (e) { netStatus('연결 실패: ' + e.message); return; }
@@ -2901,7 +2946,7 @@ function netJoin() {
   ws.onclose = () => { const was = net.on; net.ws = null; net.on = false; for (const b of [...bots]) if (b.net) removeNetPeer(b.net); net.peers.clear(); $('netLeave').hidden = true; $('netJoin').hidden = false; if (was && game.mode === 'online') { message('연결 끊김', '로비로 돌아갑니다', 2); enterFree('lobby'); } };
   ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } try { netOn(m); } catch (e) { console.error(e); } };
 }
-function netClose(quiet) { const ws = net.ws, R = net.rm; net.on = false; net.rm = null; if (R) { R.unsub.forEach(f => { try { f(); } catch (e) { } }); if (R.room) R.room.leave().catch(() => { }); } if (ws) { ws.onclose = null; try { ws.close(); } catch (e) { } } net.ws = null; for (const b of [...bots]) if (b.net) removeNetPeer(b.net); net.peers.clear(); $('netLeave').hidden = true; $('netJoin').hidden = false; if (!quiet) netStatus('연결을 끊었어요.'); }
+function netClose(quiet) { const ws = net.ws, R = net.rm, PP = net.pp; net.on = false; net.rm = null; net.pp = null; if (PP && PP.room) PP.room.leave().catch(() => { }); if (R) { R.unsub.forEach(f => { try { f(); } catch (e) { } }); if (R.room) R.room.leave().catch(() => { }); } if (ws) { ws.onclose = null; try { ws.close(); } catch (e) { } } net.ws = null; for (const b of [...bots]) if (b.net) removeNetPeer(b.net); net.peers.clear(); $('netLeave').hidden = true; $('netJoin').hidden = false; if (!quiet) netStatus('연결을 끊었어요.'); }
 function addNetPeer(id, name) {
   if (net.peers.has(id)) return net.peers.get(id);
   const b = makeBot({ team: 100 + id, name, color: FFA_COL[id % FFA_COL.length], accent: 0xffffff, pos: new V3(0, -50, 0) });
@@ -2991,7 +3036,24 @@ if (!window.claude) netStatus('같은 방 코드를 입력한 친구들과 FFA�
 $('netJoin').addEventListener('click', netJoin);
 $('netLeave').addEventListener('click', () => { netClose(); enterFree('lobby'); openMenu('online'); });
 
-shop = createShop({ WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel: setWeaponModel, thumb: k => thumbs[k] });
+// ---- in-game account (no server, no sign-up) ----
+function renderAcc() {
+  const n = ACC.currentAccount(); $('accTab').textContent = '👤 ' + (n || '게스트');
+  $('accIn').hidden = !n; $('accOutBox').hidden = !!n; $('accName').textContent = n;
+  const l = ACC.list(); $('accList').textContent = l.length ? '이 컴퓨터의 계정: ' + l.join(', ') : '';
+}
+const accMsg = t => { $('accMsg').textContent = t; };
+async function accDo(fn) { const err = await fn(); if (err) { accMsg(err); S.empty && S.empty(); return; } accMsg('완료! 다시 불러오는 중…'); setTimeout(() => location.reload(), 300); }
+$('accLogin').addEventListener('click', () => accDo(() => ACC.login($('accN').value, $('accP').value)));
+$('accNew').addEventListener('click', () => accDo(() => ACC.register($('accN').value, $('accP').value)));
+$('accImport').addEventListener('click', () => accDo(() => ACC.importCode($('accImp').value, $('accP').value)));
+$('accOut').addEventListener('click', () => accDo(async () => { ACC.logout(); return ''; }));
+$('accCopy').addEventListener('click', () => { const c = ACC.exportCode(), ta = $('accCode'); ta.hidden = false; ta.value = c; ta.select(); try { navigator.clipboard.writeText(c).then(() => accMsg('계정 코드를 복사했어요'), () => accMsg('위 코드를 직접 복사하세요')); } catch (e) { accMsg('위 코드를 직접 복사하세요'); } });
+$('accP').addEventListener('keydown', e => { if (e.key === 'Enter') $('accLogin').click(); });
+renderAcc();
+if (ACC.currentAccount()) $('netName').value = ACC.currentAccount();
+
+shop = createShop({ key: ACC.shopKey(), WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel: setWeaponModel, thumb: k => thumbs[k] });
 loadMap(LOBBY_MAP);
 thumbs = makeThumbs();
 setQualMode(qual.mode);
