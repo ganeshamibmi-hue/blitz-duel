@@ -26,6 +26,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 #top .mid{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 16px;background:#0d1016e0;border-radius:6px;min-width:120px}
 #rnd{font-size:12px;color:var(--dim);font-weight:700}#clock{font:700 20px/1.1 "Chakra Petch",monospace}
 #pips{display:flex;gap:3px;margin-top:3px}#pips i{width:10px;height:4px;border-radius:2px;background:#ffffff22}#pips i.me{background:var(--teal)}#pips i.en{background:var(--hot)}
+#chat{position:fixed;left:24px;bottom:96px;width:min(420px,60vw);z-index:70;display:flex;flex-direction:column;gap:4px;pointer-events:none;font-size:14px}
+#chatLog{display:flex;flex-direction:column;gap:3px;max-height:220px;overflow:hidden;justify-content:flex-end}
+#chatLog div{background:#0d1016b8;padding:4px 9px;border-radius:6px;color:#e9edf3;word-break:break-word;transition:opacity .6s}
+#chatLog div.old{opacity:0}#chat.open #chatLog div.old{opacity:1}
+#chatLog b{color:#2de2c9;margin-right:6px}#chatLog .sys{color:#ffd166}#chatLog .err{color:#ff8a7a}#chatLog .me b{color:#ffb020}
+#chatSug{display:flex;flex-direction:column;gap:2px}#chatSug div{background:#1b2230ee;padding:4px 9px;border-radius:6px;color:#9fb0c4;font-family:monospace}#chatSug div.top{color:#fff;outline:1px solid #2de2c9}
+#chatIn{pointer-events:auto;background:#0d1016ee;border:1px solid #2de2c9;border-radius:6px;padding:8px 10px;color:#fff;font:inherit;outline:none}
+#admBadge{position:fixed;top:12px;left:50%;transform:translateX(-50%) translateY(46px);z-index:30;background:#ff3b3b;color:#fff;font-weight:900;font-size:12px;padding:3px 10px;border-radius:99px;letter-spacing:.08em;pointer-events:none}
+#admBox{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:#0008}
+#admBox>div{background:#141922;border:1px solid #2de2c9;border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:10px;min-width:280px}
+#admBox input{background:#0d1016;border:1px solid #39424f;border-radius:8px;padding:10px;color:#fff;font:20px monospace;letter-spacing:.3em;text-align:center}
 #feed{position:absolute;top:16px;right:16px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
 #feed div{background:#0d1016d0;padding:5px 12px;border-radius:5px;font-size:14px;font-weight:700;animation:fin .25s ease-out}
 #feed .k{color:var(--teal)}#feed .d{color:var(--hot)}#feed em{font-style:normal;color:#ffd166;margin-left:6px;font-size:12px}
@@ -199,6 +210,9 @@ input[type=range]{accent-color:var(--hot);width:140px;height:28px}
 <body>
 <canvas id="c" tabindex="0"></canvas>
 
+<div id="chat"><div id="chatLog"></div><div id="chatSug"></div><input id="chatIn" maxlength="120" autocomplete="off" spellcheck="false" placeholder="메시지 입력 (Enter 전송 · Esc 닫기)" hidden></div>
+<div id="admBadge" hidden>ADMIN</div>
+<div id="admBox" hidden><div><b>어드민 권한 코드</b><input id="admCode" type="password" inputmode="numeric" maxlength="12" autocomplete="off"><span class="dim" id="admMsg">코드를 입력하고 Enter</span></div></div>
 <div id="hud">
   <div id="flashOv"></div><div id="healv"></div>
   <div id="top">

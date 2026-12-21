@@ -52,3 +52,8 @@ Railway, Fly.io, Glitch, 개인 VPS 등 Node 18+ 를 실행할 수 있는 곳이
 - `js/shop.js` — 코인·상점·스킨·래핑·캐릭터·피니셔
 - `server/server.js` — 온라인 서버 (정적 파일 + WebSocket 중계)
 - `build_standalone.py` — 단일 HTML 파일 빌드
+
+## 채팅 · 어드민
+- Enter(또는 /)로 채팅. 온라인 방에서는 같은 방 사람들에게 보입니다.
+- Ctrl+Shift+Alt+C → 어드민 코드 입력 → 현재 계정에 영구 어드민 권한.
+- 채팅에 `/admin activate` / `/admin deactivate`. 명령어: `/set.damage@숫자`, `/set.damage@original`, `/set.HP@숫자`, `/set.jump@숫자`, `/set.speed@숫자`, `/@X-ray`, `/@disX-ray`, `/@fly`, `/@disfly`, `/kill.닉네임`, `/@TP.닉네임`, `/@invisiable`, `/@visiable`, `/@aimbot`, `/@disaimbot`. 띄어쓰기·대소문자 무시, Tab으로 추천 명령어 자동완성.

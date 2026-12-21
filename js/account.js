@@ -17,6 +17,10 @@ const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, 
 const sum = s => { let h = 7; for (const c of s) h = (h * 131 + c.charCodeAt(0)) >>> 0; return h.toString(36).slice(-4); };
 const okPin = p => /^\d{4,8}$/.test(p);
 
+const ADMK = 'blitzduel_admins';
+const admins = () => { try { return JSON.parse(ls.get(ADMK)) || []; } catch (e) { return []; } };
+export const isAdmin = () => admins().includes(currentAccount() || '#guest');
+export function grantAdmin() { const a = admins(), k = currentAccount() || '#guest'; if (!a.includes(k)) { a.push(k); ls.set(ADMK, JSON.stringify(a)); } }
 export function list() { return Object.keys(all()); }
 export async function register(name, pin) {
   name = clean(name); if (name.length < 2) return '닉네임은 2~12자로 정해 주세요';
@@ -34,7 +38,7 @@ export function logout() { ls.del(CUR); }
 export function remove(name) { const a = all(); delete a[name]; keep(a); ls.del(SHOP + ':' + name); if (ls.get(CUR) === name) ls.del(CUR); }
 export function exportCode() {
   const n = currentAccount(); if (!n) return '';
-  const body = b64e(JSON.stringify({ n, h: all()[n].h, s: ls.get(SHOP + ':' + n) || '' })); return 'BD1-' + body + '-' + sum(body);
+  const body = b64e(JSON.stringify({ n, h: all()[n].h, s: ls.get(SHOP + ':' + n) || '', a: admins().includes(n) ? 1 : 0 })); return 'BD1-' + body + '-' + sum(body);
 }
 export async function importCode(code, pin) {
   const m = /^BD1-([A-Za-z0-9_-]+)-([a-z0-9]{1,4})$/.exec(String(code || '').replace(/\s+/g, '')); if (!m || sum(m[1]) !== m[2]) return '계정 코드가 올바르지 않아요 (전부 복사했는지 확인)';
@@ -43,5 +47,5 @@ export async function importCode(code, pin) {
   if (d.h !== await pinHash(n, pin)) return 'PIN이 틀렸어요';
   const a = all(); a[n] = { h: d.h, t: Date.now() }; keep(a);
   if (typeof d.s === 'string' && d.s) { try { JSON.parse(d.s); ls.set(SHOP + ':' + n, d.s); } catch (e) { } }
-  ls.set(CUR, n); return '';
+  ls.set(CUR, n); if (d.a) grantAdmin(); return '';
 }
