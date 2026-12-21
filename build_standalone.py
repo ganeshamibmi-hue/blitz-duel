@@ -1,0 +1,32 @@
+# Bundles the game into ONE offline HTML file (three.js + all modules inlined).
+import json, re, pathlib
+root = pathlib.Path(__file__).parent
+html = (root / 'index.html').read_text(encoding='utf-8')
+mods = [('three', 'three.module.js', {}),
+        ('audio', 'js/audio.js', {}),
+        ('models', 'js/models.js', {'../three.module.js': 'three'}),
+        ('maps', 'js/maps.js', {'../three.module.js': 'three', './models.js': 'models'}),
+        ('shop', 'js/shop.js', {'../three.module.js': 'three'}),
+        ('main', 'js/main.js', {'../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './maps.js': 'maps', './shop.js': 'shop'})]
+blocks = []
+for name, path, deps in mods:
+    src = (root / path).read_text(encoding='utf-8').replace('</script', '<\\/script')
+    blocks.append(f'<script type="text/plain" id="mod-{name}" data-deps=\'{json.dumps(deps)}\'>\n{src}\n</script>')
+loader = """<script>
+// tiny module loader: each inlined module becomes a blob URL; imports are rewritten to point at them
+(() => {
+  const urls = {};
+  for (const name of ['three', 'audio', 'models', 'maps', 'shop', 'main']) {
+    const el = document.getElementById('mod-' + name), deps = JSON.parse(el.dataset.deps);
+    let src = el.textContent;
+    for (const [spec, dep] of Object.entries(deps)) src = src.split("'" + spec + "'").join("'" + urls[dep] + "'");
+    urls[name] = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+  }
+  const s = document.createElement('script'); s.type = 'module';
+  s.textContent = "import '" + urls.main + "';"; document.body.appendChild(s);
+})();
+</script>"""
+out = html.replace('<script type="module" src="js/main.js"></script>', '\n'.join(blocks) + '\n' + loader)
+assert out != html
+(root / 'blitz-duel-standalone.html').write_text(out, encoding='utf-8')
+print('ok', len(out))
