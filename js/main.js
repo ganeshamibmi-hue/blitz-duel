@@ -18,11 +18,34 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 const TAU = Math.PI * 2;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Keyframes with weight: each segment gets its own timing from how hard the move is compared with the rest of the
+// animation. Forceful moves (yank the mag, slam it home, rack the handle) gather briefly, then snap and stop dead
+// with a small rebound when they land on a hold; light moves (bring the hand over, lift the gun) drift lazily.
+const _kfInfo = new WeakMap();
+function kfSegs(keys) {
+  let info = _kfInfo.get(keys); if (info) return info;
+  const n = keys.length - 1, mags = [], spd = [];
+  for (let i = 0; i < n; i++) {
+    const a = keys[i], b = keys[i + 1]; let m = 0; for (let j = 1; j < a.length; j++) m += Math.abs(b[j] - a[j]) * (a.length === 7 && j <= 3 ? 6 : a.length === 4 ? 6 : 1);
+    mags.push(m); spd.push(m / Math.max(.005, b[0] - a[0]));
+  }
+  const moving = spd.filter((v, i) => mags[i] > 1e-4).sort((x, y) => x - y), med = moving.length ? moving[moving.length >> 1] : 1;
+  info = spd.map((v, i) => {
+    if (mags[i] <= 1e-4) return 0;
+    const hold = i + 1 < n && mags[i + 1] < mags[i] * .2;
+    return v > med * 1.5 ? (hold ? 3 : 2) : v < med * .6 ? 1 : 0;
+  });
+  _kfInfo.set(keys, info); return info;
+}
+const easeLazy = t => .5 - .5 * Math.cos(Math.PI * t);
+const easePower = t => t < .22 ? .1 * (t / .22) * (t / .22) : .1 + .9 * (1 - Math.pow(1 - (t - .22) / .78, 3));
+const easeSlam = t => { if (t < .2) return .08 * (t / .2) * (t / .2); const u = (t - .2) / .8, c = 1.5; const v = u - 1; return .08 + .92 * (1 + (c + 1) * v * v * v + c * v * v); };
+const KF_EASE = [ease, easeLazy, easePower, easeSlam];
 function kf(p, keys) {
   if (p <= keys[0][0]) return keys[0].slice(1);
   for (let i = 0; i < keys.length - 1; i++) {
     const a = keys[i], b = keys[i + 1];
-    if (p < b[0]) { const t = ease((p - a[0]) / (b[0] - a[0])); const o = []; for (let j = 1; j < a.length; j++) o.push(lerp(a[j], b[j], t)); return o; }
+    if (p < b[0]) { const t = KF_EASE[kfSegs(keys)[i]]((p - a[0]) / (b[0] - a[0])); const o = []; for (let j = 1; j < a.length; j++) o.push(lerp(a[j], b[j], t)); return o; }
   }
   return keys[keys.length - 1].slice(1);
 }
@@ -351,11 +374,11 @@ const WD = [
 ];
 // balance pass: lower damage overall, heavy weapons slow you down (more while firing)
 const BAL = {
-  ar: { dmg: 14, rate: .1 }, sg: { dmg: 9 }, br: { dmg: 19 }, sn: { dmg: 58, head: 1.75, inflate: .22, bolt: .85, recoil: .085, recoilYaw: .02, camKick: 1, kick: .12, kickR: .3 }, bw: { dmg: 25, dmgMax: 90 },
+  ar: { dmg: 14, rate: .1 }, sg: { dmg: 13.5, rate: .8, spread: .062, adsSpread: .045, fall: [8, 24, .3] }, br: { dmg: 19 }, sn: { dmg: 58, head: 1.75, inflate: .22, bolt: .85, recoil: .085, recoilYaw: .02, camKick: 1, kick: .12, kickR: .3 }, bw: { dmg: 25, dmgMax: 90 },
   gb: { dmg: 22, swordDmg: 45 }, mg: { dmg: 6, rate: .05, spread: .045, adsSpread: .026, speed: .7, fireSlow: .7, stats: [25, 100, 45, 15] },
   ft: { dmg: 4, range: 7.5, speed: .8, fireSlow: .8, stats: [45, 95, 10, 35] }, xb: { dmg: 60, adsFov: 40 }, rp: { speed: .9 },
   pistol: { dmg: 18 }, uzi: { dmg: 9, rate: .065, spread: .045, adsSpread: .022, moveSpread: .014, stats: [28, 95, 30, 95] }, revolver: { dmg: 42 },
-  shorty: { dmg: 9 }, daggers: { dmg: 34 },  flare: { dmg: 20 },
+  shorty: { dmg: 12.5, spread: .085, adsSpread: .07 }, daggers: { dmg: 34 },  flare: { dmg: 20 },
   fists: { dmg: 30 }, knife: { dmg: 50 }, hammer: { dmg: 75 }, scythe: { dmg: 58, dashDmg: 35 }, bat: { dmg: 58 }, katana: { dmg: 52 },
 };
 const byId = {};
@@ -630,12 +653,12 @@ function fireHitscan(w) {
   aimBasis();
   const n = w.pellets || 1, sp = spreadNow(), muz = muzzleWorld(w), acc = new Map(); let anyHit = false;
   for (let i = 0; i < n; i++) {
-    const d = coneDir(sp), h = traceShot(_o, d, w.range, w.inflate || .06);
+    const d = coneDir(sp), h = traceShot(_o, d, w.range, w.inflate || (n > 1 ? .1 : .06));
     if (i < 4 || n === 1) tracer(muz, h.p, w.tracer, w.type === 'bolt' ? 900 : 420, w.type === 'bolt' ? .04 : .022);
     if (i === 0 && net.on) netSend({ t: 'fire', w: w.id, a: [+muz.x.toFixed(2), +muz.y.toFixed(2), +muz.z.toFixed(2)], b: [+h.p.x.toFixed(2), +h.p.y.toFixed(2), +h.p.z.toFixed(2)] });
     if (h.bot) {
       anyHit = true;
-      const dm = w.dmg * (h.head ? w.head : 1) * falloff(w, h.t);
+      const dm = w.dmg * (h.head ? w.head : 1) * falloff(w, h.t) * (n > 1 && h.t < 3.5 ? 1.15 : 1); // buckshot at point blank hits hardest
       const e = acc.get(h.bot) || { dmg: 0, head: false, p: h.p }; e.dmg += dm; e.head = e.head || h.head; acc.set(h.bot, e);
       burst(h.p, 5, null, 4, h.head ? 0xff5040 : 0xffb050, .3);
     } else if (h.n) {
@@ -1396,8 +1419,10 @@ const SP = { A: [], B: [], F: [] };
 function computeSpawns() {
   SP.A = []; SP.B = []; SP.F = [];
   if (mapInfo.kind !== 'arena') return;
-  for (const z of [27.5, 25, 22.5]) for (const x of [0, -3, 3, -6, 6, -9, 9, -12, 12, -15, 15]) { if (free(x, z)) SP.A.push(new V3(x, 0, z)); if (free(-x, -z)) SP.B.push(new V3(-x, 0, -z)); }
-  for (let x = -27; x <= 27; x += 3) for (let z = -27; z <= 27; z += 3) if (free(x, z) && free(x + .8, z) && free(x - .8, z) && free(x, z + .8) && free(x, z - .8)) SP.F.push(new V3(x, 0, z));
+  const k = mapInfo.scale || 1, E = 31 * k - 3.5;
+  for (const z of [E, E - 2.5, E - 5]) for (const x of [0, -3, 3, -6, 6, -9, 9, -12, 12, -15, 15, -18, 18]) { if (free(x, z)) SP.A.push(new V3(x, 0, z)); if (free(-x, -z)) SP.B.push(new V3(-x, 0, -z)); }
+  const F = Math.floor((31 * k - 4) / 3) * 3;
+  for (let x = -F; x <= F; x += 3) for (let z = -F; z <= F; z += 3) if (free(x, z) && free(x + .8, z) && free(x - .8, z) && free(x, z + .8) && free(x, z - .8)) SP.F.push(new V3(x, 0, z));
 }
 const ffaLike = () => game.mode === 'ffa' || game.mode === 'gungame' || game.mode === 'online';
 function pickSpawn(e) {
@@ -1451,12 +1476,24 @@ function damageByBot(t, dmg, att, name = '') {
 }
 function killBot(b, wname, head, killer) {
   b.alive = false; b.hp = 0; b.deathT = 0; b.tag.style.display = 'none'; b.burnT = 0;
-  if (killer === player) S.kill(); S.shatter(b.pos);
+  if (killer === player) { S.kill(); killFlash(b, head); } S.shatter(b.pos);
   const c = new V3(b.pos.x, b.pos.y + 1, b.pos.z);
   burst(c, 50, null, 8, 0x5cfff0, .8); burst(c, 30, null, 6, 0xff7a3a, .6);
   for (let i = 0; i < 5; i++) puff(c.clone().add(new V3(rand(-.4, .4), rand(-.4, .4), rand(-.4, .4))), new V3(rand(-1, 1), rand(.5, 2), rand(-1, 1)), .4, 1.6, 1.2, .4, 0x777777);
   if (b.dummy) { b.respawnT = 1.6; return; }
   onKill(killer, b, wname, head);
+}
+// a quick, clean kill confirm: a light streak across the screen, a soft edge glow, an X on the crosshair and a beam of
+// light where they fell (gold on a headshot); short and low-contrast so it never strains the eyes
+function killFlash(b, head) {
+  const col = head ? '#ffd166' : '#9ff6ff', k = $('kfx'), xh = hud.xh;
+  for (const el of [k, document.documentElement]) el.style.setProperty('--kc', col);
+  k.classList.remove('go'); xh.classList.remove('kill'); void k.offsetWidth; k.classList.add('go'); xh.classList.add('kill');
+  clearTimeout(killFlash.t); killFlash.t = setTimeout(() => { k.classList.remove('go'); xh.classList.remove('kill'); }, 550);
+  const p = new V3(b.pos.x, b.pos.y, b.pos.z), c = head ? 0xffd166 : 0x7ff0ff;
+  worldFlash(p.clone().add(new V3(0, 1.2, 0)), c, head ? 9 : 6, .28, 10);
+  puff(p.clone().add(new V3(0, .08, 0)), new V3(), .4, 3.2, .45, .55, c, true, TX.ring);
+  for (let i = 0; i < 14; i++) spark(p.clone().add(new V3(rand(-.3, .3), rand(.2, 1.6), rand(-.3, .3))), new V3(0, rand(4, 9), 0), c, rand(.3, .6), 0);
 }
 function entName(e) {
   if (!e) return '';
@@ -1545,7 +1582,7 @@ function updateBot(b, dt) {
       }
     } else {
       b.wanderT -= dt;
-      if (b.wanderT <= 0 || Math.hypot(b.wander.x - b.pos.x, b.wander.z - b.pos.z) < 1.5) { b.wanderT = rand(2, 4); b.wander.set(clamp(b.pos.x + rand(-12, 12), -28, 28), 0, clamp(b.pos.z + rand(-12, 12), -28, 28)); }
+      if (b.wanderT <= 0 || Math.hypot(b.wander.x - b.pos.x, b.wander.z - b.pos.z) < 1.5) { b.wanderT = rand(2, 4); { const bd = mapInfo.bounds; b.wander.set(clamp(b.pos.x + rand(-12, 12), bd[0] + 3, bd[1] - 3), 0, clamp(b.pos.z + rand(-12, 12), bd[2] + 3, bd[3] - 3)); } }
       mv.set(b.wander.x - b.pos.x, 0, b.wander.z - b.pos.z).normalize().multiplyScalar(.6);
     }
   }
@@ -1859,6 +1896,7 @@ function hurtPlayer(dmg, from, self, srcName, attacker) {
   if (!player.alive || game.state !== 'fight' || dmg <= 0 || player.prot > 0) return;
   { const cw = cur(); if (cw && (cw.type === 'melee' || cw.type === 'saw')) dmg *= .78; } // closing in with a blade: harder to put down
   dmg *= SHOP_DEF();
+  if (attacker && !self) { const o = player.hitOrder || (player.hitOrder = []); if (!o.includes(attacker)) o.push(attacker); }
   player.hp -= dmg; S.hurt(); vigT = .35; shake = Math.max(shake, .06);
   if (from && !self) showIndicator(from);
   if (player.hp <= 0) {
@@ -2028,6 +2066,7 @@ function applyLoadout() {
 function refill(list) { for (const w of list) { w.ammo = w.mag; w.over = false; w.mode = 'gun'; w._dcd = 0; w._shots = 0; if (w.m.P.rocket) w.m.P.rocket.visible = true; } }
 function setGGKit() { applyLoadout(); refill(kit); equip(0, true); updateScoreUI(); }
 function resetPlayerState() {
+  player.hitOrder = [];
   Object.assign(player, { hp: admMaxHp(), alive: true, slideT: 0, airLock: 0, dashT: 0, buffT: 0, flashT: 0, airJumped: false, prot: 0, respawnT: 0, sprinting: false, pitch: 0, deathT: 0 });
   player.vel.set(0, 0, 0);
   Object.assign(wc, { state: 'idle', cd: 0, burstLeft: 0, draw: 0, drawing: false, nockP: 1, boltP: 1, pumpP: 1, swing: -1, trans: 0, transTo: 0, pendingMode: null, autoReload: false, bloom: 0, c4: null, sprintK: 0, spinK: 0 });
@@ -2036,19 +2075,21 @@ function resetPlayerState() {
 function setHudMode() {
   const free = isFree();
   $('top').hidden = free; $('area').hidden = !free; $('dps').hidden = !free;
-  $('area').innerHTML = game.state === 'lobby' ? '<b>로비</b> · <kbd>Tab</kbd> 메뉴 · 발판을 밟아 이동' : '<b>연습장</b> · <kbd>Tab</kbd> 장비 변경 · 탄약/유틸 자동 보충';
+  $('area').innerHTML = '<b>본부</b> · <kbd>Tab</kbd> 메뉴 · 발판을 밟거나 상점 주인에게 말 걸기 · 뒤쪽 사격장에서 연습';
 }
-function loadMap(i) { mapInfo = maps.build(i); rebuildEnv(); computeSpawns(); }
+function loadMap(i, scale = 1) { mapInfo = maps.build(i, scale); rebuildEnv(); computeSpawns(); }
+// same motif, more room: 1v1/2v2 play the compact arena, bigger fights a stretched one, online rooms the biggest
+function arenaScale(mode, size) { if (mode === 'online') return 2.2; const n = MODES[mode] && MODES[mode].team ? size : Math.ceil(size * 2 / 2); return n <= 2 ? 1 : n === 3 ? 1.3 : n === 4 ? 1.45 : 1.6; }
 function enterFree(kind) {
   if (net.ws || net.rm || net.pp) netClose(true);
   stopLoops(); clearWorldObjects(); removeAllBots(); pdmg.length = 0;
   game.mode = 'none'; game.state = kind; game.paused = false;
-  loadMap(kind === 'lobby' ? LOBBY_MAP : PRACTICE_MAP);
+  loadMap(LOBBY_MAP);
   for (const d of mapInfo.dummies) makeBot({ dummy: true, team: 1, name: '더미', color: 0xd8c9a0, accent: 0xf2c14e, pos: d.p, yaw: d.yaw, move: d.move });
   for (const p of mapInfo.pads) makePad(p, true);
   for (const z of mapInfo.zones) z.in = false;
   applyLoadout(); refill(WD); resetPlayerState();
-  placeEnt(player, mapInfo.spawn.p, mapInfo.spawn.yaw); player.yaw = mapInfo.spawn.yaw;
+  { const sp = kind === 'practice' && mapInfo.spawnRange || mapInfo.spawn; placeEnt(player, sp.p, sp.yaw); player.yaw = sp.yaw; }
   equip(0, true); updateHP();
   $('hud').hidden = false; $('pause').hidden = true; $('end').hidden = true; $('between').hidden = true; $('board').hidden = true;
   setHudMode(); updateAmmoUI(true);
@@ -2061,7 +2102,7 @@ function startMatch() {
   game.map = game.mapSel < 0 ? Math.floor(Math.random() * maps.count) : game.mapSel;
   game.state = 'count';
   stopLoops(); clearWorldObjects(); removeAllBots();
-  loadMap(game.map);
+  loadMap(game.map, arenaScale(mode, game.size));
   const n = game.size;
   if (MODES[mode].team) {
     for (let i = 0; i < n - 1; i++) makeBot({ team: 0, name: `아군-${i + 1}`, color: ALLY_COL[i % ALLY_COL.length], accent: 0xffffff });
@@ -2164,7 +2205,7 @@ function updateGame(dt) {
 function respawnPlayer() {
   const p = pickSpawn(player);
   resetPlayerState(); placeEnt(player, p, ffaLike() ? spawnYaw(p) : 0); player.yaw = ffaLike() ? spawnYaw(p) : 0;
-  applyLoadout(); refill(kit); equip(0, true); player.prot = 1.5; updateHP();
+  applyLoadout(); refill(kit); equip(0, true); player.prot = 1.5; player.hitOrder = []; updateHP();
 }
 
 // ================= PLAYER UPDATE =================
@@ -2175,14 +2216,22 @@ function updatePlayer(dt) {
   // look: raw mouse delta straight into the view angles (no smoothing / inertia); slight slowdown on target
   const zoomK = camera.fov / BASE_FOV;
   const s = .0018 * sens * (wc.ads > .5 ? Math.max(zoomK, .2) : 1) * (aimOnEnemy ? .72 : 1);
-  if (player.alive) { player.yaw -= input.mdx * s; player.pitch = clamp(player.pitch - input.mdy * s, -1.55, 1.55); }
+  if (player.moveYaw == null || !(ADM.on && ADM.aim)) player.moveYaw = player.yaw;
+  if (player.alive) { player.yaw -= input.mdx * s; player.moveYaw -= input.mdx * s; player.pitch = clamp(player.pitch - input.mdy * s, -1.55, 1.55); }
   if (player.alive) { wc.lookDX += input.mdx * s; wc.lookDY += input.mdy * s; }
+  // cursor-aim fallback (no pointer lock available): holding the cursor at a screen edge keeps turning
+  if (lockUnavailable && player.alive && inPlay() && input.cx != null) {
+    const ex = input.cx < .05 ? -1 : input.cx > .95 ? 1 : 0, ey = input.cy < .06 ? -1 : input.cy > .94 ? 1 : 0;
+    player.yaw -= ex * 2.4 * sens * dt; player.pitch = clamp(player.pitch - ey * 1.6 * sens * dt, -1.55, 1.55);
+  }
   input.mdx = input.mdy = 0;
   if (ADM.on && ADM.aim) aimbotTick(); else if (ADM.aimFire) { ADM.aimFire = false; input.L = false; }
   let fx = 0, fz = 0;
   if (canMove) { if (k.KeyW) fz -= 1; if (k.KeyS) fz += 1; if (k.KeyA) fx -= 1; if (k.KeyD) fx += 1; }
   const len = Math.hypot(fx, fz); if (len > 0) { fx /= len; fz /= len; }
-  const cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
+  // with the aimbot locked on, WASD follows the heading your mouse steers, not the view glued to the target
+  const myaw = ADM.on && ADM.aim && ADM.lockT ? player.moveYaw : player.yaw;
+  const cy = Math.cos(myaw), sy = Math.sin(myaw);
   const wx = fx * cy + fz * sy, wz = -fx * sy + fz * cy;
   player.reflectT = Math.max(0, player.reflectT - dt); if (player.alive) updateBurn(player, dt);
   player.airLock -= dt; player.slideCd -= dt; player.jumpBuf -= dt; player.buffT = Math.max(0, player.buffT - dt); player.flashT = Math.max(0, player.flashT - dt); player.prot = Math.max(0, player.prot - dt);
@@ -2294,6 +2343,7 @@ function zoneTrigger(z) {
   if (z.kind === 'match') openMenu('match');
   else if (z.kind === 'loadout') openMenu('load');
   else if (z.kind === 'shop') openMenu('shop');
+  else if (z.kind === 'shopkeeper') openNpc();
   else if (z.kind === 'online') openMenu('online');
   else if (z.kind === 'practice') { S.whoosh(null, .8); enterFree('practice'); }
   else if (z.kind === 'lobby') { S.whoosh(null, .8); enterFree('lobby'); }
@@ -2602,23 +2652,29 @@ function updateViewmodel(dt) {
 
 // ================= INPUT =================
 let lockFails = 0;
+// pointer lock: the view turns forever while the cursor is captured. A failed request only counts when it came from a
+// real click outside Chrome's ~1 s re-lock cooldown after Esc, so a few refusals never strand you in cursor-aim mode.
+let lastUnlockT = -1e9, lockByUser = false;
 function lock() {
   if (lockUnavailable || !canvas.requestPointerLock) { lockUnavailable = true; return; }
+  lockByUser = !navigator.userActivation || navigator.userActivation.isActive;
   try {
     const r = canvas.requestPointerLock({ unadjustedMovement: true });
     if (r && r.catch) r.catch(() => { try { const r2 = canvas.requestPointerLock(); if (r2 && r2.catch) r2.catch(() => lockFailed()); } catch (e) { lockFailed(); } });
   } catch (e) { try { canvas.requestPointerLock(); } catch (e2) { lockFailed(); } }
 }
 function lockFailed() {
-  if (++lockFails >= 3) { lockUnavailable = true; if (game.paused) resume(); hint('이 화면에서는 마우스 잠금이 지원되지 않아 커서 이동으로 조준합니다', 4); return; }
-  if (game.paused) $('pauseNote').textContent = '마우스 잠금을 다시 시도하려면 잠시 후 계속하기를 누르세요.'; else hint('화면을 클릭하면 마우스가 잠깁니다');
+  const cooldown = performance.now() - lastUnlockT < 2200;
+  if (lockByUser && !cooldown && ++lockFails >= 4) { lockUnavailable = true; if (game.paused) resume(); hint('이 화면에서는 마우스 잠금이 지원되지 않아 커서 이동으로 조준합니다', 4); return; }
+  const t = cooldown ? '잠시 후 다시 클릭하면 마우스가 잠기고 재개됩니다' : '화면을 클릭하면 마우스가 잠깁니다';
+  if (game.paused) $('pauseNote').textContent = t; else hint(t);
 }
 function unlock() { try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { } }
 document.addEventListener('pointerlockchange', () => {
-  locked = document.pointerLockElement === canvas;
+  const was = locked; locked = document.pointerLockElement === canvas; if (was && !locked) lastUnlockT = performance.now();
   if (locked) { lockFails = 0; if (game.paused) resume(); $('pauseNote').textContent = '게임 화면을 클릭하면 마우스가 잠기고 재개됩니다.'; }
   else if (PLAY_STATES.has(game.state)) pause();
-  else if (isFree() && !game.menuOpen) openMenu();
+  else if (isFree() && !game.menuOpen && !caseFx) openMenu();
 });
 document.addEventListener('pointerlockerror', () => lockFailed());
 const inPlay = () => (PLAY_STATES.has(game.state) || isFree()) && !game.paused && !game.menuOpen;
@@ -2644,6 +2700,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') player.jumpBuf = .15;
   if (e.code === 'KeyV' || e.code === 'KeyC' || e.code === 'ControlLeft') input.slidePress = true;
   if (e.code === 'KeyR') startReload();
+  if (ADM.aim && /^(Digit[1-4]|Key[QEFGR])$/.test(e.code)) { if (ADM.aimFire) { ADM.aimFire = false; input.L = false; } ADM.holdT = now + .35; }
   if (/^Digit[1-4]$/.test(e.code)) equip(+e.code.slice(5) - 1);
   if (e.code === 'KeyQ') quickUse('m');
   if (e.code === 'KeyE') quickUse('u');
@@ -2662,6 +2719,7 @@ canvas.addEventListener('mousedown', e => {
 addEventListener('mouseup', e => { if (e.button === 0) input.L = false; if (e.button === 2) input.R = false; });
 addEventListener('mousemove', e => {
   if (!inPlay() || (!locked && !lockUnavailable)) return;
+  input.cx = e.clientX / innerWidth; input.cy = e.clientY / innerHeight;
   const dx = e.movementX || 0, dy = e.movementY || 0;
   if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;
   input.mdx += dx; input.mdy += dy;
@@ -2803,7 +2861,7 @@ function frame(t) {
   autoQuality(dt);
   audioTick(Math.min(dt, .1));
   if (!(dt > 0)) dt = 0; dt = Math.min(dt, 1 / 20);
-  try { step(dt); if (shop) shop.updateFx(dt); if (net.on) { netTick(dt); roomFlush(); } } catch (e) { console.error(e); }
+  try { step(dt); if (shop) shop.updateFx(dt); caseTick(dt); npcLook(dt); if (net.on) { netTick(dt); roomFlush(); } } catch (e) { console.error(e); }
   render();
 }
 function hideVM() { vmRoot.visible = false; placeFPArm(ARM.R, FSH_R, FPOLE_R, false); placeFPArm(ARM.L, FSH_L, FPOLE_L, false); mf.visible = false; }
@@ -2984,7 +3042,7 @@ function setNetWeapon(b, id) {
 function enterOnline(mapIdx) {
   audioInit(); stopLoops(); clearWorldObjects(); removeAllBots(); net.peers.clear();
   game.menuOpen = false; $('menu').hidden = true; $('end').hidden = true; $('pause').hidden = true; $('between').hidden = true; $('hud').hidden = false; game.paused = false;
-  game.mode = 'online'; game.map = mapIdx; loadMap(mapIdx);
+  game.mode = 'online'; game.map = mapIdx; loadMap(mapIdx, arenaScale('online'));
   for (const p of mapInfo.pads || []) makePad(p, true);
   player.kills = 0; player.deaths = 0; game.target = 1e9; game.clock = 1e9; game.matchOver = false; game.winner = null; game.score = [0, 0]; game.teamKills = [0, 0];
   game.state = 'fight'; warmShaders(); respawnPlayer();
@@ -3064,6 +3122,7 @@ function chatAdd(who, text, cls = '') {
 }
 const sys = t => chatAdd('', t, 'sys'), err = t => chatAdd('', t, 'err');
 function openChat(pre) {
+  if (ADM.aimFire) ADM.aimFire = false;
   chatOpen = true; input.keys = {}; input.L = input.R = false;
   const el = $('chatIn'); el.hidden = false; el.value = pre || ''; $('chat').classList.add('open'); el.focus(); renderSug();
 }
@@ -3093,7 +3152,7 @@ function findByName(q) {
 }
 function setAdmin(on) {
   ADM.on = on; $('admBadge').hidden = !on;
-  if (!on) { Object.assign(ADM, { dmg: null, hp: 100, jump: 1, speed: 1, xray: false, fly: false, invis: false, aim: false }); if (player.hp > 100) player.hp = 100; updateHP(); }
+  if (!on) { if (ADM.aimFire) input.L = false; Object.assign(ADM, { dmg: null, hp: 100, jump: 1, speed: 1, xray: false, fly: false, invis: false, aim: false, aimFire: false, lockT: null }); if (player.hp > 100) player.hp = 100; updateHP(); }
 }
 function runCommand(raw) {
   const t = normCmd(raw).replace(/^\//, ''), num = (re, lo, hi) => { const m = re.exec(t); if (!m) return null; const v = parseFloat(m[1]); return Number.isFinite(v) ? clamp(v, lo, hi) : NaN; };
@@ -3103,7 +3162,7 @@ function runCommand(raw) {
   let v;
   if (t === 'set.damage@original') { ADM.dmg = null; sys('데미지를 원래대로 복구했어요'); return; }
   if ((v = num(/^set\.damage@([\d.]+)$/, 0, 100000)) !== null) { if (isNaN(v)) return err('숫자를 입력하세요'); ADM.dmg = v; sys(`모든 무기 한 방 데미지: ${v}`); return; }
-  if ((v = num(/^set\.hp@([\d.]+)$/, 1, 100000)) !== null) { if (isNaN(v)) return err('숫자를 입력하세요'); ADM.hp = v; player.hp = v; updateHP(); sys(`체력: ${v}`); return; }
+  if ((v = num(/^set\.hp@([\d.]+)$/, 1, 100000)) !== null) { if (isNaN(v)) return err('숫자를 입력하세요'); ADM.hp = v; if (player.alive) player.hp = v; updateHP(); sys(`체력: ${v}`); return; }
   if ((v = num(/^set\.jump@([\d.]+)$/, 0, 30)) !== null) { if (isNaN(v)) return err('숫자를 입력하세요'); ADM.jump = v; sys(`점프력: ${v}배`); return; }
   if ((v = num(/^set\.speed@([\d.]+)$/, 0, 30)) !== null) { if (isNaN(v)) return err('숫자를 입력하세요'); ADM.speed = v; sys(`이동 속도: ${v}배`); return; }
   if (t === '@x-ray' || t === '@xray') { ADM.xray = true; sys('X-ray ON'); return; }
@@ -3113,7 +3172,7 @@ function runCommand(raw) {
   if (t === '@invisiable' || t === '@invisible') { ADM.invis = true; for (const b of bots) if (b.target === player) b.target = null; sys('투명화 ON'); return; }
   if (t === '@visiable' || t === '@visible') { ADM.invis = false; sys('투명화 OFF'); return; }
   if (t === '@aimbot') { ADM.aim = true; sys('에임봇 ON (/@disaimbot 로 해제)'); return; }
-  if (t === '@disaimbot') { ADM.aim = false; sys('에임봇 OFF'); return; }
+  if (t === '@disaimbot') { ADM.aim = false; ADM.lockT = null; if (ADM.aimFire) { ADM.aimFire = false; input.L = false; } sys('에임봇 OFF'); return; }
   let m;
   if ((m = /^kill\.(.+)$/.exec(t))) {
     const b = findByName(m[1]); if (!b) return err(`'${m[1]}' 닉네임을 찾을 수 없어요`); if (!b.alive) return err(`${b.name}은(는) 이미 죽어 있어요`);
@@ -3160,19 +3219,137 @@ function xrayBot(b, on) {
   const walk = o => { if (held.has(o)) return; if (o.isMesh && !Array.isArray(o.material)) { if (on) { if (!o.userData.xm) { o.userData.xm0 = o.material; const c = o.material.clone(); c.depthTest = false; c.transparent = true; c.opacity = .9; o.userData.xm = c; } o.material = o.userData.xm; o.renderOrder = 10; } else if (o.userData.xm0) { o.material = o.userData.xm0; o.renderOrder = 0; } } for (const c of o.children) walk(c); };
   walk(b.g);
 }
-// aimbot: snap to the nearest enemy in sight, aim at the head, keep firing
+// aimbot: the view locks onto the best target while movement stays free (see moveYaw); whoever hit you first
+// (and is still alive and in sight) is always the first choice, then the closest visible enemy
 function aimbotTick() {
-  if (!player.alive || !inPlay() || game.menuOpen) { if (ADM.aimFire) { ADM.aimFire = false; input.L = false; } return; }
-  const eye = new V3(player.pos.x, player.pos.y + player.eye, player.pos.z); let best = null, bd = 1e9;
+  const stop = () => { ADM.lockT = null; if (ADM.aimFire) { ADM.aimFire = false; input.L = false; } };
+  if (!player.alive || !inPlay() || game.menuOpen || chatOpen || !$('admBox').hidden) return stop();
+  const eye = new V3(player.pos.x, player.pos.y + player.eye, player.pos.z), vis = [];
   for (const b of targetsOfPlayer()) {
-    const h = new V3(b.pos.x, b.pos.y + 1.64, b.pos.z), d = h.clone().sub(eye), L = d.length(); if (L > 150 || L >= bd) continue;
-    if (rayMap(eye, d.clone().normalize(), L - .3)) continue; best = h; bd = L;
+    if (!b.alive && b.alive !== undefined) continue;
+    const h = new V3(b.pos.x, b.pos.y + (b.crouch ? 1.2 : 1.64), b.pos.z), d = h.clone().sub(eye), L = d.length(); if (L > 160) continue;
+    if (rayMap(eye, d.clone().normalize(), L - .3)) continue; vis.push({ b, h, L });
   }
-  const w = cur();
-  if (!best) { if (ADM.aimFire) { ADM.aimFire = false; input.L = false; } return; }
-  const d = best.sub(eye); player.yaw = Math.atan2(-d.x, -d.z); player.pitch = clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -1.55, 1.55);
-  const inRange = !(w && (w.type === 'melee' || w.type === 'saw')) || bd < (w.range || 3);
-  if (inRange) { input.L = true; input.press = .18; player.sprinting = false; ADM.aimFire = true; } else if (ADM.aimFire) { ADM.aimFire = false; input.L = false; }
+  if (!vis.length) { if (ADM.lockT) player.yaw = player.moveYaw; return stop(); }
+  const order = player.hitOrder || [];
+  vis.sort((p, q) => { const a = order.indexOf(p.b), c = order.indexOf(q.b); const ra = a < 0 ? 1e6 : a, rc = c < 0 ? 1e6 : c; return ra - rc || p.L - q.L; });
+  const t = vis[0], w = cur(); ADM.lockT = t.b;
+  const d = t.h.clone().sub(eye); player.yaw = Math.atan2(-d.x, -d.z); player.pitch = clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -1.55, 1.55);
+  const inRange = !(w && (w.type === 'melee' || w.type === 'saw')) || t.L < (w.range || 3);
+  const busy = wc.state === 'equip' || wc.state === 'reload' || wc.quick || now < (ADM.holdT || 0);
+  if (inRange && !busy) { input.L = true; input.press = .18; ADM.aimFire = true; } else if (busy && ADM.aimFire) { ADM.aimFire = false; input.L = false; } else if (ADM.aimFire) { ADM.aimFire = false; input.L = false; }
+}
+
+function npcLook(dt) { const n = mapInfo && mapInfo.npc; if (!n) return; const h = n.userData.head, dx = player.pos.x - n.position.x, dz = player.pos.z - n.position.z, d = Math.hypot(dx, dz); const want = d < 14 ? clamp(Math.atan2(dx, dz) - n.rotation.y, -1, 1) : 0; h.rotation.y += (want - h.rotation.y) * Math.min(1, dt * 6); }
+// ---- shopkeeper: buy by talking ----
+const NPC = { open: false, typeT: 0 };
+function npcSay(text, opts) {
+  const tx = $('npcText'), op = $('npcOpts'); tx.textContent = ''; op.innerHTML = '';
+  let i = 0; clearInterval(NPC.typeT); if (mapInfo && mapInfo.npc) mapInfo.npc.userData.talk = true;
+  NPC.typeT = setInterval(() => { i += 2; tx.textContent = text.slice(0, i); if (i % 6 === 0) S.click(1500 + Math.random() * 600, .08, .01); if (i >= text.length) { clearInterval(NPC.typeT); if (mapInfo && mapInfo.npc) mapInfo.npc.userData.talk = false; } }, 28);
+  opts.forEach(([label, fn, dis], k) => { const b = document.createElement('button'); b.className = k ? 'ghost' : 'big'; b.innerHTML = `<kbd>${k + 1}</kbd> ${label}`; b.disabled = !!dis; b.onclick = () => { S.click(2200, .25, .02); fn(); }; op.appendChild(b); });
+}
+function npcMain(first) {
+  const c = shop.st.cases, has = (c.skin || 0) + (c.fin || 0), coins = shop.st.coins;
+  const hello = first ? ['어서 와, 요원! 오늘은 뭘 찾나?', '왔구나! 새 물건이 들어왔어.', '코인 좀 모았어? 좋은 거 있지.'][(Math.random() * 3) | 0] : '또 필요한 거 있어?';
+  npcSay(`${hello} (보유 🪙${coins.toLocaleString()})`, [
+    ['스킨 케이스 주세요 · 🪙250', () => npcBuy('skin')],
+    ['피니셔 팩 주세요 · 🪙300', () => npcBuy('fin')],
+    [`케이스 열래요${has ? ` (보유 ${has})` : ''}`, () => npcOpenPick(), !has],
+    ['캐릭터 · 래핑 구경할게요', () => { closeNpc(true); shop.setTab('char'); openMenu('shop'); }],
+    ['보관함 보여 줘요', () => { closeNpc(true); shop.setTab('inv'); openMenu('shop'); }],
+    ['다음에 올게요', () => closeNpc()],
+  ]);
+}
+function npcBuy(kind) {
+  const nm = kind === 'skin' ? '스킨 케이스' : '피니셔 팩';
+  if (!shop.buyCase(kind)) { npcSay('음… 코인이 모자라네. 매치에서 적을 쓰러뜨리면 코인이 쌓여!', [['알겠어요', () => npcMain(false)], ['다음에 올게요', () => closeNpc()]]); return; }
+  shop.render(); npcSay(`좋은 선택이야! ${nm}는 보관함에 넣어 뒀어. 지금 바로 열어 볼래?`, [['지금 열기!', () => { closeNpc(true); openCaseFx(kind); }], ['하나 더 살게요', () => npcBuy(kind)], ['다른 것도 볼게요', () => npcMain(false)]]);
+}
+function npcOpenPick() {
+  const c = shop.st.cases;
+  npcSay('어떤 걸 열어 볼까? 두근두근하지!', [[`스킨 케이스 (${c.skin || 0})`, () => { closeNpc(true); openCaseFx('skin'); }, !c.skin], [`피니셔 팩 (${c.fin || 0})`, () => { closeNpc(true); openCaseFx('fin'); }, !c.fin], ['다른 것도 볼게요', () => npcMain(false)]]);
+}
+function openNpc() {
+  if (!shop || NPC.open || game.menuOpen) return;
+  NPC.open = true; game.menuOpen = true; input.keys = {}; input.L = input.R = false; stopSaw(); stopFlame(); stopSpin(); player.sprinting = false;
+  $('npc').hidden = false; unlock(); npcMain(true);
+}
+function closeNpc(keepUnlocked) {
+  if (!NPC.open) return; NPC.open = false; clearInterval(NPC.typeT); if (mapInfo && mapInfo.npc) mapInfo.npc.userData.talk = false;
+  $('npc').hidden = true; game.menuOpen = false; if (!keepUnlocked) lock();
+}
+addEventListener('keydown', e => { if (!NPC.open) return; if (e.code === 'Escape' || e.code === 'Tab') { e.preventDefault(); closeNpc(); return; } const n = +e.key; if (n >= 1 && n <= 9) { const b = $('npcOpts').children[n - 1]; if (b && !b.disabled) b.click(); } }, true);
+
+// ---- case opening in the lobby: the box drops in front of you, shakes, bursts open and the prize rises out ----
+const CASE_COL = { skin: [0x3a9bff, 0xb46bff], fin: [0xff5a1f, 0xffd166] };
+let caseFx = null;
+function openCaseFx(kind) {
+  if (!isFree()) { hint('케이스는 로비에서 열 수 있어요'); return; }
+  if (caseFx) return;
+  if (game.menuOpen) closeMenuQuiet();
+  const drop = shop.openCase(kind); if (!drop) { hint('열 수 있는 케이스가 없어요'); return; }
+  const f = new V3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); let dist = 3.4; { const h0 = rayMap(new V3(player.pos.x, player.pos.y + 1, player.pos.z), f, 4); if (h0) dist = Math.max(1.8, h0.d !== undefined ? h0.d - 1 : player.pos.distanceTo(h0.p) - 1); } const base = player.pos.clone().addScaledVector(f, dist);
+  const hit = rayMap(new V3(base.x, player.pos.y + 2, base.z), new V3(0, -1, 0), 6); base.y = hit ? hit.p.y : player.pos.y;
+  const [c1, c2] = CASE_COL[kind], rc = new THREE.Color(shop.rcol(drop.r)).getHex();
+  const g = new THREE.Group(); g.position.copy(base).add(new V3(0, 7, 0)); g.rotation.y = player.yaw; scene.add(g);
+  const shell = new THREE.MeshStandardMaterial({ color: 0x4a5368, roughness: .3, metalness: .6, emissive: 0x10141c }), edge = new THREE.MeshBasicMaterial({ color: c1 }), seam = new THREE.MeshBasicMaterial({ color: c2, transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, .62, .78), shell); body.position.y = .31; body.castShadow = true; g.add(body);
+  for (const [x, z, w, d] of [[0, .4, 1.22, .04], [0, -.4, 1.22, .04], [.61, 0, .04, .82], [-.61, 0, .04, .82]]) { const e = new THREE.Mesh(new THREE.BoxGeometry(w, .05, d), edge); e.position.set(x, .05, z); g.add(e); }
+  const sm = new THREE.Mesh(new THREE.BoxGeometry(1.25, .05, .83), seam); sm.position.y = .63; g.add(sm);
+  const lidP = new THREE.Group(); lidP.position.set(0, .64, -.39); g.add(lidP);
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(1.22, .2, .8), shell); lid.position.set(0, .1, .39); lid.castShadow = true; lidP.add(lid);
+  const emb = new THREE.Mesh(new THREE.BoxGeometry(.34, .03, .34), edge); emb.position.set(0, .215, .39); emb.rotation.y = Math.PI / 4; lidP.add(emb);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.25, .5, 9, 24, 1, true), new THREE.MeshBasicMaterial({ color: rc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); beam.position.y = 4.8; g.add(beam);
+  let prize = null; const w = byId[drop.w];
+  if (w) { const src = drop.vid && w.vars[drop.vid] ? w.vars[drop.vid].root : w.mBase.root; prize = shop.stockClone(src); prize.visible = true; prize.traverse(o => { o.visible = true; if (o.isMesh) o.castShadow = false; }); const pg = new THREE.Group(); pg.add(prize); prize.rotation.y = Math.PI / 2; prize.position.set(0, 0, 0); pg.scale.setScalar(.001); pg.position.y = .5; g.add(pg); prize = pg; }
+  caseFx = { t: 0, kind, drop, g, lidP, sm, seam, beam, prize, base, rc, c1, c2, landed: false, popped: false, shown: false, fin: false };
+  S.whoosh(null, .8); hint('케이스가 도착했어요!', 1.6);
+}
+function caseTick(dt) {
+  const c = caseFx; if (!c) return; c.t += dt; const t = c.t, g = c.g, P = c.base;
+  if (!isFree()) { endCaseFx(); return; }
+  if (t < .55) { const k = t / .55; g.position.y = P.y + 7 * (1 - k * k); }
+  else if (!c.landed) { c.landed = true; g.position.y = P.y; puff(P.clone().add(new V3(0, .1, 0)), new V3(), .4, 2.6, .6, .5, 0xcfd6e0); burst(P.clone().add(new V3(0, .1, 0)), 16, new V3(0, 1, 0), 3, 0xcfd6e0, .5); S.land(); shake = Math.max(shake, .12); }
+  const L = c.drop.r === 'legend', E = c.drop.r === 'epic';
+  const popAt = L ? 2.6 : 2.1;
+  if (t > .55 && t < popAt) {
+    // anticipation: wobble that grows, light leaking from the seam, cycling colours that settle on the rarity
+    const k = (t - .55) / (popAt - .55), wob = k * k * .09;
+    g.rotation.z = Math.sin(t * (18 + k * 30)) * wob; g.rotation.x = Math.cos(t * (15 + k * 26)) * wob * .6;
+    g.position.y = P.y + Math.abs(Math.sin(t * (10 + k * 20))) * k * .06;
+    const cyc = [0xa9b4c2, 0x3a9bff, 0xb46bff, 0xffb020], col = k > .8 ? c.rc : cyc[((t * 7) | 0) % (L ? 4 : E ? 3 : 2)];
+    c.seam.color.setHex(col); c.seam.opacity = .25 + k * .75; if (Math.random() < k * .5) burst(g.position.clone().add(new V3(0, .64, 0)), 1, new V3(0, 1, 0), 1.5, col, .4, 2);
+    if (((t * (4 + k * 10)) | 0) !== c.tick) { c.tick = (t * (4 + k * 10)) | 0; S.click(900 + k * 1600, .15 + k * .2, .02); }
+  }
+  if (t >= popAt && !c.popped) {
+    c.popped = true; g.rotation.set(0, g.rotation.y, 0); const top = g.position.clone().add(new V3(0, .8, 0));
+    worldFlash(top, c.rc, L ? 26 : 14, .5, 18); burst(top, L ? 120 : 70, new V3(0, 1, 0), L ? 11 : 8, c.rc, 1.1, 6); burst(top, 40, new V3(0, 1, 0), 6, 0xffffff, .6, 4);
+    puff(top, new V3(0, 1.5, 0), .5, 3.5, .9, .5, c.rc, true, TX.ring); S.boom(top, .35); S.heal && S.heal(); shake = Math.max(shake, L ? .35 : .2);
+    if (L) for (let i = 0; i < 3; i++) setTimeout(() => { if (caseFx === c) { burst(top.clone().add(new V3(0, 1 + i * .6, 0)), 50, null, 9, 0xffd166, 1, 3); worldFlash(top, 0xffd166, 12, .3, 14); } }, 250 + i * 220);
+  }
+  if (c.popped) {
+    const k = Math.min(1, (t - popAt) / .35), o = 1 - Math.pow(1 - k, 3);
+    c.lidP.rotation.x = -o * 2.1 + Math.sin(Math.min(1, (t - popAt) / .8) * Math.PI) * .12;
+    c.beam.material.opacity = Math.max(0, .22 * (1 - (t - popAt) / 3.2)) + .05; c.beam.rotation.y += dt;
+    if (c.prize) { const q = Math.min(1, (t - popAt) / .9), b = q < 1 ? 1 + 1.7 * Math.pow(q - 1, 3) + .7 * Math.pow(q - 1, 2) : 1; c.prize.scale.setScalar(Math.max(.001, b * 2.2)); c.prize.position.y = .5 + q * 1.0 + Math.sin(t * 2) * .05; if (!c.light) { c.light = new THREE.PointLight(c.rc, 6, 5); c.light.position.set(0, 1.8, .6); c.g.add(c.light); } c.prize.rotation.y += dt * 1.3; }
+    if (c.drop.kind === 'fin' && !c.fin && t > popAt + 1) { c.fin = true; shop.playFinisher(c.drop.fx, { pos: g.position.clone().add(new V3(0, .6, 0)), g: null }); }
+    if (!c.shown && t > popAt + 1.3) { c.shown = true; showCaseCard(c.drop); }
+  }
+}
+function showCaseCard(d) {
+  const el = $('caseCard'), col = shop.rcol(d.r);
+  el.style.setProperty('--rc', col);
+  el.innerHTML = `<small style="color:${col}">${shop.RARITY[d.r].name}</small><div class="sw" style="${shop.thumbCss(d.k)}"></div><b>${esc(d.title)}</b><span>${esc(d.sub)}</span><div class="row actions"><button class="big" id="ccEq">바로 장착</button><button class="ghost" id="ccOk">닫기</button>${shop.st.cases[d.kind] ? `<button class="ghost" id="ccMore">하나 더 열기 (${shop.st.cases[d.kind]})</button>` : ''}</div>`;
+  el.hidden = false; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); unlock();
+  $('ccEq').onclick = () => { shop.equipDrop(d); endCaseFx(); hint('장착했어요!'); };
+  $('ccOk').onclick = () => endCaseFx();
+  if ($('ccMore')) $('ccMore').onclick = () => { const k = d.kind; endCaseFx(true); openCaseFx(k); };
+}
+function endCaseFx(again) {
+  const c = caseFx; $('caseCard').hidden = true; if (!c) return; caseFx = null;
+  scene.remove(c.g); c.g.traverse(o => { if (o.geometry && !(c.prize && c.prize.children.includes(o))) o.geometry.dispose(); });
+  shop.render(); if (!again && isFree() && !game.menuOpen) lock();
 }
 
 // ---- in-game account (no server, no sign-up) ----
@@ -3183,8 +3360,12 @@ function renderAcc() {
 }
 const accMsg = t => { $('accMsg').textContent = t; };
 async function accDo(fn) { const err = await fn(); if (err) { accMsg(err); S.empty && S.empty(); return; } accMsg('완료! 다시 불러오는 중…'); setTimeout(() => location.reload(), 300); }
-$('accLogin').addEventListener('click', () => accDo(() => ACC.login($('accN').value, $('accP').value)));
-$('accNew').addEventListener('click', () => accDo(() => ACC.register($('accN').value, $('accP').value)));
+const accGo = () => { if ($('accLogin').disabled) return; $('accLogin').disabled = true; accDo(() => ACC.login($('accN').value, $('accP').value, accMsg)).finally(() => { $('accLogin').disabled = false; }); };
+$('accLogin').addEventListener('click', accGo);
+$('accP').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); accGo(); } });
+$('accN').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('accP').focus(); } });
+// progress follows the account to other computers: pushed to the cloud shortly after it changes
+setInterval(() => ACC.push(), 20000); addEventListener('visibilitychange', () => { if (document.hidden) ACC.push(); }); setTimeout(() => ACC.push(), 3000);
 $('accImport').addEventListener('click', () => accDo(() => ACC.importCode($('accImp').value, $('accP').value)));
 $('accOut').addEventListener('click', () => accDo(async () => { ACC.logout(); return ''; }));
 $('accCopy').addEventListener('click', () => { const c = ACC.exportCode(), ta = $('accCode'); ta.hidden = false; ta.value = c; ta.select(); try { navigator.clipboard.writeText(c).then(() => accMsg('계정 코드를 복사했어요'), () => accMsg('위 코드를 직접 복사하세요')); } catch (e) { accMsg('위 코드를 직접 복사하세요'); } });
@@ -3192,12 +3373,12 @@ $('accP').addEventListener('keydown', e => { if (e.key === 'Enter') $('accLogin'
 renderAcc();
 if (ACC.currentAccount()) $('netName').value = ACC.currentAccount();
 
-shop = createShop({ key: ACC.shopKey(), WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel: setWeaponModel, thumb: k => thumbs[k] });
+shop = createShop({ onOpenCase: k => openCaseFx(k), key: ACC.shopKey(), WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel: setWeaponModel, thumb: k => thumbs[k] });
 loadMap(LOBBY_MAP);
 thumbs = makeThumbs();
 setQualMode(qual.mode);
 enterFree('lobby');
 warmViewmodels(); warmShaders();
 openMenu('match');
-window.__bd = { dev: { blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; } };
+window.__bd = { dev: { blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM };
 requestAnimationFrame(frame);

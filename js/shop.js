@@ -52,8 +52,8 @@ function rollRarity() { let r = Math.random() * 100; for (const [k, v] of Object
 export function createShop(ctx) {
   const { WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel, thumb } = ctx;
   const KEY = ctx.key || 'blitzduel_shop1';
-  let st = { coins: 300, skins: [], wraps: [], chars: ['base'], fins: [], eq: { skin: {}, wrap: {}, char: 'base', fin: {} }, uid: 1 };
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s.coins === 'number') st = Object.assign(st, s, { eq: Object.assign(st.eq, s.eq || {}) }); } catch (e) { }
+  let st = { coins: 300, skins: [], wraps: [], chars: ['base'], fins: [], eq: { skin: {}, wrap: {}, char: 'base', fin: {} }, uid: 1, cases: { skin: 0, fin: 0 } };
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s.coins === 'number') st = Object.assign(st, s, { eq: Object.assign(st.eq, s.eq || {}), cases: Object.assign({ skin: 0, fin: 0 }, s.cases || {}) }); } catch (e) { }
   // old pattern skins (before skins became real guns): refund them
   let refundN = 0;
   { const old = st.skins.filter(s => !SKINS.some(d => d.id === s.skin && d.w === s.w)); if (old.length) { st.coins += old.length * 150; st.skins = st.skins.filter(s => !old.includes(s)); for (const k in st.eq.skin) if (!st.skins.some(s => s.uid === st.eq.skin[k])) delete st.eq.skin[k]; refundN = old.length; } }
@@ -94,16 +94,42 @@ export function createShop(ctx) {
   // ---- finishers ----
   const fx = [];
   const finFor = w => { const u = w && st.eq.fin[w.id]; const f = u && st.fins.find(x => x.uid === u); return f ? f.fx : null; };
+  // finishers: big, layered, colourful set pieces (solid meshes with simple physics + particles + light)
+  const bits = [];
+  const coinM = new THREE.MeshStandardMaterial({ color: 0xffcc33, metalness: 1, roughness: .25, emissive: 0x553300 });
+  const iceM = new THREE.MeshPhysicalMaterial({ color: 0xbfefff, roughness: .05, metalness: 0, transparent: true, opacity: .85, clearcoat: 1, emissive: 0x1a4a66 });
+  const glowM = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  function bit(geo, mat, p, v, life, o = {}) { const m = new THREE.Mesh(geo, mat); m.position.copy(p); if (o.rot) m.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6)); scene.add(m); bits.push(Object.assign({ m, v: v.clone(), life, max: life, g: o.g ?? 9, spin: o.spin ?? 0, bounce: o.bounce ?? 0, grow: o.grow, fade: o.fade, floorY: o.floorY ?? 0 }, o)); return m; }
+  function ringWave(p, col, r1 = 4, life = .6, y = .05) { const m = bit(new THREE.RingGeometry(.8, 1, 48), glowM(col), new V3(p.x, y, p.z), new V3(), life, { g: 0, grow: [.3, r1], fade: 1 }); m.rotation.x = -Math.PI / 2; return m; }
+  function pillar(p, col, h = 12, life = .7, r = .5) { const m = bit(new THREE.CylinderGeometry(r * .6, r, h, 24, 1, true), glowM(col), new V3(p.x, h / 2, p.z), new V3(), life, { g: 0, fade: 1 }); return m; }
   function playFinisher(id, victim) {
-    const p = new V3(victim.pos.x, victim.pos.y + 1, victim.pos.z);
-    S.kill && 0;
-    if (id === 'firework') { for (let i = 0; i < 4; i++) fx.push({ t: -i * .18, d: 1, kind: 'fw', p: p.clone().add(new V3(rand(-1, 1), 2.5 + i * .5, rand(-1, 1))), col: pick([0xff4060, 0x40c0ff, 0xffd040, 0x7aff7a, 0xff70ff]) }); }
-    else if (id === 'confetti') { for (let i = 0; i < 5; i++) burst(p.clone().add(new V3(0, 1.4, 0)), 14, null, 6, pick([0xff4060, 0x40c0ff, 0xffd040, 0x7aff7a, 0xff70ff]), 1.6, 4); }
-    else if (id === 'ice') { burst(p, 40, null, 7, 0xbfefff, .9, 12); puff(p, new V3(0, .5, 0), 1, 3, 1.2, .5, 0xdff6ff); worldFlash(p, 0x9fe8ff, 6, .4); tintBody(victim, 0x9fe8ff, 1.5); }
-    else if (id === 'ghost') { fx.push({ t: 0, d: 1.6, kind: 'ghost', v: victim }); puff(p, new V3(0, 2, 0), .8, 2.5, 1.5, .35, 0xe8f0ff, true); }
-    else if (id === 'lightning') { fx.push({ t: 0, d: .45, kind: 'bolt', p: p.clone() }); worldFlash(p, 0xcfe0ff, 14, .35, 30); burst(p, 30, null, 9, 0xcfe0ff, .5); S.boom && S.boom(p, .5); }
-    else if (id === 'blackhole') { fx.push({ t: 0, d: 1.3, kind: 'hole', p: p.clone() }); }
-    else if (id === 'coinburst') { burst(p.clone().add(new V3(0, .8, 0)), 50, new V3(0, 1, 0), 8, 0xffcc33, 1.4, 14); worldFlash(p, 0xffcc33, 8, .5); S.heal && S.heal(); }
+    const p = new V3(victim.pos.x, victim.pos.y + 1, victim.pos.z), fy = victim.pos.y;
+    const COLS = [0xff4060, 0x40c0ff, 0xffd040, 0x7aff7a, 0xff70ff, 0xffffff];
+    if (id === 'firework') {
+      pillar(p, 0xffd040, 6, .35, .25);
+      for (let i = 0; i < 7; i++) fx.push({ t: -i * .14, d: 1.2, kind: 'rocket', p: p.clone().add(new V3(rand(-.4, .4), 0, rand(-.4, .4))), v: new V3(rand(-2.5, 2.5), rand(13, 17), rand(-2.5, 2.5)), col: pick(COLS) });
+    } else if (id === 'confetti') {
+      ringWave(new V3(p.x, fy, p.z), 0xff70ff, 5, .6); worldFlash(p, 0xff70ff, 6, .3, 12);
+      for (let i = 0; i < 90; i++) { const c = pick(COLS); bit(new THREE.PlaneGeometry(.12, .07), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }), p.clone().add(new V3(0, .8, 0)), new V3(rand(-4, 4), rand(6, 11), rand(-4, 4)), rand(2, 3.2), { g: 6, spin: rand(6, 14), rot: 1, drag: 1.6, floorY: fy + .02 }); }
+      for (let i = 0; i < 6; i++) burst(p.clone().add(new V3(0, 1.5, 0)), 12, null, 7, pick(COLS), 1.4, 3);
+    } else if (id === 'ice') {
+      tintBody(victim, 0x9fe8ff, 1.2); worldFlash(p, 0x9fe8ff, 10, .5, 14); ringWave(new V3(p.x, fy, p.z), 0x9fe8ff, 6, .8);
+      for (let i = 0; i < 14; i++) { const a = i / 14 * 6.28 + rand(-.2, .2), r = rand(.5, 1.6), h = rand(1, 2.6); const m = bit(new THREE.ConeGeometry(.22, h, 5), iceM, new V3(p.x + Math.cos(a) * r, fy - h / 2, p.z + Math.sin(a) * r), new V3(0, 0, 0), 1.6, { g: 0, rise: h * .55, fade: .3 }); m.rotation.set(Math.sin(a) * .5, 0, -Math.cos(a) * .5); }
+      fx.push({ t: -.9, d: .1, kind: 'shatter', p: p.clone() });
+    } else if (id === 'ghost') {
+      fx.push({ t: 0, d: 1.8, kind: 'ghost', v: victim }); pillar(p, 0xcfe0ff, 14, 1.6, .9); ringWave(new V3(p.x, fy, p.z), 0xe8f0ff, 3.5, 1.2);
+      const halo = bit(new THREE.TorusGeometry(.32, .035, 8, 32), glowM(0xfff4c0), p.clone().add(new V3(0, 1.1, 0)), new V3(0, 1.6, 0), 1.8, { g: 0, fade: .6 }); halo.rotation.x = Math.PI / 2;
+      fx.push({ t: 0, d: 1.8, kind: 'wisp', p: p.clone() });
+    } else if (id === 'lightning') {
+      for (let i = 0; i < 3; i++) fx.push({ t: -i * .16, d: .4, kind: 'bolt', p: p.clone().add(new V3(rand(-.6, .6), 0, rand(-.6, .6))) });
+      worldFlash(p, 0xcfe0ff, 18, .45, 34); burst(p, 50, null, 10, 0xcfe0ff, .6); ringWave(new V3(p.x, fy, p.z), 0x9fb8ff, 7, .5); S.boom && S.boom(p, .6);
+      const sc = bit(new THREE.CircleGeometry(1.6, 24), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: .7, depthWrite: false }), new V3(p.x, fy + .02, p.z), new V3(), 3, { g: 0, fade: .4 }); sc.rotation.x = -Math.PI / 2;
+    } else if (id === 'blackhole') { fx.push({ t: 0, d: 1.7, kind: 'hole', p: p.clone(), v: victim }); }
+    else if (id === 'coinburst') {
+      pillar(p, 0xffcc33, 16, 1.4, .8); worldFlash(p, 0xffcc33, 12, .8, 16); ringWave(new V3(p.x, fy, p.z), 0xffcc33, 5, .9); S.heal && S.heal();
+      for (let i = 0; i < 60; i++) bit(new THREE.CylinderGeometry(.13, .13, .03, 14), coinM, p.clone().add(new V3(0, .6, 0)), new V3(rand(-3.2, 3.2), rand(7, 13), rand(-3.2, 3.2)), rand(2.2, 3.4), { g: 16, spin: rand(8, 18), rot: 1, bounce: .45, floorY: fy + .03 });
+      burst(p.clone().add(new V3(0, .8, 0)), 40, new V3(0, 1, 0), 8, 0xffe080, 1.2, 10);
+    }
   }
   // the victim's own meshes only (never the weapon it holds: those materials are shared with your viewmodel)
   function bodyMeshes(v) { const out = [], held = new Set((v.held || []).filter(Boolean).map(h => h.root)); const walk = o => { if (held.has(o)) return; if (o.isMesh) out.push(o); for (const c of o.children) walk(c); }; if (v.g) walk(v.g); return out; }
@@ -112,22 +138,44 @@ export function createShop(ctx) {
   const holeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xb46bff, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
   function updateFx(dt) {
+    for (let i = bits.length - 1; i >= 0; i--) {
+      const b = bits[i], m = b.m; b.life -= dt; const k = 1 - b.life / b.max;
+      if (b.rise) { m.position.y += Math.min(dt * 14, Math.max(0, b.rise - (b.risen || 0))) ; b.risen = (b.risen || 0) + dt * 14; }
+      b.v.y -= b.g * dt; if (b.drag) b.v.multiplyScalar(Math.exp(-b.drag * dt));
+      m.position.addScaledVector(b.v, dt);
+      if (m.position.y < b.floorY && b.g > 0) { m.position.y = b.floorY; if (b.bounce && Math.abs(b.v.y) > 1.5) { b.v.y = -b.v.y * b.bounce; b.v.x *= .6; b.v.z *= .6; } else { b.v.set(0, 0, 0); b.spin *= .9; } }
+      if (b.spin) { m.rotation.x += b.spin * dt; m.rotation.y += b.spin * .7 * dt; }
+      if (b.grow) { const s = b.grow[0] + (b.grow[1] - b.grow[0]) * (1 - Math.pow(1 - k, 3)); m.scale.setScalar(s); }
+      if (b.fade != null && m.material.transparent !== undefined) { m.material.transparent = true; m.material.opacity = Math.max(0, Math.min(1, (1 - k) / Math.max(.01, b.fade))) * (b.op0 ?? (b.op0 = m.material.opacity, m.material.opacity)); }
+      if (b.life <= 0) { scene.remove(m); m.geometry.dispose(); if (m.material !== coinM && m.material !== iceM) m.material.dispose(); bits.splice(i, 1); }
+    }
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i]; f.t += dt; if (f.t < 0) continue;
-      if (f.kind === 'fw' && !f.done) { f.done = true; burst(f.p, 34, null, 8, f.col, 1.1, 3); worldFlash(f.p, f.col, 6, .3, 14); S.click && S.click(900, .5, .05, 0, f.p); }
-      if (f.kind === 'ghost' && f.v.g) { if (Math.random() < .5) puff(new V3(f.v.pos.x + rand(-.3, .3), f.v.pos.y + 1 + f.t * 2.2, f.v.pos.z + rand(-.3, .3)), new V3(0, 1.5, 0), .4, 1.2, .8, .3, 0xe8f0ff, true); const ms = f.ms || (f.ms = bodyMeshes(f.v)); ms.forEach(o => { o.material.transparent = true; o.material.opacity = Math.max(0, 1 - f.t / f.d); }); if (f.t >= f.d) ms.forEach(o => { o.material.opacity = 1; o.material.transparent = false; }); }
+      if (f.kind === 'rocket') {
+        if (!f.m) { f.m = bit(new THREE.SphereGeometry(.09, 8, 6), glowM(f.col), f.p, f.v, f.d, { g: 9 }); S.click && S.click(600, .35, .12, 0, f.p); }
+        if (Math.random() < .9) burst(f.m.position.clone(), 1, null, .4, 0xffc070, .35, 0);
+        if (!f.done && (f.t > f.d * .72 || f.m.position.y > f.p.y + 11)) { f.done = true; const q = f.m.position.clone(); burst(q, 60, null, 9, f.col, 1.3, 2.5); burst(q, 20, null, 4, 0xffffff, .6, 1); worldFlash(q, f.col, 8, .35, 18); ringWave(q, f.col, 3.4, .5, q.y).rotation.x = rand(-1, 1); S.click && S.click(1200, .6, .08, 0, q); f.m.visible = false; }
+      }
+      if (f.kind === 'shatter' && !f.done) { f.done = true; burst(f.p, 70, null, 9, 0xdff6ff, 1, 12); for (let k = 0; k < 18; k++) bit(new THREE.TetrahedronGeometry(rand(.06, .16)), iceM, f.p.clone(), new V3(rand(-5, 5), rand(2, 7), rand(-5, 5)), rand(1, 1.6), { g: 14, spin: 10, rot: 1, bounce: .3 }); S.glass && S.glass(f.p); worldFlash(f.p, 0xdff6ff, 8, .3, 12); }
+      if (f.kind === 'wisp') { for (let k = 0; k < 2; k++) { const a = f.t * 6 + k * Math.PI; puff(new V3(f.p.x + Math.cos(a) * .7, f.p.y + f.t * 2.4, f.p.z + Math.sin(a) * .7), new V3(0, 1, 0), .25, .8, .7, .5, 0xcfe0ff, true); } }
+      if (f.kind === 'ghost' && f.v.g) { if (Math.random() < .6) puff(new V3(f.v.pos.x + rand(-.3, .3), f.v.pos.y + 1 + f.t * 2.2, f.v.pos.z + rand(-.3, .3)), new V3(0, 1.5, 0), .4, 1.2, .8, .3, 0xe8f0ff, true); const ms = f.ms || (f.ms = bodyMeshes(f.v)); f.v.g.position.y += dt * 1.4; ms.forEach(o => { o.material.transparent = true; o.material.opacity = Math.max(0, 1 - f.t / f.d); }); if (f.t >= f.d) ms.forEach(o => { o.material.opacity = 1; o.material.transparent = false; }); }
       if (f.kind === 'bolt') {
-        if (!f.m) { f.m = new THREE.Group(); let y = 30, x = 0, z = 0; while (y > 0) { const ny = Math.max(0, y - rand(2, 4)), nx = x + rand(-.8, .8), nz = z + rand(-.8, .8); const a = new V3(x, y, z), b = new V3(nx, ny, nz), L = a.distanceTo(b); const s = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, L, 5), boltMat); s.position.copy(a).lerp(b, .5); s.quaternion.setFromUnitVectors(new V3(0, 1, 0), b.clone().sub(a).normalize()); f.m.add(s); x = nx; y = ny; z = nz; } f.m.position.set(f.p.x, f.p.y - 1, f.p.z); scene.add(f.m); }
+        if (!f.m) { f.m = new THREE.Group(); const mk = (x0, y0, z0, n, w) => { let y = y0, x = x0, z = z0; for (let s = 0; s < n && y > 0; s++) { const ny = Math.max(0, y - rand(1.5, 3.5)), nx = x + rand(-1, 1), nz = z + rand(-1, 1); const a = new V3(x, y, z), b = new V3(nx, ny, nz), L = a.distanceTo(b); const sg = new THREE.Mesh(new THREE.CylinderGeometry(w, w, L, 5), boltMat); sg.position.copy(a).lerp(b, .5); sg.quaternion.setFromUnitVectors(new V3(0, 1, 0), b.clone().sub(a).normalize()); f.m.add(sg); if (Math.random() < .25 && w > .04) mk(nx, ny, nz, 3, w * .5); x = nx; y = ny; z = nz; } }; mk(0, 30, 0, 30, .09); f.m.position.set(f.p.x, f.p.y - 1, f.p.z); scene.add(f.m); burst(f.p, 30, new V3(0, 1, 0), 9, 0xe8f0ff, .5); }
         boltMat.opacity = Math.max(0, 1 - f.t / f.d) * (Math.random() < .3 ? .3 : 1);
       }
       if (f.kind === 'hole') {
-        if (!f.m) { f.m = new THREE.Group(); f.m.add(new THREE.Mesh(new THREE.SphereGeometry(.5, 20, 14), holeMat)); const r = new THREE.Mesh(new THREE.TorusGeometry(.9, .08, 8, 40), ringMat); r.rotation.x = Math.PI / 2; f.m.add(r); f.m.position.copy(f.p); scene.add(f.m); }
-        const k = f.t / f.d, sc = k < .7 ? k / .7 : 1 - (k - .7) / .3 * .99; f.m.scale.setScalar(Math.max(.01, sc * 1.4)); f.m.children[1].rotation.z += dt * 8;
-        if (Math.random() < .6) { const d = new V3(rand(-1, 1), rand(-.5, 1), rand(-1, 1)).normalize(); burst(f.p.clone().addScaledVector(d, 2.5), 1, null, .1, 0xb46bff, .3, 0); }
+        if (!f.m) { f.m = new THREE.Group(); f.m.add(new THREE.Mesh(new THREE.SphereGeometry(.5, 24, 16), holeMat)); for (let k = 0; k < 3; k++) { const r = new THREE.Mesh(new THREE.TorusGeometry(.9 + k * .35, .06 - k * .015, 8, 48), k === 1 ? glowM(0xff70ff) : ringMat); r.rotation.x = Math.PI / 2 + k * .25; f.m.add(r); } const disk = new THREE.Mesh(new THREE.RingGeometry(.6, 2.2, 48), glowM(0x6a2aff)); disk.rotation.x = -Math.PI / 2; f.m.add(disk); f.m.position.copy(f.p).add(new V3(0, .4, 0)); scene.add(f.m); worldFlash(f.p, 0xb46bff, 10, 1.4, 14); }
+        const k = f.t / f.d, sc = k < .75 ? Math.min(1, k / .25) : 1 - (k - .75) / .25 * .99; f.m.scale.setScalar(Math.max(.01, sc * 1.5));
+        f.m.children.forEach((c, j) => { if (j) c.rotation.z += dt * (6 + j * 3) * (j % 2 ? 1 : -1); });
+        for (let q = 0; q < 3; q++) { const d = new V3(rand(-1, 1), rand(-.4, 1), rand(-1, 1)).normalize(); spiral(f.p.clone().add(new V3(0, .4, 0)), d, pick([0xb46bff, 0xff70ff, 0x6a2aff])); }
+        if (f.v && f.v.g && k < .75) { f.v.g.scale.setScalar(Math.max(.05, 1 - k / .75)); f.v.g.position.lerp(f.p.clone().add(new V3(0, -.6, 0)), dt * 3); }
+        if (!f.imp && k > .75) { f.imp = true; worldFlash(f.p, 0xffffff, 16, .35, 18); burst(f.p, 80, null, 11, 0xd0a0ff, .9, 2); ringWave(f.p, 0xb46bff, 6, .5, f.p.y); S.boom && S.boom(f.p, .4); }
+        if (f.t >= f.d && f.v && f.v.g) f.v.g.scale.setScalar(1);
       }
-      if (f.t >= f.d) { if (f.m) { scene.remove(f.m); f.m.traverse(o => o.geometry && o.geometry.dispose()); } fx.splice(i, 1); }
+      if (f.t >= f.d) { if (f.m && f.kind !== 'rocket') { scene.remove(f.m); f.m.traverse(o => o.geometry && o.geometry.dispose()); } fx.splice(i, 1); }
     }
   }
+  function spiral(c, d, col) { burst(c.clone().addScaledVector(d, 2.6), 1, d.clone().multiplyScalar(-1), 3.5, col, .5, 0); }
 
   // ---- match hooks ----
   function onPlayerKill(victim, w, head, inMatch) {
@@ -140,15 +188,18 @@ export function createShop(ctx) {
   let tab = 'case', invW = null, lastDrop = null;
   const rcol = r => RARITY[r].col;
   const thumbCss = k => { const u = thumb && thumb(k); return u ? `background:#11141b url(${u}) center/contain no-repeat` : 'background:#2a2d31'; };
+  const caseRow = () => `<div class="sect">보관 중인 케이스</div><div class="cases">
+    <div class="case"><div class="cimg" style="background:linear-gradient(135deg,#3a9bff,#b46bff)">🎁</div><b>스킨 케이스 × ${st.cases.skin || 0}</b><span>로비에서 상자가 나와 열려요</span><button class="big" data-open="skin" ${st.cases.skin ? '' : 'disabled'}>열기</button></div>
+    <div class="case"><div class="cimg" style="background:linear-gradient(135deg,#ff5a1f,#ffd166)">💥</div><b>피니셔 팩 × ${st.cases.fin || 0}</b><span>무작위 무기 + 무작위 처치 연출</span><button class="big" data-open="fin" ${st.cases.fin ? '' : 'disabled'}>열기</button></div></div>`;
   function render() {
     const el = $('shopBody'); if (!el) return;
     document.querySelectorAll('#stabs button').forEach(b => b.classList.toggle('on', b.dataset.s === tab));
     let h = '';
     if (tab === 'case') {
       h += `<div class="cases">
-        <div class="case"><div class="cimg" style="background:linear-gradient(135deg,#3a9bff,#b46bff)">🎁</div><b>스킨 케이스</b><span>같은 종류의 다른 총으로 외형 변경 (성능 동일)</span><span class="odds">${Object.values(RARITY).map(r => `<i style="color:${r.col}">${r.name} ${r.w}%</i>`).join(' ')}</span><span class="odds">${SKINS.map(d => `<i style="color:${rcol(d.r)}">${esc(byId[d.w].name)}: ${esc(d.name)}</i>`).join(' · ')}</span><button class="big buy" data-buy="skinCase">🪙 ${PRICES.skinCase}</button></div>
-        <div class="case"><div class="cimg" style="background:linear-gradient(135deg,#ff5a1f,#ffd166)">💥</div><b>피니셔 케이스</b><span>무작위 무기 + 무작위 처치 연출</span><span class="odds">${FINISHERS.map(f => `<i style="color:${rcol(f.r)}">${f.name}</i>`).join(' ')}</span><button class="big buy" data-buy="finCase">🪙 ${PRICES.finCase}</button></div>
-      </div>`;
+        <div class="case"><div class="cimg" style="background:linear-gradient(135deg,#3a9bff,#b46bff)">🎁</div><b>스킨 케이스</b><span>같은 종류의 다른 총으로 외형 변경 (성능 동일)</span><span class="odds">${Object.values(RARITY).map(r => `<i style="color:${r.col}">${r.name} ${r.w}%</i>`).join(' ')}</span><span class="odds">${SKINS.map(d => `<i style="color:${rcol(d.r)}">${esc(byId[d.w].name)}: ${esc(d.name)}</i>`).join(' · ')}</span><button class="big buy" data-buy="skinCase">🪙 ${PRICES.skinCase} · 보관함으로</button></div>
+        <div class="case"><div class="cimg" style="background:linear-gradient(135deg,#ff5a1f,#ffd166)">💥</div><b>피니셔 케이스</b><span>무작위 무기 + 무작위 처치 연출</span><span class="odds">${FINISHERS.map(f => `<i style="color:${rcol(f.r)}">${f.name}</i>`).join(' ')}</span><button class="big buy" data-buy="finCase">🪙 ${PRICES.finCase} · 보관함으로</button></div>
+      </div>${caseRow()}`;
       if (lastDrop) h += `<div class="drop" style="border-color:${rcol(lastDrop.r)}">${lastDrop.k ? `<div class="sw" style="height:90px;width:100%;border-radius:8px;${thumbCss(lastDrop.k)}"></div>` : ''}<small style="color:${rcol(lastDrop.r)}">${RARITY[lastDrop.r].name}</small><b>${esc(lastDrop.title)}</b><span>${esc(lastDrop.sub)}</span><button class="ghost sm" data-eqdrop="1">바로 장착</button></div>`;
     } else if (tab === 'char') {
       h += `<div class="grid">` + CHARS.map(c => { const own = st.chars.includes(c.id), on = st.eq.char === c.id; return `<div class="item${on ? ' on' : ''}"><div class="sw" style="background:linear-gradient(160deg,#${c.col.toString(16).padStart(6, '0')} 55%,#${c.acc.toString(16).padStart(6, '0')} 55%)"></div><b>${esc(c.name)}</b><span>${esc(c.desc)}</span>${own ? `<button class="ghost sm" data-char="${c.id}">${on ? '사용 중' : '선택'}</button>` : `<button class="big sm buy" data-buychar="${c.id}">🪙 ${c.price}</button>`}</div>`; }).join('') + `</div>`;
@@ -156,6 +207,7 @@ export function createShop(ctx) {
       h += `<p class="dim">래핑을 구매한 뒤 보관함에서 원하는 무기에 입히세요. 스킨(다른 총)에도 함께 입혀져요.</p><div class="grid">` + WRAPS.map(w => { const own = st.wraps.includes(w.id); return `<div class="item"><div class="sw" style="background:#${w.col.toString(16).padStart(6, '0')}"></div><b>${esc(w.name)}</b>${own ? `<span>보유 중</span>` : `<button class="big sm buy" data-buywrap="${w.id}">🪙 ${w.price}</button>`}</div>`; }).join('') + `</div>`;
     } else if (tab === 'inv') {
       const ws = gunWeapons(); invW = invW && byId[invW] ? invW : ws[0].id; const w = byId[invW];
+      h += caseRow();
       h += `<div class="wsel">${ws.map(x => `<button class="${x.id === invW ? 'on' : ''}" data-inv="${x.id}">${esc(x.name)}${st.eq.skin[x.id] || st.eq.wrap[x.id] || st.eq.fin[x.id] ? ' •' : ''}</button>`).join('')}</div>`;
       const mySkins = st.skins.filter(s => s.w === w.id), myFins = st.fins.filter(f => f.w === w.id);
       h += `<div class="sect">스킨 · ${esc(w.name)}</div><div class="grid">`;
@@ -172,26 +224,35 @@ export function createShop(ctx) {
     }
     el.innerHTML = h; updateCoinUI();
   }
+  // cases are kept in the inventory; opening one (in the lobby, with its own animation) rolls the prize
+  function buyCase(kind) {
+    if (!spend(kind === 'skin' ? PRICES.skinCase : PRICES.finCase)) return false;
+    st.cases[kind] = (st.cases[kind] || 0) + 1; save(); updateCoinUI(); S.equip && S.equip();
+    hint(`${kind === 'skin' ? '스킨 케이스' : '피니셔 팩'}를 보관함에 넣었어요 · 보관함에서 열 수 있어요`); return true;
+  }
+  function openCase(kind) {
+    if (!(st.cases[kind] > 0)) return null; st.cases[kind]--;
+    let drop;
+    if (kind === 'skin') {
+      const r = rollRarity(); let pool = SKINS.filter(s => s.r === r); if (!pool.length) pool = SKINS;
+      const sd = pick(pool), w = byId[sd.w], dup = st.skins.find(s => s.w === w.id && s.skin === sd.id);
+      if (dup) { const back = { common: 80, rare: 130, epic: 200, legend: 320 }[sd.r]; st.coins += back; drop = { kind, w: w.id, vid: sd.id, k: w.id + ':' + sd.id, r: sd.r, title: `${w.name} → ${sd.name}`, sub: `이미 가진 스킨이라 🪙${back}로 바꿔드렸어요`, eq: () => { st.eq.skin[w.id] = dup.uid; invW = w.id; } }; }
+      else { const it = { uid: st.uid++, w: w.id, skin: sd.id }; st.skins.push(it); drop = { kind, w: w.id, vid: sd.id, k: w.id + ':' + sd.id, r: sd.r, title: `${w.name} → ${sd.name}`, sub: '스킨 획득!', eq: () => { st.eq.skin[w.id] = it.uid; invW = w.id; } }; }
+    } else {
+      const r = rollRarity(); let pool = FINISHERS.filter(f => f.r === r); if (!pool.length) pool = FINISHERS;
+      const fd = pick(pool), w = pick(gunWeapons()), it = { uid: st.uid++, w: w.id, fx: fd.id }; st.fins.push(it);
+      drop = { kind, w: w.id, fx: fd.id, k: w.id, r: fd.r, title: `${w.name} | ${fd.name}`, sub: '피니셔 획득! 이 무기로 처치하면 연출이 나와요', eq: () => { st.eq.fin[w.id] = it.uid; invW = w.id; } };
+    }
+    lastDrop = drop; save(); updateCoinUI(); return drop;
+  }
+  function equipDrop(dr) { (dr || lastDrop) && (dr || lastDrop).eq(); lastDrop = null; save(); applyAll(); }
   function spend(n) { if (st.coins < n) { hint('코인이 부족해요 — 매치에서 처치하면 코인을 얻어요'); S.empty && S.empty(); return false; } st.coins -= n; return true; }
   function onClick(e) {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.s) { tab = d.s; render(); return; }
-    if (d.buy === 'skinCase' && spend(PRICES.skinCase)) {
-      const r = rollRarity(); let pool = SKINS.filter(s => s.r === r); if (!pool.length) pool = SKINS;
-      const sd = pick(pool), w = byId[sd.w];
-      const dup = st.skins.find(s => s.w === w.id && s.skin === sd.id);
-      if (dup) { const back = { common: 80, rare: 130, epic: 200, legend: 320 }[sd.r]; st.coins += back; lastDrop = { k: w.id + ':' + sd.id, r: sd.r, title: `${w.name} → ${sd.name}`, sub: `이미 가진 스킨이라 🪙${back}로 바꿔드렸어요`, eq: () => { st.eq.skin[w.id] = dup.uid; invW = w.id; } }; }
-      else { const it = { uid: st.uid++, w: w.id, skin: sd.id }; st.skins.push(it);
-      lastDrop = { k: w.id + ':' + sd.id, r: sd.r, title: `${w.name} → ${sd.name}`, sub: '스킨 획득!', eq: () => { st.eq.skin[w.id] = it.uid; invW = w.id; } }; }
-      S.kill && S.kill(); save(); render();
-    }
-    if (d.buy === 'finCase' && spend(PRICES.finCase)) {
-      const r = rollRarity(); let pool = FINISHERS.filter(f => f.r === r); if (!pool.length) pool = FINISHERS;
-      const fd = pick(pool), w = pick(gunWeapons()), it = { uid: st.uid++, w: w.id, fx: fd.id }; st.fins.push(it);
-      lastDrop = { r: fd.r, title: `${w.name} | ${fd.name}`, sub: '피니셔 획득! 이 무기로 처치하면 연출이 나와요', eq: () => { st.eq.fin[w.id] = it.uid; invW = w.id; } };
-      S.kill && S.kill(); save(); render();
-    }
+    if (d.buy === 'skinCase' || d.buy === 'finCase') { buyCase(d.buy === 'skinCase' ? 'skin' : 'fin'); render(); }
+    if (d.open) { if (ctx.onOpenCase) ctx.onOpenCase(d.open); else { openCase(d.open); render(); } }
     if (d.eqdrop && lastDrop) { lastDrop.eq(); lastDrop = null; save(); applyAll(); tab = 'inv'; render(); }
     if (d.buychar) { const c = CHARS.find(x => x.id === d.buychar); if (c && spend(c.price)) { st.chars.push(c.id); st.eq.char = c.id; save(); render(); S.heal && S.heal(); } }
     if (d.char) { st.eq.char = d.char; save(); render(); }
@@ -204,5 +265,5 @@ export function createShop(ctx) {
   const panel = $('tabShop'); if (panel) panel.addEventListener('click', onClick);
   applyAll(); updateCoinUI();
   if (refundN) { save(); setTimeout(() => hint(`스킨이 '다른 총' 방식으로 바뀌어서 예전 스킨 ${refundN}개를 🪙${refundN * 150}로 환불했어요`), 1500); }
-  return { st, buff, char: ch, addCoins, onPlayerKill, onMatchEnd, updateFx, render, applyAll, stockClone, updateCoinUI };
+  return { st, buff, char: ch, buyCase, openCase, equipDrop, playFinisher, rcol, RARITY, thumbCss, setTab: t => { tab = t; }, addCoins, onPlayerKill, onMatchEnd, updateFx, render, applyAll, stockClone, updateCoinUI };
 }

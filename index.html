@@ -205,6 +205,20 @@ input[type=range]{accent-color:var(--hot);width:140px;height:28px}
 .bt th{font-size:12px;color:var(--dim);text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
 .bt td{padding:5px 6px;border-bottom:1px solid #ffffff0d;font-variant-numeric:tabular-nums}
 .bt tr.me td{color:#ffd166;font-weight:900}
+#npc{position:fixed;left:50%;bottom:6vh;transform:translateX(-50%);width:min(640px,94vw);z-index:60;background:linear-gradient(180deg,#141922f2,#0d1016f5);border:1px solid #ffd16655;border-radius:14px;padding:16px 18px;box-shadow:0 10px 40px #0008}
+#npc .who{font:400 20px/1 "Black Han Sans",sans-serif;color:#ffd166;margin-bottom:8px}#npcText{min-height:44px;font-size:16px;line-height:1.5}
+#npcOpts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}#npcOpts button{text-align:left}#npcOpts kbd{opacity:.6;margin-right:4px}
+#caseCard{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:62;width:min(380px,92vw);background:#0d1016f2;border:2px solid var(--rc,#fff);border-radius:16px;padding:16px;text-align:center;box-shadow:0 0 40px color-mix(in srgb,var(--rc,#fff) 45%,transparent)}
+#caseCard small{font-weight:900;letter-spacing:.1em}#caseCard .sw{height:130px;border-radius:10px;margin:10px 0}#caseCard b{display:block;font-size:20px;margin-bottom:4px}#caseCard span{color:var(--dim)}#caseCard .row{justify-content:center;margin-top:12px;gap:8px;flex-wrap:wrap}
+#kfx{position:absolute;inset:0;pointer-events:none;overflow:hidden;opacity:0}
+#kfx::before{content:"";position:absolute;left:-20%;top:50%;width:140%;height:2px;background:linear-gradient(90deg,transparent,var(--kc,#bff) 45%,#fff 50%,var(--kc,#bff) 55%,transparent);transform:rotate(-8deg) scaleX(.2);box-shadow:0 0 12px var(--kc,#bff)}
+#kfx::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 120px color-mix(in srgb,var(--kc,#bff) 40%,transparent)}
+#kfx.go{animation:kfx .5s ease-out}#kfx.go::before{animation:kfxs .38s cubic-bezier(.2,.9,.2,1)}
+@keyframes kfx{0%{opacity:.85}100%{opacity:0}}@keyframes kfxs{0%{transform:rotate(-8deg) scaleX(.1);opacity:1}100%{transform:rotate(-8deg) scaleX(1.1);opacity:0}}
+#xh.kill::after{content:"";position:absolute;left:-14px;top:-14px;width:28px;height:28px;background:linear-gradient(45deg,transparent 45%,var(--kc,#fff) 45%,var(--kc,#fff) 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,var(--kc,#fff) 45%,var(--kc,#fff) 55%,transparent 55%);animation:xk .35s ease-out forwards;filter:drop-shadow(0 0 3px var(--kc,#fff))}
+@keyframes xk{from{transform:scale(1.5);opacity:1}to{transform:scale(.9);opacity:0}}
+button:disabled{opacity:.4;cursor:not-allowed}
+#caseCard.pop{animation:ccpop .45s cubic-bezier(.2,1.6,.4,1)}@keyframes ccpop{from{transform:translate(-50%,-50%) scale(.6);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
 </style>
 </head>
 <body>
@@ -212,9 +226,11 @@ input[type=range]{accent-color:var(--hot);width:140px;height:28px}
 
 <div id="chat"><div id="chatLog"></div><div id="chatSug"></div><input id="chatIn" maxlength="120" autocomplete="off" spellcheck="false" placeholder="메시지 입력 (Enter 전송 · Esc 닫기)" hidden></div>
 <div id="admBadge" hidden>ADMIN</div>
+<div id="npc" hidden><div class="who">상점 주인 · 도크</div><div id="npcText"></div><div id="npcOpts"></div></div>
+<div id="caseCard" hidden></div>
 <div id="admBox" hidden><div><b>어드민 권한 코드</b><input id="admCode" type="password" inputmode="numeric" maxlength="12" autocomplete="off"><span class="dim" id="admMsg">코드를 입력하고 Enter</span></div></div>
 <div id="hud">
-  <div id="flashOv"></div><div id="healv"></div>
+  <div id="flashOv"></div><div id="kfx"></div><div id="healv"></div>
   <div id="top">
     <div class="sc me"><span id="tL">나</span> <b id="sY">0</b></div>
     <div class="mid"><div id="rnd">라운드 1</div><div id="clock" class="num">1:40</div><div id="pips"></div></div>
@@ -273,17 +289,17 @@ input[type=range]{accent-color:var(--hot);width:140px;height:28px}
       <div id="accIn" hidden>
         <p><b id="accName"></b> 님으로 로그인 중이에요. 코인·스킨·캐릭터가 이 계정에 저장돼요.</p>
         <div class="row actions"><button class="ghost" id="accOut">로그아웃</button><button class="ghost" id="accCopy">계정 코드 복사</button></div>
-        <p class="dim">다른 컴퓨터에서 이어 하려면 계정 코드를 복사해 두었다가 그 컴퓨터의 '계정 코드로 가져오기'에 붙여 넣고 PIN을 입력하세요.</p>
+        <p class="dim">다른 컴퓨터에서는 같은 닉네임과 비밀번호로 로그인하면 돼요. (인터넷이 막힌 곳에서는 계정 코드를 복사해 '계정 코드로 가져오기'에 붙여 넣으세요.)</p>
         <textarea id="accCode" readonly rows="3" style="width:100%" hidden></textarea>
       </div>
       <div id="accOutBox">
-        <p class="dim">가입 없이 닉네임과 숫자 PIN만 정하면 돼요. 한 컴퓨터를 여러 명이 같이 써도 계정마다 코인과 아이템이 따로 저장돼요.</p>
-        <div class="row"><div class="grp"><span>닉네임</span><input id="accN" maxlength="12" placeholder="2~12자"></div><div class="grp"><span>PIN (숫자 4~8자리)</span><input id="accP" type="password" inputmode="numeric" maxlength="8" placeholder="••••"></div></div>
-        <div class="row actions" style="margin-top:10px"><button class="big" id="accLogin">로그인</button><button class="ghost" id="accNew">새 계정 만들기</button></div>
+        <p class="dim">닉네임과 비밀번호만 입력하고 로그인을 누르세요. 처음이면 그대로 새 계정이 만들어지고, 다른 컴퓨터에서도 같은 닉네임·비밀번호로 로그인하면 코인과 아이템이 그대로 이어져요. 한 번 로그인한 컴퓨터는 다음부터 자동으로 로그인돼요.</p>
+        <div class="row"><div class="grp"><span>닉네임</span><input id="accN" maxlength="12" placeholder="2~12자" autocomplete="username"></div><div class="grp"><span>비밀번호</span><input id="accP" type="password" maxlength="32" placeholder="4자 이상" autocomplete="current-password"></div></div>
+        <div class="row actions" style="margin-top:10px"><button class="big" id="accLogin">로그인</button></div>
         <div id="accList" class="dim"></div>
         <div class="sect">계정 코드로 가져오기 (다른 컴퓨터에서 만든 계정)</div>
         <textarea id="accImp" rows="3" style="width:100%" placeholder="BD1-…"></textarea>
-        <div class="row actions" style="margin-top:8px"><button class="ghost" id="accImport">가져오기 (위의 PIN 칸에 PIN 입력)</button></div>
+        <div class="row actions" style="margin-top:8px"><button class="ghost" id="accImport">가져오기 (위의 비밀번호 칸에 비밀번호 입력)</button></div>
       </div>
       <p id="accMsg" class="dim"></p>
     </div>
