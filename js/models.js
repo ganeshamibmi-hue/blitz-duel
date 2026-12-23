@@ -56,6 +56,42 @@ export function C(p, r1, r2, len, m, x = 0, y = 0, z = 0, sg = 18) { const g = n
 export function D(p, r1, r2, h, m, x = 0, y = 0, z = 0, sg = 20) { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, sg), m); o.position.set(x, y, z); p.add(o); return o; }
 export function anchor(p, x, y, z) { const o = new THREE.Object3D(); o.position.set(x, y, z); p.add(o); return o; }
 export function placeSeg(m, a, b) { const d = new V3().subVectors(b, a), L = d.length(); m.position.copy(a).addScaledVector(d, .5); if (L > 1e-5) m.quaternion.setFromUnitVectors(new V3(0, 1, 0), d.multiplyScalar(1 / L)); m.scale.set(1, Math.max(L, 1e-4), 1); }
+// fewer draw calls: the static mesh children of one parent that share a material become one mesh
+// (keep(o) → leave it alone; only position/normal/uv are kept, which every primitive here has)
+export function mergeStatic(parent, keep = () => false) {
+  const groups = new Map();
+  for (const o of parent.children) {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.children.length || keep(o) || o.userData.dyn || !o.geometry.attributes.position || Array.isArray(o.material)) continue;
+    const k = o.material.uuid + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + (o.visible ? 1 : 0) + (o.renderOrder | 0);
+    (groups.get(k) || groups.set(k, []).get(k)).push(o);
+  }
+  let saved = 0;
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    let nv = 0, ni = 0;
+    for (const o of list) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    let vo = 0, io = 0; const v = new V3(), nm = new THREE.Matrix3();
+    for (const o of list) {
+      o.updateMatrix(); const g = o.geometry, pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv, c = pa.count;
+      nm.getNormalMatrix(o.matrix);
+      for (let i = 0; i < c; i++) {
+        v.fromBufferAttribute(pa, i).applyMatrix4(o.matrix); P[(vo + i) * 3] = v.x; P[(vo + i) * 3 + 1] = v.y; P[(vo + i) * 3 + 2] = v.z;
+        if (na) { v.fromBufferAttribute(na, i).applyMatrix3(nm).normalize(); N[(vo + i) * 3] = v.x; N[(vo + i) * 3 + 1] = v.y; N[(vo + i) * 3 + 2] = v.z; }
+        if (ua) { U[(vo + i) * 2] = ua.getX(i); U[(vo + i) * 2 + 1] = ua.getY(i); }
+      }
+      if (g.index) for (let i = 0; i < g.index.count; i++) I[io++] = g.index.getX(i) + vo; else for (let i = 0; i < c; i++) I[io++] = i + vo;
+      vo += c;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+    geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.computeBoundingSphere(); geo.computeBoundingBox();
+    const m = new THREE.Mesh(geo, list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; m.renderOrder = list[0].renderOrder; m.userData.merged = list.length;
+    for (const o of list) parent.remove(o);
+    parent.add(m); m.updateMatrix(); m.matrixAutoUpdate = false; saved += list.length - 1;
+  }
+  return saved;
+}
 const unitCyl = new THREE.CylinderGeometry(.0022, .0022, 1, 6);
 const bandCyl = new THREE.CylinderGeometry(.004, .004, 1, 6);
 function sphere(p, r, m, x = 0, y = 0, z = 0) { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 12), m); o.position.set(x, y, z); p.add(o); return o; }
@@ -449,6 +485,58 @@ function buildBat() {
   return mk(r, P, { noAds: true, muzzle: anchor(r, 0, 0, -.7), eject: anchor(r, 0, 0, 0), rh: anchor(r, 0, 0, .03), lh: anchor(r, 0, 0, -.06), lhRest: new V3(0, 0, -.06) });
 }
 
+// ---------------- HIDDEN (story mode rewards) ----------------
+const warpGlow = new THREE.MeshBasicMaterial({ color: 0xc48aff }), warpCore = new THREE.MeshBasicMaterial({ color: 0xf2e4ff }), warpShell = phys(0x2a1f3d, .55, .32, .6, .2), warpTrim = phys(0xd8c7ff, .9, .18, .5, .1);
+function buildWarp() { // "왜곡": a distortion-field rifle; coils around an open lens, glowing core cell
+  const r = new THREE.Group(), P = {};
+  B(r, .075, .09, .34, warpShell, 0, .03, -.08); B(r, .07, .05, .2, M.poly, 0, -.03, -.04); B(r, .08, .012, .3, warpTrim, 0, .078, -.1);
+  // split barrel: two rails with the field between them
+  for (const s of [-1, 1]) { B(r, .014, .05, .42, warpShell, s * .034, .03, -.44); B(r, .004, .02, .4, warpGlow, s * .026, .03, -.44); }
+  const coils = G(r, 0, .03, -.44); for (let i = 0; i < 5; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(.05 - i * .003, .006, 6, 24), i % 2 ? warpTrim : warpGlow); t.position.z = .16 - i * .08; coils.add(t); }
+  P.coils = coils;
+  const lens = new THREE.Mesh(new THREE.TorusGeometry(.055, .01, 8, 28), warpTrim); lens.position.set(0, .03, -.68); r.add(lens);
+  const orb = sphere(r, .02, warpCore, 0, .03, -.66); P.orb = orb;
+  C(r, .016, .016, .16, M.gun, 0, .035, .14); B(r, .055, .1, .14, warpShell, 0, .012, .26); B(r, .058, .02, .15, warpGlow, 0, .065, .26);
+  B(r, .042, .11, .058, M.poly, 0, -.09, .04, -.35); B(r, .008, .01, .07, M.gun, 0, -.06, -.03);
+  const mag = G(r, 0, -.05, -.14); B(mag, .05, .12, .07, warpShell, 0, -.06, 0, .15); B(mag, .03, .08, .072, warpGlow, 0, -.06, 0, .15); P.mag = mag; P.magRest = mag.position.clone();
+  redDot(r, .13, -.06, .05, warpGlow);
+  return mk(r, P, { sightY: .13, adsZ: .38, muzzle: anchor(r, 0, .03, -.7), eject: anchor(r, .04, .045, -.04), rh: anchor(r, 0, -.075, .05), lh: anchor(r, 0, -.02, -.36), lhRest: new V3(0, -.02, -.36), magBottom: new V3(0, -.18, -.15), ch: new V3(-.03, .09, .07) });
+}
+function buildDual() { // two compact pistols, one in each hand
+  const r = new THREE.Group(), P = {};
+  const one = (x, mirror) => {
+    const g = G(r, x, 0, 0); g.rotation.z = mirror ? .08 : -.08;
+    const sl = G(g, 0, .03, -.05); B(sl, .032, .034, .19, M.chrome); for (let i = 0; i < 5; i++) B(sl, .034, .026, .004, M.gun, 0, 0, .05 + i * .008);
+    sphere(sl, .0018, M.glowG, 0, .024, -.09);
+    C(g, .009, .009, .03, M.gun, 0, .032, -.16, 10);
+    B(g, .03, .024, .16, M.gun, 0, .0, -.04); B(g, .032, .1, .046, M.poly, 0, -.06, .03, -.22); B(g, .034, .07, .01, M.red, 0, -.055, .055, -.22);
+    const mag = G(g, 0, -.06, .03); B(mag, .026, .02, .04, M.gunL, 0, -.05, .01, -.22);
+    return { g, sl, mag, slRest: sl.position.z, magRest: mag.position.clone(), muzzle: anchor(g, 0, .032, -.18), grip: anchor(g, 0, -.06, .035) };
+  };
+  P.R = one(.13, false); P.L = one(-.13, true);
+  const muzzle = anchor(r, .13, .032, -.18);
+  return mk(r, P, { noAds: true, muzzle, eject: anchor(r, .15, .045, -.04), rh: anchor(r, .13, -.06, .035), lh: anchor(r, -.13, -.06, .035), lhRest: new V3(-.13, -.06, .035), magBottom: new V3(0, -.12, .04), ch: new V3(0, .03, .02) });
+}
+function buildSpear() { // "창": long ash shaft, leaf blade, red tassel
+  const r = new THREE.Group(), P = {};
+  C(r, .014, .016, 1.5, M.wood, 0, 0, -.5, 12); C(r, .017, .017, .03, M.steel, 0, 0, .25, 12);
+  for (let i = 0; i < 4; i++) C(r, .016, .016, .014, M.leather, 0, 0, .1 - i * .03, 12);
+  C(r, .02, .016, .08, M.steel, 0, 0, -1.28, 12);
+  const s = new THREE.Shape(); s.moveTo(-.035, 0); s.quadraticCurveTo(-.05, .12, 0, .3); s.quadraticCurveTo(.05, .12, .035, 0); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: .006, bevelEnabled: true, bevelThickness: .004, bevelSize: .004, bevelSegments: 1 }); g.translate(0, 0, -.003); g.rotateX(-Math.PI / 2);
+  const bl = new THREE.Mesh(g, M.chrome); bl.position.z = -1.32; r.add(bl);
+  B(r, .004, .003, .26, M.gunL, 0, .006, -1.44);
+  const ts = std(0xb0262a, 0, .9); for (let i = 0; i < 6; i++) { const t = B(r, .008, .07, .008, ts, Math.cos(i) * .014, -.04, -1.25 + Math.sin(i) * .01); t.rotation.x = .3; }
+  return mk(r, P, { noAds: true, muzzle: anchor(r, 0, 0, -1.6), eject: anchor(r, 0, 0, 0), rh: anchor(r, 0, 0, .18), lh: anchor(r, 0, 0, -.28), lhRest: new V3(0, 0, -.28) });
+}
+const iceGlow = new THREE.MeshBasicMaterial({ color: 0x9fe8ff });
+function iceRayItem(g, P) {
+  B(g, .05, .06, .16, M.white); B(g, .052, .02, .12, M.gun, 0, .035, 0); C(g, .02, .03, .07, M.steel, 0, .005, -.11, 12);
+  for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(.024, .004, 6, 18), iceGlow); t.position.set(0, .005, -.1 - i * .025); g.add(t); }
+  const cr = new THREE.Mesh(new THREE.OctahedronGeometry(.022), new THREE.MeshPhysicalMaterial({ color: 0xbff4ff, roughness: .05, transmission: .4, transparent: true, opacity: .85 })); cr.position.set(0, .06, .02); g.add(cr); if (P) P.crystal = cr;
+  B(g, .03, .07, .035, M.poly, 0, -.05, .04, -.25);
+  g.position.set(0, .02, -.05);
+}
 // ---------------- UTILITY ----------------
 function utilBase(build, o = {}) {
   const r = new THREE.Group(), P = {};
@@ -774,6 +862,7 @@ export const BUILD = {
   flash: () => utilBase(UTIL_ITEMS.flash), smoke: () => utilBase(UTIL_ITEMS.smoke), horn: () => { const m = utilBase(UTIL_ITEMS.horn); m.rh.position.set(.07, -.02, 0); return m; },
   molotov: () => utilBase(UTIL_ITEMS.molotov), mine: () => utilBase(UTIL_ITEMS.mine),
   mg: buildMG, ft: buildFT, xb: buildXB, flare: buildFlare, katana: buildKatana, bat: buildBat,
+  warp: buildWarp, dual: buildDual, spear: buildSpear, iceray: () => utilBase(iceRayItem),
 };
 // world model for thrown things (fresh group)
 export function thrownModel(kind) {
@@ -840,5 +929,6 @@ export function buildBot(color, accent = 0x2de2c9) {
   };
   const armR = arm(), armL = arm();
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  for (const p of [g, hips, torso, head, ...legs, ...knees]) mergeStatic(p);
   return { g, legs, knees, head, torso, arms, armR, armL, mats: [body, dark], visor, acc };
 }

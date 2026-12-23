@@ -217,6 +217,16 @@ input[type=range]{accent-color:var(--hot);width:140px;height:28px}
 @keyframes kfx{0%{opacity:.85}100%{opacity:0}}@keyframes kfxs{0%{transform:rotate(-8deg) scaleX(.1);opacity:1}100%{transform:rotate(-8deg) scaleX(1.1);opacity:0}}
 #xh.kill::after{content:"";position:absolute;left:-14px;top:-14px;width:28px;height:28px;background:linear-gradient(45deg,transparent 45%,var(--kc,#fff) 45%,var(--kc,#fff) 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,var(--kc,#fff) 45%,var(--kc,#fff) 55%,transparent 55%);animation:xk .35s ease-out forwards;filter:drop-shadow(0 0 3px var(--kc,#fff))}
 @keyframes xk{from{transform:scale(1.5);opacity:1}to{transform:scale(.9);opacity:0}}
+#inf{position:absolute;left:24px;bottom:72px;display:flex;align-items:center;gap:10px;background:#0d1016d8;padding:7px 14px;border-radius:8px;font-weight:900;font-size:13px}
+#inf i{display:block;width:170px;height:8px;background:#ffffff1a;border-radius:4px;overflow:hidden}#infF{display:block;height:100%;width:0;background:linear-gradient(90deg,#9adf3a,#3aa83a);transition:width .15s}
+#inf.hot #infF{background:linear-gradient(90deg,#c8ff3a,#ff3a3a)}#inf.hot{box-shadow:0 0 18px #7aff3a66;color:#c8ff8a}#infN{font:700 14px/1 "Chakra Petch",monospace;min-width:40px;text-align:right}
+#infOv{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,#3aff3a55 100%);transition:opacity .3s}
+#stObj{position:absolute;left:50%;top:84px;transform:translateX(-50%);background:#0d1016cc;border:1px solid #ffffff22;border-radius:10px;padding:8px 18px;text-align:center;font-size:14px;white-space:nowrap}
+#stObj b{display:block;font:400 18px/1.2 "Black Han Sans",sans-serif;color:#ff8a5a;margin-bottom:2px}#stObj .pg{height:5px;border-radius:3px;background:#ffffff1a;margin-top:6px;overflow:hidden}#stObj .pg i{display:block;height:100%;background:#7af7a8;width:0}
+#warpOv{position:fixed;inset:0;z-index:70;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,#fff 0,#d6b0ff 18%,#6a2aff 45%,#12002a 80%);transition:opacity .5s}
+#storyEnd{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:64;width:min(460px,94vw);background:linear-gradient(180deg,#1a1222f5,#0d1016f8);border:2px solid #b46bff;border-radius:16px;padding:20px;text-align:center;box-shadow:0 0 60px #b46bff66}
+#storyEnd h2{margin:0 0 6px;font:400 34px/1.1 "Black Han Sans",sans-serif;color:#d6b0ff}#storyEnd ul{list-style:none;padding:0;margin:12px 0;display:grid;gap:6px;text-align:left}#storyEnd li{background:#ffffff0d;border-radius:8px;padding:8px 12px}#storyEnd li b{color:#ffd166}
+.wc.locked{filter:grayscale(1) brightness(.6)}.wc.locked .img{background:repeating-linear-gradient(45deg,#ffffff08 0 8px,transparent 8px 16px)}
 button:disabled{opacity:.4;cursor:not-allowed}
 #caseCard.pop{animation:ccpop .45s cubic-bezier(.2,1.6,.4,1)}@keyframes ccpop{from{transform:translate(-50%,-50%) scale(.6);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
 </style>
@@ -228,9 +238,11 @@ button:disabled{opacity:.4;cursor:not-allowed}
 <div id="admBadge" hidden>ADMIN</div>
 <div id="npc" hidden><div class="who">상점 주인 · 도크</div><div id="npcText"></div><div id="npcOpts"></div></div>
 <div id="caseCard" hidden></div>
+<div id="storyEnd" hidden></div><div id="warpOv"></div>
 <div id="admBox" hidden><div><b>어드민 권한 코드</b><input id="admCode" type="password" inputmode="numeric" maxlength="12" autocomplete="off"><span class="dim" id="admMsg">코드를 입력하고 Enter</span></div></div>
 <div id="hud">
-  <div id="flashOv"></div><div id="kfx"></div><div id="healv"></div>
+  <div id="flashOv"></div><div id="kfx"></div><div id="healv"></div><div id="infOv"></div>
+  <div id="stObj" hidden></div><div id="inf" hidden><span>감염도</span><i><b id="infF"></b></i><b id="infN">0%</b></div>
   <div id="top">
     <div class="sc me"><span id="tL">나</span> <b id="sY">0</b></div>
     <div class="mid"><div id="rnd">라운드 1</div><div id="clock" class="num">1:40</div><div id="pips"></div></div>

@@ -266,6 +266,17 @@ export const S = {
   beep(f = 660, d = .12, gain = .3, pos = null) { if (!A.ctx) return; const t = T(), o = out(pos, .2, gain); const os = osc('square', t, f, f, d), lp = filt('lowpass', 2500), g = envG(t, .005, .6, d); os.connect(lp); lp.connect(g); g.connect(o); },
   shatter(pos) { if (!A.ctx) return; const t = T(), o = out(pos, .5, .9); noiseHit(o, t, 'bandpass', 2400, .8, .002, 1, .5); tone(o, t, 'sine', 200, 50, .002, .8, .3); },
   glass(pos) { if (!A.ctx) return; const t = T(), o = out(pos, .4, .8); for (let i = 0; i < 6; i++) tone(o, t + i * .02, 'sine', 3000 + rand(0, 3000), 2500, .001, .25, .2); noiseHit(o, t, 'highpass', 3000, 1, .001, .9, .25); },
+  groan(pos, k = 1) { if (!A.ctx) return; const t = T(rand(0, .05)), o = out(pos, .35, .5 * k), f = rand(70, 110) / Math.max(.7, k);
+    const s = osc('sawtooth', t, f, f * rand(.6, .8), 1.1), lp = filt('lowpass', 520, 3), g = envG(t, .18, .9, .9); lp.frequency.setValueAtTime(320, t); lp.frequency.linearRampToValueAtTime(700, t + .35); lp.frequency.linearRampToValueAtTime(260, t + 1.05);
+    const vib = A.ctx.createOscillator(), vg = A.ctx.createGain(); vib.frequency.value = rand(5, 8); vg.gain.value = f * .08; vib.connect(vg); vg.connect(s.frequency); vib.start(t); vib.stop(t + 1.2);
+    s.connect(lp); lp.connect(g); g.connect(o); noiseHit(o, t, 'bandpass', 900, 2, .1, .25, .7); },
+  zbite(pos) { if (!A.ctx) return; const t = T(), o = out(pos, .2, .7); noiseHit(o, t, 'lowpass', 1400, 1, .003, 1, .12); tone(o, t, 'sine', 140, 60, .002, .9, .14); noiseHit(o, t + .03, 'bandpass', 2600, 3, .002, .5, .06); },
+  freeze(pos) { if (!A.ctx) return; const t = T(), o = out(pos, .5, .7); for (let i = 0; i < 8; i++) tone(o, t + i * .025, 'sine', 2400 + rand(0, 3400), 1800, .001, .22, .3); noiseHit(o, t, 'highpass', 4000, 1, .01, .8, .5); tone(o, t, 'triangle', 700, 220, .002, .4, .4); },
+  iceBeam() { if (!A.ctx) return; const t = T(), o = out(null, .3, .55); tone(o, t, 'sine', 1800, 3600, .01, .5, .35); tone(o, t, 'triangle', 900, 1800, .01, .35, .3); noiseHit(o, t, 'highpass', 5000, 1, .01, .5, .3); },
+  warp(pos) { if (!A.ctx) return; const t = T(), o = out(pos, .45, .75); tone(o, t, 'sawtooth', 220, 1400, .005, .45, .22); tone(o, t, 'sine', 90, 40, .002, 1.2, .3); noiseHit(o, t, 'bandpass', 1200, 2, .004, .8, .25, 4200); tone(o, t + .04, 'square', 1600, 400, .002, .18, .2); },
+  door(pos, open = true) { if (!A.ctx) return; const t = T(), o = out(pos, .15, .32); noiseHit(o, t, 'bandpass', open ? 700 : 1100, 1.4, .04, 1, .4, open ? 1600 : 500); tone(o, t, 'sine', open ? 180 : 240, open ? 260 : 150, .02, .35, .35); S.click(2600, .15, .02, .38, pos); },
+  portal() { if (!A.ctx) return; const t = T(), o = out(null, .6, .7); tone(o, t, 'sine', 60, 30, .3, 1.2, 2.2); tone(o, t, 'triangle', 180, 520, .4, .3, 1.8); noiseHit(o, t, 'bandpass', 400, 1.2, .5, .7, 1.8, 2400); },
+  alarm() { if (!A.ctx) return; const t = T(), o = out(null, .3, .35); for (let i = 0; i < 3; i++) { tone(o, t + i * .5, 'square', 880, 660, .01, .35, .42); } },
   whoosh(pos, gain = .6) { if (!A.ctx) return; const t = T(), o = out(pos, .3, gain); noiseHit(o, t, 'lowpass', 300, .8, .05, 1, .6, 1500); },
   throwIt() { S.swing(.8); },
   pin() { S.click(3600, .4, .02); S.slide(2500, 4000, .08, .15, .03); },
