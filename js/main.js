@@ -1,6 +1,6 @@
 import * as THREE from '../three.module.js';
 import { A, audioInit, setVol, S, updateListener, stopLoops, audioTick } from './audio.js';
-import { M, TX, placeSeg, BUILD, VARIANTS, buildBot, rocketModel, thrownModel, arrowModel } from './models.js';
+import { M, TX, placeSeg, BUILD, VARIANTS, buildBot, buildHuman, rocketModel, thrownModel, arrowModel } from './models.js';
 import { createMaps, MAP_INFO, LOBBY_MAP, PRACTICE_MAP, STORY_MAP } from './maps.js';
 import { createShop } from './shop.js';
 import * as ACC from './account.js';
@@ -587,8 +587,19 @@ function hideAllModels() { for (const w of WD) w.m.root.visible = false; for (co
 function stopSaw() { wc.sawOn = false; S.sawStop(); }
 function stopFlame() { if (wc.flameOn) { wc.flameOn = false; S.flameStop(); } }
 function stopSpin() { if (wc.spinK > 0) S.spinDown(); wc.spinK = 0; }
+// a reload cancelled (weapon switch, quick melee/util, firing a pump) at >= 70% counts as complete
+const RELOAD_KEEP = .7;
+function settleReload() {
+  const w = cur(); if (!w || wc.state !== 'reload') return false;
+  let p;
+  if (w.type === 'pump') { const need = Math.max(1, w.mag - (wc.pumpFrom ?? w.ammo)); p = (w.ammo - (wc.pumpFrom ?? w.ammo)) / need; }
+  else p = wc.reloadP;
+  if (p >= RELOAD_KEEP && w.ammo < w.mag) { w.ammo = w.mag; if (w.type === 'rocket') w.m.P.rocket.visible = true; updateAmmoUI(); hint('장전 완료'); return true; }
+  return false;
+}
 function equip(slot, force, fast = 0, keepQuick = false) {
   if (slot < 0 || slot >= kit.length || (slot === wc.slot && !force)) return;
+  settleReload();
   if (!keepQuick) wc.quick = null;
   player.reflectT = 0;
   hideAllModels(); stopSaw(); stopFlame(); wc.spinK = 0; wc.equipT = fast || 0;
@@ -626,7 +637,7 @@ function startReload() {
   wc.burstLeft = 0; wc.cd = Math.min(wc.cd, .05);
   // tactical reload (round still chambered): faster, no charging handle / slide release
   wc.tac = w.ammo > 0 && !!w.m.P.mag && ['auto', 'burst', 'semi', 'gunblade'].includes(w.type);
-  if (w.type === 'pump') { wc.state = 'reload'; wc.shellPhase = 'start'; wc.shellT = 0; wc.needPump = w.ammo === 0; return; }
+  if (w.type === 'pump') { wc.pumpFrom = w.ammo; wc.state = 'reload'; wc.shellPhase = 'start'; wc.shellT = 0; wc.needPump = w.ammo === 0; return; }
   wc.state = 'reload'; wc.reloadP = 0; wc.boltP = 1;
 }
 function setMode(mode) {
@@ -886,7 +897,7 @@ function updateWeapon(dt) {
     }
   }
   if (wc.state === 'reload' && w.type === 'pump') {
-    if (attackOK && (input.press > 0 || input.L) && w.ammo > 0 && wc.shellPhase === 'shell' && !wc.needPump) { wc.state = 'idle'; wc.cd = .12; input.press = 0; }
+    if (attackOK && (input.press > 0 || input.L) && w.ammo > 0 && wc.shellPhase === 'shell' && !wc.needPump) { settleReload(); wc.state = 'idle'; wc.cd = .12; input.press = 0; }
     return;
   }
   if (wc.state !== 'idle') return;
@@ -1065,7 +1076,7 @@ function quickUse(kind) {
   player.sprinting = false; wc.sprintK = Math.min(wc.sprintK, .2); input.press = 0;
   const ret = wc.slot === si ? -1 : wc.slot;
   if (wc.slot !== si) equip(si, true, kind === 'm' ? .13 : .16, true);
-  else if (wc.state === 'reload') { wc.state = 'idle'; }
+  else if (wc.state === 'reload') { settleReload(); wc.state = 'idle'; }
   wc.quick = { ret, kind, started: false, saw: 0, t: 0 };
 }
 function updateQuick(w, dt, canAct) {
@@ -1320,7 +1331,7 @@ function updateAreas(dt) {
 }
 
 // ================= ENTITIES: BOTS & DUMMIES =================
-const DIFF = { easy: { react: 1.05, acc: .14, dmg: .5, strafe: .5 }, normal: { react: .78, acc: .22, dmg: .62, strafe: .75 }, hard: { react: .5, acc: .38, dmg: .8, strafe: .95 } };
+const DIFF = { easy: { react: .95, acc: .16, dmg: .5, strafe: .55 }, normal: { react: .62, acc: .27, dmg: .62, strafe: .85 }, hard: { react: .4, acc: .44, dmg: .8, strafe: 1 } };
 const BOT_P = ['ar', 'sg', 'br', 'sn', 'mg', 'gb', 'rp', 'bw', 'xb', 'ft'], BOT_S = ['pistol', 'uzi', 'revolver', 'shorty', 'flare', 'sling'], BOT_U = ['grenade', 'molotov', 'flash', 'smoke', 'medkit', 'horn', 'mine', 'c4'];
 const BOT_M = WD.filter(w => w.slot === 'm' && !w.hidden).map(w => w.id);
 const ENEMY_COL = [0xff5a1f, 0xe0386a, 0xf2a531, 0xd94040, 0xff8a3a], ALLY_COL = [0x2de2c9, 0x3a9bff, 0x7af7a8, 0x46c8ff];
@@ -1328,7 +1339,7 @@ const FFA_COL = [0xff5a1f, 0x3a9bff, 0xf2a531, 0xb46bff, 0x7af7a8, 0xe0386a, 0x4
 const BOT_FLASH_MAT = new THREE.SpriteMaterial({ map: TX.flash, color: 0xffc080, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
 const GUARD_MAT = new THREE.SpriteMaterial({ map: TX.ring || TX.dot, color: 0x9fd8ff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: .55 });
 function makeBot(o) {
-  const mesh = buildBot(o.color, o.accent ?? (o.team === 0 ? 0x2de2c9 : 0xffd166)); scene.add(mesh.g);
+  const mesh = o.human ? buildHuman(o.human) : buildBot(o.color, o.accent ?? (o.team === 0 ? 0x2de2c9 : 0xffd166)); scene.add(mesh.g);
   if (o.dummy) mesh.visor.color.setHex(0xffb000);
   const tag = document.createElement('div'); tag.className = 'tag' + (o.team === player.team && !o.dummy ? ' ally' : ''); tag.innerHTML = '<span></span><i><b></b></i>'; $('tags').appendChild(tag);
   const mf = new THREE.Sprite(BOT_FLASH_MAT); mf.visible = false; scene.add(mf);
@@ -1339,7 +1350,7 @@ function makeBot(o) {
   bots.push(b); return b;
 }
 function resetBotCombat(b) {
-  Object.assign(b, { cd: 1, burst: 0, switchT: 0, switchDur: .4, reloadT: 0, reloadDur: 1, swing: -1, swingDur: .5, swingAt: .3, swingHit: false, swingW: null, act: null, utilCd: rand(3, 7), utilN: 0, reflectT: 0, reflCd: rand(1, 4), reflectPend: false, dashT: 0, dashV: 0, dashDir: new V3(), dashCd: 1, dashHit: false, spinK: 0, sawOn: false, sawTick: 0, sawSnd: 0, flameT: 0, flSnd: 0, draw: 0, drawGoal: 1, kick: 0, throwK: 0, lastFire: -9, buffT: 0, thinkT: 0, sprinting: false, lowK: 0, c4: null });
+  Object.assign(b, { perch: null, coverP: null, coverT: 0, unstuckT: 0, cd: 1, burst: 0, switchT: 0, switchDur: .4, reloadT: 0, reloadDur: 1, swing: -1, swingDur: .5, swingAt: .3, swingHit: false, swingW: null, act: null, utilCd: rand(3, 7), utilN: 0, reflectT: 0, reflCd: rand(1, 4), reflectPend: false, dashT: 0, dashV: 0, dashDir: new V3(), dashCd: 1, dashHit: false, spinK: 0, sawOn: false, sawTick: 0, sawSnd: 0, flameT: 0, flSnd: 0, draw: 0, drawGoal: 1, kick: 0, throwK: 0, lastFire: -9, buffT: 0, thinkT: 0, sprinting: false, lowK: 0, c4: null });
 }
 const pickId = a => byId[a[Math.floor(Math.random() * a.length)]];
 function setBotKit(b) {
@@ -1511,7 +1522,8 @@ function pickTarget(b) {
   for (const e of allEnts()) {
     if (e === b || !e.alive || !isEnemy(e, b) || e.dummy || (e === player && ADM.on && ADM.invis)) continue;
     const d = b.pos.distanceTo(e.pos), vis = canSee(b, e);
-    const sc = d * (vis ? 1 : 2.5) + (e === b.target ? -4 : 0);
+    const hpK = (e.hp || 100) / (e.maxHp || 100);
+    const sc = d * (vis ? 1 : 2.5) + (e === b.target ? -4 : 0) - (1 - hpK) * 8 - (b.hurtBy === e && now - b.hurtT < 3 ? 6 : 0);
     if (sc < bs) { bs = sc; best = e; }
   }
   return best;
@@ -1519,6 +1531,7 @@ function pickTarget(b) {
 function igniteEnt(b, t, src) { if (!b.alive || !src || (b === player && (src === player || !isEnemy(src, player))) || (b.prot > 0)) return; b.burnT = Math.max(b.burnT, t); b.burnSrc = src; }
 function damageBot(b, dmg, head, w, p, melee, quiet) {
   if (!b.alive || !isEnemy(player, b) || b.prot > 0) return;
+  b.hurtBy = player; b.hurtT = now;
   if (ADM.on && ADM.dmg != null) dmg = ADM.dmg;
   dmg = Math.max(1, Math.round(dmg));
   if (b.net) { netSend({ t: 'hit', to: b.net, dmg, h: !!head, w: w ? w.name : '' }); b.hitFlash = .1; dmgNumber(p || b.pos, dmg, head); hitmarker(head, false); S.hit(head); return; }
@@ -1534,6 +1547,7 @@ function damageByBot(t, dmg, att, name = '') {
   if (!t.alive || t.prot > 0 || game.state !== 'fight' || t.isPlayer) return;
   if (att && att !== t && !isEnemy(att, t)) return;
   t.hp -= dmg; t.hitFlash = .1;
+  if (att && att !== t) { t.hurtBy = att; t.hurtT = now; }
   if (att && att !== t && att.alive) { t.target = att; t.lastSeen.copy(att.pos); t.lastSeenT = now; t.hasSeen = true; }
   if (t.hp <= 0) killBot(t, name, false, att);
 }
@@ -1641,24 +1655,63 @@ function updateBot(b, dt) {
       const goal = b.see ? tgt.pos : (now - b.lastSeenT < 4 && b.hasSeen) ? b.lastSeen : tgt.pos;
       const f = new V3(goal.x - b.pos.x, 0, goal.z - b.pos.z); const fd = f.length(); if (fd > 1e-3) f.multiplyScalar(1 / fd);
       const rgt = new V3(-f.z, 0, f.x);
-      if (b.see) {
+      b.retreatCd = (b.retreatCd || 0) - dt; b.perchCd = (b.perchCd ?? rand(2, 8)) - dt;
+      // hurt and being shot at: fall back somewhere out of sight (bots reload/heal there)
+      if (b.see && !melee && b.hp < 38 && b.retreatCd <= 0 && NAV.on && game.diff !== 'easy') { b.retreatCd = 7; const c = coverSpot(b, tgt.pos); if (c) { b.coverP = c; b.coverT = 2.6; b.perch = null; } }
+      // marksmen take the high ground when nobody is in their face
+      const perches = mapInfo.perches;
+      if (!b.perch && !b.coverT && perches && perches.length && b.perchCd <= 0 && !melee && LONG_W.has(w.id) && (!b.see || dist > 12) && NAV.on) {
+        b.perchCd = rand(9, 16); let bp = null, bd = 32;
+        const mates = bots.filter(o => o.alive && !o.dummy && (ffaLike() ? o === b : o.team === b.team)), held = mates.filter(o => o.perch).length;
+        if (Math.random() < .35 || held >= Math.max(1, Math.floor(mates.length / 2))) bd = -1;
+        for (const pc of perches) { const d = Math.hypot(pc.top.x - b.pos.x, pc.top.z - b.pos.z); if (d < bd && !bots.some(o => o !== b && o.alive && o.perch === pc)) { bd = d; bp = pc; } }
+        if (bp) { b.perch = bp; b.perchT = rand(8, 15); }
+      }
+      let decided = false;
+      if (b.coverT > 0 && b.coverP) {
+        decided = true; b.coverT -= dt; const cd = Math.hypot(b.coverP.x - b.pos.x, b.coverP.z - b.pos.z);
+        if (cd > .7) { mv.copy(navDir(b.pos, b.coverP, _bd2) || _bd2.set(b.coverP.x - b.pos.x, 0, b.coverP.z - b.pos.z).normalize()); b.sprinting = true; }
+        if (b.coverT <= 0) b.coverP = null;
+      } else if (b.perch) {
+        decided = true; const pc = b.perch, on = Math.hypot(pc.top.x - b.pos.x, pc.top.z - b.pos.z) < 1.6 && b.pos.y > pc.h - .35;
+        if (on) {
+          b.perchT -= dt * (b.see ? .5 : now - b.lastSeenT > 5 ? 2 : 1);
+          mv.addScaledVector(rgt, b.strafe * .45);
+          const back = Math.hypot(pc.top.x - b.pos.x, pc.top.z - b.pos.z); if (back > .9) mv.add(_bd2.set(pc.top.x - b.pos.x, 0, pc.top.z - b.pos.z).normalize());
+          if (b.perchT <= 0 || b.hp < 38 || (b.see && dist < 6)) { b.perch = null; b.perchCd = rand(6, 12); }
+        } else {
+          const d = navDir(b.pos, pc.top, _bd2);
+          if (!d || (b.see && dist < 7) || b.hp < 30) { b.perch = null; b.perchCd = rand(4, 8); }
+          else { mv.copy(d); if (!b.see) b.sprinting = true; else mv.multiplyScalar(.85); }
+        }
+      }
+      if (decided) { /* cover / perch */ }
+      else if (b.see) {
         const [mn, mx] = R;
-        if (melee || b.reflectT > 0) { mv.add(f); mv.addScaledVector(rgt, b.strafe * .35 * D.strafe); }
+        if (melee || b.reflectT > 0) { mv.add(navDir(b.pos, goal, _bd2) || f); mv.addScaledVector(rgt, b.strafe * .35 * D.strafe); }
         else {
-          if (fd > mx) mv.add(f); else if (fd < mn) mv.addScaledVector(f, -1); else mv.addScaledVector(f, b.fwdBias);
+          if (fd > mx) mv.add(navDir(b.pos, goal, _bd2) || f); else if (fd < mn) mv.addScaledVector(f, -1); else mv.addScaledVector(f, b.fwdBias);
           mv.addScaledVector(rgt, b.strafe * D.strafe);
         }
         // steady the aim for precision weapons
         if ((w.type === 'bolt' || w.id === 'xb' || (w.type === 'bow' && b.draw > .2)) && b.cd < .6) mv.multiplyScalar(.25);
       } else {
-        mv.addScaledVector(f, .9); if (fd < 1.5) b.hasSeen = false;
+        mv.addScaledVector(navDir(b.pos, goal, _bd2) || f, .9); if (fd < 1.5) b.hasSeen = false;
         if (fd > 9 && b.act === null) b.sprinting = true;
       }
     } else {
       b.wanderT -= dt;
       if (b.wanderT <= 0 || Math.hypot(b.wander.x - b.pos.x, b.wander.z - b.pos.z) < 1.5) { b.wanderT = rand(2, 4); { const bd = mapInfo.bounds; b.wander.set(clamp(b.pos.x + rand(-12, 12), bd[0] + 3, bd[1] - 3), 0, clamp(b.pos.z + rand(-12, 12), bd[2] + 3, bd[3] - 3)); } }
-      mv.set(b.wander.x - b.pos.x, 0, b.wander.z - b.pos.z).normalize().multiplyScalar(.6);
+      mv.copy(navDir(b.pos, b.wander, _bd2) || _bd2.set(b.wander.x - b.pos.x, 0, b.wander.z - b.pos.z).normalize()).multiplyScalar(.6);
     }
+  }
+  // get out from under grenades and rockets about to land
+  if (fight && game.diff !== 'easy') for (const q of projs) { if (q.owner === b || (q.owner && !isEnemy(q.owner, b) && q.owner !== player) || !(q.type === 'grenade' || q.type === 'molotov' || q.type === 'rocket')) continue; const dx = b.pos.x - q.p.x, dz = b.pos.z - q.p.z, dd = Math.hypot(dx, dz); if (dd < 5.5 && dd > 1e-3) { mv.add(new V3(dx / dd, 0, dz / dd).multiplyScalar(2.2)); b.sprinting = true; } }
+  // unstick: if we have been trying to move and are not getting anywhere, sidestep and hop
+  if (fight || b.wander) {
+    b.stuckT = (b.stuckT || 0) + dt;
+    if (b.stuckT > 1.1) { const moved = Math.hypot(b.pos.x - (b.stuckX ?? b.pos.x), b.pos.z - (b.stuckZ ?? b.pos.z)); if (mv.lengthSq() > .2 && moved < .35 && !b.see) { b.unstuckT = .55; const sd = Math.random() < .5 ? 1 : -1; b.unstuckDir = new V3(-mv.z * sd, 0, mv.x * sd).normalize(); if (b.onGround) { b.vel.y = 7.4; b.jumpCd = .8; } } b.stuckT = 0; b.stuckX = b.pos.x; b.stuckZ = b.pos.z; }
+    if (b.unstuckT > 0) { b.unstuckT -= dt; mv.copy(b.unstuckDir); }
   }
   for (const a of areas) if (a.kind === 'fire') { const dx = b.pos.x - a.p.x, dz = b.pos.z - a.p.z, dd = Math.hypot(dx, dz); if (dd < a.r + .5 && dd > 1e-3) mv.add(new V3(dx / dd, 0, dz / dd).multiplyScalar(2)); }
   for (const o of allEnts()) { if (o === b || !o.alive) continue; const dx = b.pos.x - o.pos.x, dz = b.pos.z - o.pos.z, dd = Math.hypot(dx, dz); if (dd < 1.2 && dd > 1e-3) mv.add(new V3(dx / dd, 0, dz / dd).multiplyScalar((1.2 - dd) * 1.5)); }
@@ -1722,6 +1775,7 @@ function botMuzzle(b) {
 }
 function botSwitch(b, i, t = .4) {
   if (i === b.slot || !b.kit[i]) return;
+  if (b.reloadT > 0 && b.reloadDur > 0 && 1 - b.reloadT / b.reloadDur >= RELOAD_KEEP && b.kit[b.slot]) b.ammo[b.slot] = b.kit[b.slot].mag;
   b.slot = i; b.switchT = b.switchDur = t; b.reloadT = 0; b.burst = 0; b.draw = 0; b.spinK = 0; b.swing = -1; b.sawOn = false; b.cd = Math.max(b.cd, .05);
   if (b.held) b.held.forEach((h, k) => { if (h) h.root.visible = k === i; });
   S.click(900, .18, .04, 0, botChest(b));
@@ -2158,7 +2212,91 @@ function setHudMode() {
   $('top').hidden = free; $('area').hidden = !free; $('dps').hidden = !free;
   $('area').innerHTML = '<b>본부</b> · <kbd>Tab</kbd> 메뉴 · 발판을 밟거나 상점 주인에게 말 걸기 · 뒤쪽 사격장에서 연습';
 }
-function loadMap(i, scale = 1) { mapInfo = maps.build(i, scale); rebuildEnv(); computeSpawns(); }
+function loadMap(i, scale = 1) { mapInfo = maps.build(i, scale); rebuildEnv(); computeSpawns(); buildNav(); }
+// ---- bot navigation: a 1 m height map of the arena (stairs and decks included) + cached flow fields per goal cell ----
+const NAV = { on: false, fields: new Map() };
+function buildNav() {
+  NAV.on = false; NAV.fields.clear();
+  if (!mapInfo || mapInfo.kind !== 'arena') return;
+  const bd = mapInfo.bounds, X0 = Math.floor(bd[0]) - 1, Z0 = Math.floor(bd[2]) - 1, NX = Math.ceil(bd[1]) - X0 + 1, NZ = Math.ceil(bd[3]) - Z0 + 1, n = NX * NZ;
+  const cellS = new Array(n), r = .3;
+  for (const sb of maps.solids) {
+    if (sb.min.y > 5) continue;
+    for (let z = Math.max(0, Math.floor(sb.min.z - r - Z0)); z <= Math.min(NZ - 1, Math.floor(sb.max.z + r - Z0)); z++)
+      for (let x = Math.max(0, Math.floor(sb.min.x - r - X0)); x <= Math.min(NX - 1, Math.floor(sb.max.x + r - X0)); x++) {
+        const cx = X0 + x + .5, cz = Z0 + z + .5; if (cx < sb.min.x - r || cx > sb.max.x + r || cz < sb.min.z - r || cz > sb.max.z + r) continue;
+        const k = x + z * NX; (cellS[k] || (cellS[k] = [])).push(sb);
+      }
+  }
+  const H = new Float32Array(n), ok = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    let h = 0; const L = cellS[k];
+    if (L) for (let it = 0; it < 6; it++) { let ch = false; for (const sb of L) if (sb.min.y <= h + .6 && sb.max.y > h + .001) { h = sb.max.y; ch = true; } if (!ch) break; }
+    H[k] = h; ok[k] = h < 4.3 ? 1 : 0;
+    if (ok[k] && L) for (const sb of L) if (sb.min.y > h + .6 && sb.min.y < h + 1.8) { ok[k] = 0; break; } // no headroom
+  }
+  Object.assign(NAV, { on: true, X0, Z0, NX, NZ, H, ok });
+}
+const navCell = (x, z) => { const cx = Math.floor(x) - NAV.X0, cz = Math.floor(z) - NAV.Z0; return cx < 0 || cz < 0 || cx >= NAV.NX || cz >= NAV.NZ ? -1 : cx + cz * NAV.NX; };
+const NB8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+function navStep(from, to) { const dh = NAV.H[to] - NAV.H[from]; return dh <= .6 ? 1 : dh <= 1.15 ? 3 : 0; } // 3 = needs a hop
+function navField(gk) {
+  let f = NAV.fields.get(gk); if (f) { NAV.fields.delete(gk); NAV.fields.set(gk, f); return f; }
+  const { NX, n = NAV.NX * NAV.NZ } = NAV; f = new Uint16Array(n).fill(65535);
+  // Dijkstra-lite: small integer costs with a bucket queue
+  const buckets = [[gk]]; f[gk] = 0;
+  for (let d = 0; d < buckets.length; d++) {
+    const B = buckets[d]; if (!B) continue;
+    for (const u of B) {
+      if (f[u] !== d) continue; const ux = u % NX;
+      for (const [dx, dz] of NB8) {
+        const xx = ux + dx; if (xx < 0 || xx >= NX) continue; const v = u + dx + dz * NX; if (v < 0 || v >= n || !NAV.ok[v]) continue;
+        if (dx && dz && (!NAV.ok[u + dx] || !NAV.ok[u + dz * NX] || Math.abs(NAV.H[u + dx] - NAV.H[u]) > .6 || Math.abs(NAV.H[u + dz * NX] - NAV.H[u]) > .6)) continue;
+        const st = navStep(v, u); if (!st) continue;   // moving v → u
+        const nd = d + st * (dx && dz ? 3 : 2); if (nd >= f[v]) continue; f[v] = nd; (buckets[nd] || (buckets[nd] = [])).push(v);
+      }
+    }
+  }
+  NAV.fields.set(gk, f); if (NAV.fields.size > 96) NAV.fields.delete(NAV.fields.keys().next().value);
+  return f;
+}
+const _nv = new V3(), _nv2 = new V3(), _bd2 = new V3();
+// direction (xz, unit) from p toward goal along the walkable field; null when there is no route
+function navDir(p, goal, out) {
+  if (!NAV.on) return null;
+  let gk = navCell(goal.x, goal.z), k = navCell(p.x, p.z); if (gk < 0 || k < 0) return null;
+  if (!NAV.ok[gk]) { for (const [dx, dz] of NB8) { const j = gk + dx + dz * NAV.NX; if (j >= 0 && j < NAV.ok.length && NAV.ok[j]) { gk = j; break; } } if (!NAV.ok[gk]) return null; }
+  const f = navField(gk); if (f[k] === 65535) { // standing in a blocked cell (pressed to a wall): step to the best neighbour
+    let bj = -1, bv = 65535; for (const [dx, dz] of NB8) { const j = k + dx + dz * NAV.NX; if (j >= 0 && j < f.length && f[j] < bv) { bv = f[j]; bj = j; } } if (bj < 0) return null; k = bj;
+    return out.set(NAV.X0 + (bj % NAV.NX) + .5 - p.x, 0, NAV.Z0 + Math.floor(bj / NAV.NX) + .5 - p.z).normalize();
+  }
+  // walk up to 4 cells down the field, aim at the farthest one in clear sight at knee height
+  let cur = k, aim = -1; _nv.set(p.x, p.y + .4, p.z);
+  for (let s = 0; s < 4; s++) {
+    let bj = -1, bv = f[cur]; const ux = cur % NAV.NX;
+    for (const [dx, dz] of NB8) { const xx = ux + dx; if (xx < 0 || xx >= NAV.NX) continue; const j = cur + dx + dz * NAV.NX; if (j < 0 || j >= f.length || f[j] >= bv || !navStep(cur, j)) continue; if (dx && dz && (!NAV.ok[cur + dx] || !NAV.ok[cur + dz * NAV.NX])) continue; bv = f[j]; bj = j; }
+    if (bj < 0) break; cur = bj;
+    const tx = NAV.X0 + (cur % NAV.NX) + .5, tz = NAV.Z0 + Math.floor(cur / NAV.NX) + .5;
+    _nv2.set(tx - p.x, 0, tz - p.z); const L = _nv2.length();
+    if (s === 0 || (!rayMap(_nv, _nv2.clone().multiplyScalar(1 / L), L) && Math.abs(NAV.H[cur] - p.y) < .7)) aim = cur; else break;
+  }
+  if (aim < 0) return null;
+  out.set(NAV.X0 + (aim % NAV.NX) + .5 - p.x, 0, NAV.Z0 + Math.floor(aim / NAV.NX) + .5 - p.z); const L = out.length(); if (L < 1e-3) return null;
+  return out.multiplyScalar(1 / L);
+}
+const LONG_W = new Set(['ar', 'br', 'sn', 'mg', 'bw', 'xb', 'rp', 'gb']);
+// a spot near the bot that the enemy cannot see (for falling back when hurt)
+function coverSpot(b, from) {
+  _be.set(from.x, from.y + 1.5, from.z); let best = null, bd = 1e9;
+  for (let i = 0; i < 14; i++) {
+    const a = i / 14 * Math.PI * 2 + Math.random() * .3, r = 3 + (i % 3) * 2.2, x = b.pos.x + Math.sin(a) * r, z = b.pos.z + Math.cos(a) * r;
+    const k = NAV.on ? navCell(x, z) : -1; if (NAV.on && (k < 0 || !NAV.ok[k])) continue;
+    const y = NAV.on ? NAV.H[k] : 0, t = new V3(x, y + 1.3, z), d = t.clone().sub(_be), L = d.length(); d.multiplyScalar(1 / L);
+    if (!rayMap(_be, d, L - .2)) continue;
+    const sc = r + Math.hypot(x - from.x, z - from.z) * -.15; if (sc < bd) { bd = sc; best = new V3(x, y, z); }
+  }
+  return best;
+}
 // same motif, more room: 1v1/2v2 play the compact arena, bigger fights a stretched one, online rooms the biggest
 function arenaScale(mode, size) { if (mode === 'online') return 2.2; const n = MODES[mode] && MODES[mode].team ? size : Math.ceil(size * 2 / 2); return n <= 2 ? 1 : n === 3 ? 1.3 : n === 4 ? 1.45 : 1.6; }
 function enterFree(kind) {
@@ -2802,6 +2940,7 @@ addEventListener('keydown', e => {
   if (/^Digit[1-4]$/.test(e.code)) equip(+e.code.slice(5) - 1);
   if (e.code === 'KeyQ') quickUse('m');
   if (e.code === 'KeyE') quickUse('u');
+  if (e.code === 'KeyG' && game.state === 'lobby' && mapInfo && mapInfo.portal && $('useP').classList.contains('on')) { portalGo = true; return; }
   if (e.code === 'KeyF' || e.code === 'KeyG') equip(kit.length - 1);
 });
 addEventListener('keyup', e => { input.keys[e.code] = false; if (e.code === 'Tab' && boardOpen) { boardOpen = false; $('board').hidden = true; } });
@@ -3005,38 +3144,92 @@ onResize();
 // classroom → corridor → gym → schoolyard → front gate. HP comes back on its own; zombie hits raise infection, which
 // fades again after a while without being hit. Clearing it unlocks the hidden weapons and every rot wrap.
 const ZK = {
-  walker: { name: '좀비', hp: 90, spd: 3.8, dmg: 11, inf: 13, reach: 1.55, cd: 1.05, col: 0x6f8a52, acc: 0x7a1f1f, scale: 1 },
-  runner: { name: '러너', hp: 55, spd: 6.0, dmg: 8, inf: 10, reach: 1.45, cd: .8, col: 0x9aa860, acc: 0x8a2a1a, scale: .93 },
-  brute: { name: '거구', hp: 380, spd: 3.2, dmg: 26, inf: 24, reach: 2.05, cd: 1.5, col: 0x485a36, acc: 0x5a1010, scale: 1.38 },
+  walker: { name: '좀비', hp: 90, spd: 3.8, dmg: 7, inf: 8, reach: 1.55, cd: 1.2, col: 0x6f8a52, acc: 0x7a1f1f, scale: 1 },
+  runner: { name: '러너', hp: 55, spd: 6.0, dmg: 5, inf: 6, reach: 1.45, cd: .95, col: 0x9aa860, acc: 0x8a2a1a, scale: .93 },
+  brute: { name: '거구', hp: 380, spd: 3.2, dmg: 16, inf: 15, reach: 2.05, cd: 1.7, col: 0x485a36, acc: 0x5a1010, scale: 1.38 },
 };
 const STAGES = [
-  { name: '1. 교실 3-A', obj: '교실로 몰려오는 좀비를 막아라', quota: 9, max: 4, run: 0, next: '복도로 나가자' },
-  { name: '2. 복도', obj: '복도의 좀비를 쓸어버려라 · 체육관 셔터가 열린다', quota: 15, max: 6, run: .25, next: '체육관으로 들어가자' },
-  { name: '3. 체육관', obj: '반대편 셔터가 열릴 때까지 버텨라', survive: 45, max: 8, run: .3, brute: [18], next: '운동장으로 나가자' },
-  { name: '4. 운동장', obj: '운동장의 좀비 떼를 뚫어라', quota: 18, max: 8, run: .35, brute: [8, 20], next: '정문 제어판으로 가자' },
-  { name: '5. 정문', obj: '정문이 열릴 때까지 제어판 곁을 지켜라', hold: 25, holdR: 7, max: 9, run: .4, brute: [10], next: '정문으로 탈출!' },
+  { name: '1. 3학년 A반', obj: '문을 부수고 들어오는 감염자들을 막아라', quota: 9, max: 4, run: 0, next: '복도로 나가자' },
+  { name: '2. 본관 복도', obj: '복도를 정리하라 · 체육관 방화 셔터가 올라간다', quota: 15, max: 6, run: .25, next: '체육관으로' },
+  { name: '3. 체육관', obj: '지호가 반대편 셔터를 손으로 올리는 동안 버텨라', survive: 45, max: 8, run: .3, brute: [18], next: '운동장으로' },
+  { name: '4. 운동장', obj: '운동장의 감염자 무리를 뚫어라', quota: 18, max: 8, run: .35, brute: [8, 20], next: '정문 경비실로' },
+  { name: '5. 정문', obj: '서연이 비상 개폐기를 여는 동안 곁을 지켜라', hold: 25, holdR: 7, max: 9, run: .4, brute: [10], next: '정문 밖으로!' },
 ];
-const STUDENT_NAMES = ['민준', '서연', '지호', '하린'], STUDENT_W = ['bat', 'knife', 'hammer', 'fists'];
+const STUDENT_NAMES = ['민준', '서연', '지호', '하린'], STUDENT_W = ['bat', 'knife', 'hammer', 'fists'], STUDENT_FIT = ['boyUniform', 'girlUniform', 'hoodie', 'cardigan'];
 const story = { on: false, stage: 0, phase: 'intro', t: 0, kills: 0, spawned: 0, spawnT: 0, prog: 0, inf: 0, lastHit: -99, brutes: 0, failT: 0, studentsAlive: 4, FF: null, ffT: 0, pool: [], students: [] };
 MODES.story = { name: '해오름고 탈출', en: 'STORY', desc: '숨겨진 이야기', hidden: true };
 function storyInfo() { return mapInfo && mapInfo.story; }
+// ---- story script: prologue, dialogue, reactions, epilogue ----
+const PROLOGUE = [
+  ['h', '차원문 너머 · 사립 해오름고등학교 · 오후 3시 42분'],
+  ['', '6교시가 끝나기 직전, 급식실 쪽에서 첫 비명이 들렸다.'],
+  ['', '10분 만에 교내 방송이 끊겼다. 복도로 나간 선생님들은 돌아오지 않았다.'],
+  ['', '3학년 A반에 숨어 있는 학생은 넷 — 민준, 서연, 지호, 하린.'],
+  ['', '그때, 교실 뒤 사물함 사이로 보라색 빛이 갈라졌다.'],
+  ['', '너는 이 세계 사람이 아니다. 하지만 지금 총을 든 사람은 너뿐이다.'],
+];
+const SCRIPT = [
+  { intro: [['민준', '…누, 누구세요? 방금 어디서 나온 거예요?'], ['하린', '총이야… 아니, 그런 거 따질 때 아니야!'], ['지호', '문! 문 밀린다! 책상으로는 오래 못 버텨!'], ['교내 방송', '치직— 전교생은… 절대 본관 복도로… 나오지… 치지직—']],
+    mid: [['서연', '창문 쪽은 철망이라 못 나가. 결국 복도로 나가야 돼.']], move: [['민준', '지금이야. 다들 붙어서, 복도로.']] },
+  { intro: [['지호', '저… 저 사람 3반 담임 쌤이잖아…'], ['하린', '보지 마. 이제 선생님 아니야.']],
+    mid: [['민준', '체육관만 지나면 운동장이야. 거기서 정문까지 가면 돼.']], move: [['지호', '방화 셔터 올라간다! 체육관으로!']] },
+  { intro: [['지호', '반대편 셔터는 수동이야. 내가 핸들 돌릴게, 시간 좀 벌어줘!'], ['하린', '혼자 두면 안 돼. 내가 지호 옆에 붙어 있을게.']],
+    mid: [['지호', '반! 반 올라왔어! 팔 떨어질 것 같아!']], move: [['지호', '열렸다!! 운동장으로 나가!']] },
+  { intro: [['서연', '스쿨버스… 기사님이 없어. 문은 열려 있는데.'], ['민준', '정문까지 200미터. 숨 고르고, 같이 가자.']],
+    mid: [['하린', '구급차까지 왔었구나… 저 안에 있던 사람들은…']], move: [['서연', '정문 비상 개폐기는 경비실 옆이야. 내가 열게, 엄호해줘.']] },
+  { intro: [['무전', '치직— 여기는 구조대… 해오름고 정문 앞… 생존자 있으면 응답… 치직'], ['민준', '구조대야! 문만 열면 돼!']],
+    mid: [['서연', '거의 다 됐어! 조금만 더 버텨줘!']], move: [['서연', '열렸어!! 다들 밖으로!']] },
+];
+const BRUTE_LINE = ['민준', '저 덩치… 경비 아저씨야. 총 맞아도 안 쓰러져, 계속 쏴요!'];
+const SPK_COL = { '민준': '#7ab8ff', '서연': '#ff9ab0', '지호': '#9be37a', '하린': '#ffcf6a' };
+const voc = n => n + ((n.charCodeAt(n.length - 1) - 0xac00) % 28 ? '아' : '야');
+const sayQ = []; let sayT = 0, proOn = false, proDone = null, proTimers = [];
+function storySay(lines, front) { if (front) sayQ.unshift(...lines); else sayQ.push(...lines); }
+function aliveStudentName(pref) {
+  const al = story.students.filter(s => s.alive); if (!al.length) return null;
+  const p = pref && al.find(s => STUDENT_NAMES[s.idx] === pref); return STUDENT_NAMES[(p || al[(Math.random() * al.length) | 0]).idx];
+}
+function sayTick(dt) {
+  const el = $('stSub');
+  if (sayT > 0) { sayT -= dt; if (sayT <= 0) el.classList.remove('on'); return; }
+  sayT -= dt; if (sayT > -.3 || !sayQ.length) return;
+  let [who, txt] = sayQ.shift();
+  if (SPK_COL[who]) { const n = aliveStudentName(who); if (!n) return; if (n !== who) return; }
+  const pa = !SPK_COL[who];
+  el.className = pa ? 'pa' : ''; el.innerHTML = `<b style="color:${SPK_COL[who] || '#b9c2b0'}">${who}</b>${txt}`; void el.offsetWidth; el.classList.add('on');
+  sayT = 1.8 + txt.length * .06;
+}
+function bark(text, pref) { const n = aliveStudentName(pref); if (n && sayQ.length < 2) storySay([[n, text]]); }
+function showPro(lines, done) {
+  const el = $('stPro'); proTimers.forEach(clearTimeout); proTimers = [];
+  el.innerHTML = lines.map(([c, t]) => `<p class="${c}">${t}</p>`).join('') + '<small>Space · 클릭 — 건너뛰기</small>';
+  el.classList.add('on'); proOn = true; proDone = done;
+  [...el.querySelectorAll('p')].forEach((p, i) => proTimers.push(setTimeout(() => p.classList.add('on'), 500 + i * 2300)));
+  proTimers.push(setTimeout(endPro, 500 + lines.length * 2300 + 1600));
+}
+function endPro() { if (!proOn) return; proOn = false; proTimers.forEach(clearTimeout); proTimers = []; $('stPro').classList.remove('on'); const f = proDone; proDone = null; if (f) f(); }
+addEventListener('keydown', e => { if (proOn && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { e.preventDefault(); e.stopPropagation(); endPro(); } }, true);
+addEventListener('mousedown', e => { if (proOn) { e.stopPropagation(); endPro(); } }, true);
 function enterStory() {
   if (net.ws || net.rm || net.pp) netClose(true);
   audioInit(); stopLoops(); clearWorldObjects(); removeAllBots(); pdmg.length = 0; if (!$('npc').hidden) closeNpc(true);
   game.menuOpen = false; $('menu').hidden = true; $('end').hidden = true; $('pause').hidden = true; $('between').hidden = true; $('hud').hidden = false; game.paused = false;
   game.mode = 'story'; game.state = 'fight'; game.clock = 1e9; game.target = 1e9; game.matchOver = false; game.score = [0, 0]; game.teamKills = [0, 0];
   loadMap(STORY_MAP);
-  Object.assign(story, { on: true, stage: 0, inf: 0, pool: [], students: [] });
+  Object.assign(story, { on: true, stage: 0, inf: 0, pool: [], students: [], bruteSaid: false });
   const si = storyInfo();
   // zombies come from a fixed pool (built once, reused) so there is no hitch when a wave spawns
-  for (let i = 0; i < 12; i++) {
-    const b = makeBot({ team: 1, name: '좀비', color: ZK.walker.col, accent: ZK.walker.acc, pos: new V3(0, -50, 0) });
-    b.zombie = true; stripKit(b); b.visor.color.setHex(0xff2a1a); b.alive = false; b.g.visible = false; b.pooled = true; b.groanT = rand(1, 5); b.atk = 0; b.atkCd = 0; b.losT = 0;
+  const ZFITS = ['boyUniform', 'girlUniform', 'pe', 'hoodie', 'teacher', 'cardigan', 'boyUniform', 'cook', 'girlUniform', 'janitor', 'pe', 'boyUniform'];
+  const ZSKIN = [0x9aa48a, 0x8e9886, 0xa3a593, 0x95a08c];
+  for (let i = 0; i < 15; i++) {
+    const brute = i >= 12;
+    const b = makeBot({ team: 1, name: '좀비', pos: new V3(0, -50, 0), human: { outfit: brute ? (i === 12 ? 'guard' : i === 13 ? 'pe' : 'janitor') : ZFITS[i], zombie: true, torn: Math.random() < .5, skin: ZSKIN[i % 4], over: brute && i === 13 ? { top: 0x1a1a1a, stripe: 0xb02020 } : null } });
+    b.zombie = true; b.bruteModel = brute; stripKit(b); b.alive = false; b.g.visible = false; b.pooled = true; b.groanT = rand(1, 5); b.atk = 0; b.atkCd = 0; b.losT = 0;
     story.pool.push(b);
   }
   si.students.forEach((p, i) => {
-    const b = makeBot({ team: 0, name: '학생 · ' + STUDENT_NAMES[i], color: [0x2a3a6a, 0x6a2a3a, 0x2a5a4a, 0x5a4a2a][i], accent: 0xf2f2f2, pos: p, yaw: 0 });
-    b.student = true; b.idx = i; b.maxHp = 120; b.hp = 120; b.visor.color.setHex(0x222222);
+    const b = makeBot({ team: 0, name: '학생 · ' + STUDENT_NAMES[i], pos: p, yaw: 0, human: { outfit: STUDENT_FIT[i], skin: [0xe3bc96, 0xeccaa8, 0xd8ae88, 0xe8c4a0][i] } });
+    b.student = true; b.idx = i; b.maxHp = 120; b.hp = 120;
     b.kit = [null, null, byId[STUDENT_W[i]], null]; b.slot = 2; b.ammo = [0, 0, 0, 0];
     for (const h of b.held) if (h) b.arms.remove(h.root);
     const root = shop ? shop.stockClone(byId[STUDENT_W[i]].mBase.root) : byId[STUDENT_W[i]].mBase.root.clone(true);
@@ -3066,8 +3259,12 @@ function startStage(i, first) {
   });
   story.studentsAlive = story.students.length;
   updateHP(); updateAmmoUI(true); updateScoreUI();
-  message(st.name, first ? '학생들을 지키며 학교를 탈출하라' : '체크포인트에서 다시 시작', 2.4);
-  if (first) setTimeout(() => story.on && story.stage === 0 && hint('체력은 저절로 차오르고, 감염도는 한동안 안 맞으면 내려가요 · 학생이 모두 쓰러지면 실패'), 2600);
+  sayQ.length = 0; sayT = 0; $('stSub').classList.remove('on'); story.midSaid = false; story.lowSaid = false; story.infSaid = false;
+  if (first) {
+    story.phase = 'prologue';
+    showPro(PROLOGUE, () => { if (!story.on) return; story.phase = 'intro'; story.t = -3; message(st.name, '학생들을 지키며 학교를 탈출하라', 2.4); storySay(SCRIPT[0].intro); lock();
+      setTimeout(() => story.on && story.stage === 0 && hint('체력은 저절로 차오르고, 감염도는 한동안 안 맞으면 내려가요 · 학생이 모두 쓰러지면 실패'), 6000); });
+  } else { message(st.name, '체크포인트에서 다시 시작', 2.4); bark(['…다시. 이번엔 침착하게.', '괜찮아, 아직 끝난 거 아니야.', '숨 쉬어. 할 수 있어.'][(Math.random() * 3) | 0]); }
 }
 function zombieSpawnPoint() {
   const list = storyInfo().sp[story.stage]; let best = null, bs = -1;
@@ -3075,10 +3272,10 @@ function zombieSpawnPoint() {
   return (best || list[(Math.random() * list.length) | 0]).clone().add(new V3(rand(-.8, .8), 0, rand(-.8, .8)));
 }
 function spawnZombie(kind) {
-  const b = story.pool.find(z => z.pooled && !z.alive); if (!b) return null;
+  const b = story.pool.find(z => z.pooled && !z.alive && !!z.bruteModel === (kind === 'brute')); if (!b) return null;
   const Z = ZK[kind]; b.zk = Z; b.zkind = kind;
   reviveBot(b); stripKit(b); b.pooled = false; b.name = Z.name; b.maxHp = b.hp = Math.round(Z.hp * (1 + story.stage * .06)); b.hs = Z.scale; b.r = .35 * Math.min(1.25, Z.scale);
-  b.mats[0].color.setHex(Z.col); b.g.scale.setScalar(Z.scale); b.atk = 0; b.atkCd = .5; b.losT = 0; b.groanT = rand(.5, 3); b.tagTxt = '';
+  b.g.scale.setScalar(Z.scale * (kind === 'brute' ? 1 : rand(.94, 1.06))); b.spdMul = kind === 'brute' ? 1 : rand(.85, 1.15); b.atk = 0; b.atkCd = .5; b.losT = 0; b.groanT = rand(.5, 3); b.tagTxt = '';
   const p = zombieSpawnPoint(); placeEnt(b, p, 0); b.g.visible = true;
   puff(p.clone().add(new V3(0, .6, 0)), new V3(0, 1, 0), .6, 2.2, .9, .4, 0x2a3a22);
   b.stageId = story.stage; story.spawned++; return b;
@@ -3153,7 +3350,7 @@ function updateZombie(b, dt) {
       b.atkCd = Z.cd;
     }
   } else if (t && fight && dist < Z.reach && b.atkCd <= 0 && b.frozenT <= 0) { b.atk = b.zkind === 'brute' ? .55 : .36; b.atkT0 = now; }
-  const spd = Z.spd * (b.warpT > 0 ? .5 : 1) * (b.burnT > 0 ? .85 : 1);
+  const spd = Z.spd * (b.spdMul || 1) * (b.warpT > 0 ? .5 : 1) * (b.burnT > 0 ? .85 : 1);
   const k = b.onGround ? 10 : 2;
   b.vel.x = damp(b.vel.x, mv.x * spd, k, dt); b.vel.z = damp(b.vel.z, mv.z * spd, k, dt); b.vel.y -= 21 * dt; b.jumpCd -= dt;
   moveEntity(b, dt);
@@ -3223,6 +3420,8 @@ function updateStudent(b, dt) {
 function storyTick(dt) {
   const si = storyInfo(); if (!si) return;
   const st = STAGES[story.stage];
+  sayTick(dt);
+  if (story.phase === 'prologue') { updateStoryUI(); return; }
   story.t += dt;
   // flow fields: zombies chase everyone, students follow the player
   story.ffT -= dt;
@@ -3230,13 +3429,20 @@ function storyTick(dt) {
   // health regen + infection
   if (player.alive) {
     const since = now - story.lastHit;
-    if (since > 3 && player.hp < admMaxHp()) { player.hp = Math.min(admMaxHp(), player.hp + 9 * dt); updateHP(); }
-    if (story.inf < 100 && since > 3.5 && story.inf > 0) story.inf = Math.max(0, story.inf - 6 * dt);
+    if (since > 2.5 && player.hp < admMaxHp()) { player.hp = Math.min(admMaxHp(), player.hp + 12 * dt); updateHP(); }
+    if (story.inf < 100 && since > 3 && story.inf > 0) story.inf = Math.max(0, story.inf - 8 * dt);
     if (story.inf >= 100) { story.inf = 100; player.hp = 0; player.alive = false; player.deathT = 0; stopSaw(); stopFlame(); stopSpin(); updateHP(); message('감염됐다…', '정신이 흐려진다', 2.5); S.groan(null, 1.2); }
   }
   updateInfUI();
   const aliveS = story.students.filter(s => s.alive).length;
-  if (aliveS < story.studentsAlive && story.phase !== 'fail') { message('학생이 쓰러졌다', aliveS ? `남은 학생 ${aliveS}명` : '', 1.6); }
+  if (aliveS < story.studentsAlive && story.phase !== 'fail') {
+    const down = story.students.find(s => !s.alive && !s.downSaid); if (down) { down.downSaid = true; const n = STUDENT_NAMES[down.idx]; if (aliveS) storySay([[aliveStudentName(), [`${voc(n)}!!`, `${n}${(n.charCodeAt(n.length - 1) - 0xac00) % 28 ? '이가' : '가'} 쓰러졌어!`, `안 돼, ${voc(n)}!`][(Math.random() * 3) | 0]]], true); }
+    message('학생이 쓰러졌다', aliveS ? `남은 학생 ${aliveS}명` : '', 1.6);
+  }
+  for (const s of story.students) if (s.alive) s.downSaid = false;
+  if (player.alive && player.hp < 35 && !story.lowSaid && story.phase === 'fight') { story.lowSaid = true; bark(['피 많이 나요! 잠깐 뒤로 빠져요!', '괜찮아요?! 우리가 막을게요!'][(Math.random() * 2) | 0]); }
+  if (story.inf >= 60 && !story.infSaid) { story.infSaid = true; bark('눈이… 빨개졌어요. 괜찮은 거 맞죠?'); }
+  if (story.inf < 30) story.infSaid = false;
   story.studentsAlive = aliveS;
   // failure: player down or every student lost → back to the checkpoint
   if (story.phase !== 'fail' && story.phase !== 'done' && (!player.alive || aliveS === 0)) {
@@ -3251,12 +3457,15 @@ function storyTick(dt) {
     const more = st.quota ? story.spawned < st.quota : true;
     story.spawnT -= dt;
     if (more && alive < st.max && story.spawnT <= 0) { story.spawnT = rand(.7, 1.6) * (st.hold ? .8 : 1); spawnZombie(Math.random() < st.run ? 'runner' : 'walker'); }
-    if (st.brute && story.brutes < st.brute.length && story.t >= st.brute[story.brutes]) { if (spawnZombie('brute')) { story.brutes++; message('거구가 나타났다!', '', 1.4); S.groan(null, 1.5); } }
+    if (st.brute && story.brutes < st.brute.length && story.t >= st.brute[story.brutes]) { if (spawnZombie('brute')) { story.brutes++; message('거구가 나타났다!', '', 1.4); S.groan(null, 1.5); if (!story.bruteSaid) { story.bruteSaid = true; storySay([BRUTE_LINE], true); } } }
     let done = false;
     if (st.quota) done = story.kills >= st.quota;
     else if (st.survive) { story.prog = story.t / st.survive; done = story.t >= st.survive; }
     else if (st.hold) { const c = si.zones[3]; if (Math.hypot(player.pos.x - c.x, player.pos.z - c.z) < st.holdR) story.prog = Math.min(1, story.prog + dt / st.hold); done = story.prog >= 1; }
+    const pr = st.quota ? story.kills / st.quota : story.prog;
+    if (!story.midSaid && pr >= .5) { story.midSaid = true; storySay(SCRIPT[story.stage].mid); }
     if (done) {
+      storySay(SCRIPT[story.stage].move);
       story.phase = 'move'; const g = si.gates[story.stage]; if (g) { g.open(); S.door(new V3(player.pos.x, 1, player.pos.z), true); }
       message('구역 확보', st.next, 2); S.beep(990, .2, .35);
     }
@@ -3274,9 +3483,10 @@ function storyTick(dt) {
 // moving on from a cleared stage: keep the zombies that are still chasing you, the students' state, HP and infection
 function startStageKeep(i) {
   const si = storyInfo(); story.stage = i; story.phase = 'intro'; story.t = 0; story.kills = 0; story.spawned = 0; story.spawnT = 2; story.prog = 0; story.brutes = 0;
-  for (const s of story.students) if (!s.alive) { reviveBot(s); s.maxHp = 120; s.hp = 60; s.kit = [null, null, byId[STUDENT_W[s.idx]], null]; s.slot = 2; placeEnt(s, player.pos.clone().add(new V3(rand(-1.5, 1.5), 0, rand(-1.5, 1.5))), player.yaw); }
+  for (const s of story.students) if (!s.alive) { storySay([[STUDENT_NAMES[s.idx], '…아직 살아 있어. 갈 수 있어.']]); reviveBot(s); s.maxHp = 120; s.hp = 60; s.kit = [null, null, byId[STUDENT_W[s.idx]], null]; s.slot = 2; placeEnt(s, player.pos.clone().add(new V3(rand(-1.5, 1.5), 0, rand(-1.5, 1.5))), player.yaw); }
   for (const w of kit) if (w.type === 'util') w.ammo = w.mag;
-  updateAmmoUI(true); message(STAGES[i].name, STAGES[i].obj, 2.2);
+  updateAmmoUI(true); message(STAGES[i].name, STAGES[i].obj, 2.2); story.midSaid = false; story.lowSaid = false;
+  storySay(SCRIPT[i].intro);
 }
 function storyClear() {
   story.phase = 'done';
@@ -3284,13 +3494,19 @@ function storyClear() {
   const r = shop ? shop.unlockStory() : { first: false, wraps: [] };
   try { if (ACC.push) ACC.push(); } catch (e) { }
   S.kill(); S.beep(1320, .3, .4);
+  const nAlive = story.students.filter(s => s.alive).length;
+  const epi = [['h', '해오름고 정문 밖 · 오후 5시 10분'], ['', '구조대의 헤드라이트가 학생들의 얼굴을 비췄다.'], ['', '민준이 뒤돌아봤다. "…고마워요. 이름이라도 알려—"'], ['', '대답하기도 전에, 등 뒤에서 보라색 빛이 다시 갈라졌다.'], ['', `해오름고 생존자 기록, 3학년 A반 ${nAlive}명. 총을 든 낯선 사람에 대한 기록은 어디에도 없다.`]];
+  sayQ.length = 0; $('stSub').classList.remove('on'); input.L = input.R = false;
+  showPro(epi, () => storyReward(r, nAlive));
+}
+function storyReward(r, nAlive) {
   const items = [['왜곡', '히든 주무기 · 일직선 관통 광선'], ['더블 피스톨', '히든 보조무기 · 양손 연사'], ['창', '히든 근접무기 · 긴 찌르기 · 돌진'], ['얼음광선', '히든 유틸리티 · 5초 빙결']];
   const el = $('storyEnd');
-  el.innerHTML = `<h2>탈출 성공!</h2><div class="dim">학생 ${story.students.filter(s => s.alive).length}명과 함께 해오름고를 빠져나왔다</div><ul>${items.map(([a, b]) => `<li><b>${a}</b> · ${b}</li>`).join('')}<li><b>부패 테마 래핑 ${5}종</b> · 이끼 · 녹 · 역병 · 뼈 · 진액</li>${r.first ? '<li><b>🪙 1000 코인</b></li>' : ''}</ul><div class="dim">${r.first ? '장비 메뉴에서 히든 무기를 고를 수 있어요' : '이미 받은 보상이에요 · 다시 클리어해도 좋아요'}</div><div class="row" style="justify-content:center;margin-top:12px"><button class="big" id="seOk">본부로 돌아가기</button></div>`;
+  el.innerHTML = `<h2>탈출 성공!</h2><div class="dim">학생 ${nAlive}명과 함께 해오름고를 빠져나왔다</div><ul>${items.map(([a, b]) => `<li><b>${a}</b> · ${b}</li>`).join('')}<li><b>부패 테마 래핑 ${5}종</b> · 이끼 · 녹 · 역병 · 뼈 · 진액</li>${r.first ? '<li><b>🪙 1000 코인</b></li>' : ''}</ul><div class="dim">${r.first ? '장비 메뉴에서 히든 무기를 고를 수 있어요' : '이미 받은 보상이에요 · 다시 클리어해도 좋아요'}</div><div class="row" style="justify-content:center;margin-top:12px"><button class="big" id="seOk">본부로 돌아가기</button></div>`;
   el.hidden = false; game.paused = true; input.L = input.R = false; input.keys = {}; unlock();
   $('seOk').onclick = () => { el.hidden = true; leaveStory(); toLobby(); };
 }
-function leaveStory() { story.on = false; $('inf').hidden = true; $('stObj').hidden = true; $('infOv').style.opacity = 0; $('storyEnd').hidden = true; }
+function leaveStory() { story.on = false; sayQ.length = 0; $('stSub').classList.remove('on'); if (proOn) { proDone = null; endPro(); } $('inf').hidden = true; $('stObj').hidden = true; $('infOv').style.opacity = 0; $('storyEnd').hidden = true; }
 function updateInfUI() {
   const v = Math.round(story.inf), f = $('infF'); f.style.width = v + '%'; $('infN').textContent = v + '%'; $('inf').classList.toggle('hot', v >= 60);
   $('infOv').style.opacity = clamp((story.inf - 30) / 70, 0, .9);
@@ -3306,7 +3522,7 @@ function updateStoryUI() {
   const sc = story.students.filter(x => x.alive).length + ':' + story.pool.filter(z => z.alive).length + ':' + story.stage; if (sc !== updateStoryUI.sc) { updateStoryUI.sc = sc; updateScoreUI(); }
 }
 // ---- lobby: automatic doors + the secret bookshelf ----
-let portalT = 0, warping = false;
+let portalT = 0, warping = false, portalGo = false;
 function lobbyTick(dt) {
   if (!mapInfo) return;
   for (const d of mapInfo.doors || []) {
@@ -3317,15 +3533,18 @@ function lobbyTick(dt) {
     d.k = near ? Math.min(1, d.k + dt * 3.2) : Math.max(0, d.k - dt * 2.2);
     const e = d.k * d.k * (3 - 2 * d.k); for (const p of d.panels) p.g.position.copy(p.base).addScaledVector(p.off, e);
   }
-  const P = mapInfo.portal; if (!P || game.state !== 'lobby') return;
+  const P = mapInfo.portal; if (!P || game.state !== 'lobby') { if (portalGo || $('useP').classList.contains('on')) { portalGo = false; $('useP').classList.remove('on'); } return; }
   const dd = Math.hypot(player.pos.x - P.c.x, player.pos.z - P.c.z);
   P.near = clamp((3.2 - dd) / 2, 0, 1);
-  const touching = dd < 1.1 && player.alive && !game.menuOpen && !warping;
-  if (touching) { if (portalT === 0) { S.portal(); shake = Math.max(shake, .15); hint('…책장이 흔들린다?'); } portalT += dt; P.k = Math.min(1, P.k + dt / 1.6); }
+  const close = dd < 2.4 && player.alive && !game.menuOpen && !warping;
+  if (!close) portalGo = false;
+  $('useP').classList.toggle('on', close && !portalGo);
+  if (close && dd < 3 && !portalGo && P.k < .02 && Math.random() < dt * 2) spark(new V3(-38.9, rand(.5, 3.6), 8 + rand(-1.4, 1.4)), new V3(rand(.2, .6), 0, 0), 0xc48aff, .25, 0);
+  if (portalGo) { if (portalT === 0) { S.portal(); shake = Math.max(shake, .15); hint('…책장이 갈라진다'); } portalT += dt; P.k = Math.min(1, P.k + dt / 1.4); }
   else { portalT = 0; P.k = Math.max(0, P.k - dt / 1.2); }
   if (P.k > .5 && Math.random() < dt * 30) spark(new V3(-38.9, rand(.5, 3.6), 8 + rand(-1.4, 1.4)), new V3(rand(.5, 2), rand(-1, 1), rand(-1, 1)), Math.random() < .5 ? 0xc48aff : 0x46e8ff, .5, 0);
-  if (P.k >= 1 && portalT > 1.9 && !warping) {
-    warping = true; const ov = $('warpOv'); ov.style.opacity = 1; S.portal(); S.whoosh(null, 1);
+  if (P.k >= 1 && portalT > 1.6 && !warping) {
+    warping = true; portalGo = false; $('useP').classList.remove('on'); const ov = $('warpOv'); ov.style.opacity = 1; S.portal(); S.whoosh(null, 1);
     setTimeout(() => { try { enterStory(); } finally { warping = false; setTimeout(() => { ov.style.opacity = 0; }, 250); } }, 600);
   }
 }
@@ -3810,5 +4029,5 @@ setQualMode(qual.mode);
 enterFree('lobby');
 warmViewmodels(); warmShaders();
 openMenu('match');
-window.__bd = { dev: { blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM, story, enterStory, STAGES, freezeEnt, get mapInfo() { return mapInfo; } };
+window.__bd = { dev: { blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM, story, enterStory, STAGES, freezeEnt, closeNpc, get mapInfo() { return mapInfo; } };
 requestAnimationFrame(frame);

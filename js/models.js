@@ -882,6 +882,98 @@ const BOT_LIMB_UP = (() => { const g = new THREE.BoxGeometry(.12, 1, .12); g.tra
 const BOT_LIMB_FO = (() => { const g = new THREE.BoxGeometry(.105, 1, .105); g.translate(0, .5, 0); return g; })();
 const BOT_JOINT = new THREE.BoxGeometry(.12, .12, .12);
 const BOT_PAD = (() => { const g = new THREE.BoxGeometry(.11, .1, .2); g.translate(0, .02, .05); return g; })();
+// ---------- people (story mode): same rig as buildBot so main.js animates them the same way ----------
+const HMAT = {};
+function hm(col, rough = .8, extra) { const k = col + ':' + rough + (extra ? ':' + extra : ''); return HMAT[k] || (HMAT[k] = new THREE.MeshStandardMaterial({ color: col, roughness: rough, metalness: 0, ...(extra === 'wet' ? { roughness: .35 } : {}) })); }
+const HUMAN_PAD = (() => { const g = new THREE.BoxGeometry(.15, .12, .17); g.translate(0, -.01, 0); return g; })();
+const HEAD_GEO = (() => { const g = new THREE.SphereGeometry(.118, 14, 12); g.scale(1, 1.16, 1.06); return g; })();
+const HAIR_GEO = (() => { const g = new THREE.SphereGeometry(.128, 14, 10, 0, Math.PI * 2, 0, Math.PI * .56); g.scale(1, 1.12, 1.1); return g; })();
+export const OUTFITS = {
+  boyUniform: { top: 0x1f2a44, shirt: 0xeef0f2, tie: 0x8a1f2a, pants: 0x464a52, shoe: 0x1a1512, hair: 0x15110e, style: 'short' },
+  girlUniform: { top: 0x1f2a44, shirt: 0xeef0f2, tie: 0x8a1f2a, skirt: 0x2f3e52, sock: 0xe8e8ea, shoe: 0x1a1512, hair: 0x2a1c14, style: 'pony' },
+  hoodie: { top: 0x6f747d, hood: true, shirt: 0x6f747d, pants: 0x23262c, shoe: 0xdedede, hair: 0x1d1612, style: 'messy' },
+  cardigan: { top: 0xc4ad84, shirt: 0xeef0f2, tie: 0x2a3a6a, skirt: 0x2f3e52, sock: 0x1e1e22, shoe: 0x2a1a12, hair: 0x0f0c0a, style: 'bob' },
+  pe: { top: 0x2a4a8a, stripe: 0xf0f0f0, pants: 0x2a4a8a, shoe: 0xe0e0e0, hair: 0x1a1410, style: 'short', sleeves: 'long' },
+  teacher: { top: 0x9cb4cc, shirt: 0x9cb4cc, tie: 0x3a2a4a, pants: 0x3a3630, shoe: 0x1a1210, hair: 0x3a3634, style: 'short', glasses: true },
+  cook: { top: 0xe8e6e0, apron: 0xf4f4f0, pants: 0x3a3a3a, shoe: 0x2a2a2a, hair: 0x2a2018, style: 'cap' },
+  janitor: { top: 0x55604e, pants: 0x55604e, shoe: 0x2a2014, hair: 0x6a6660, style: 'short' },
+  guard: { top: 0x1c1f26, shirt: 0x1c1f26, pants: 0x7a6a4c, shoe: 0x141210, hair: 0x000000, style: 'bald', badge: true },
+};
+export function buildHuman(o = {}) {
+  const fit = { ...OUTFITS[o.outfit || 'boyUniform'], ...(o.over || {}) }, Z = !!o.zombie;
+  const skin = hm(o.skin ?? (Z ? 0x9aa48a : 0xe3bc96), Z ? .55 : .7), top = hm(fit.top, .85).clone(), pants = hm(fit.pants ?? fit.skirt ?? 0x333333, .9).clone(); // own copies: hit flashes tint them
+  const shirt = hm(fit.shirt ?? fit.top, .8), shoe = hm(fit.shoe, .6), hair = hm(fit.hair, .95), dark = hm(0x16100e, .9);
+  const blood = hm(0x4a0a08, .35, 'wet'), blood2 = hm(0x6a120e, .4, 'wet');
+  const eye = new THREE.MeshBasicMaterial({ color: Z ? 0xc9b060 : 0x1a1410 });
+  const g = new THREE.Group();
+  // hips + legs
+  const hips = G(g, 0, .95, 0);
+  B(hips, .32, .18, .2, fit.skirt ? shirt : pants, 0, 0, 0);
+  if (fit.skirt) { const sk = D(hips, .17, .26, .3, hm(fit.skirt, .9), 0, -.08, 0, 12); sk.scale.z = .82; }
+  else B(hips, .33, .04, .21, hm(0x1a1612, .6), 0, .08, 0);
+  const legs = [], knees = [];
+  const legM = fit.skirt ? skin : pants, shinM = fit.skirt ? hm(fit.sock, .9) : pants;
+  for (const sd of [-1, 1]) {
+    const hip = G(g, sd * .09, .9, 0);
+    B(hip, .135, .42, .15, legM, 0, -.2, 0);
+    const knee = G(hip, 0, -.4, 0);
+    B(knee, .12, .4, .13, shinM, 0, -.2, 0);
+    B(knee, .125, .08, .26, shoe, 0, -.42, -.045); B(knee, .128, .02, .27, hm(0xd8d4cc, .8), 0, -.455, -.045);
+    if (Z && sd === 1) B(knee, .124, .1, .135, blood, 0, -.12, -.005);
+    legs.push(hip); knees.push(knee);
+  }
+  // torso
+  const torso = G(g, 0, 1.0, 0);
+  B(torso, .31, .26, .19, fit.apron ? hm(fit.apron) : top, 0, .12, 0);
+  const chest = B(torso, .39, .34, .22, top, 0, .4, 0);
+  if (fit.shirt && fit.shirt !== fit.top) { B(torso, .1, .3, .01, shirt, 0, .43, -.111); B(torso, .16, .05, .2, shirt, 0, .6, 0); }
+  if (fit.tie) { B(torso, .04, .26, .012, hm(fit.tie, .6), 0, .42, -.119); B(torso, .05, .04, .014, hm(fit.tie, .6), 0, .56, -.12); }
+  if (fit.stripe) for (const sd of [-1, 1]) { B(torso, .02, .6, .23, hm(fit.stripe), sd * .19, .27, 0); }
+  if (fit.apron) B(torso, .3, .55, .012, hm(fit.apron), 0, .28, -.12);
+  if (fit.hood) { B(torso, .3, .1, .15, top, 0, .6, .09); B(torso, .04, .14, .01, hm(0xdedede), .05, .45, -.115); B(torso, .04, .14, .01, hm(0xdedede), -.05, .45, -.115); B(torso, .22, .1, .015, hm(0x5a5f68), 0, .22, -.105); }
+  if (fit.badge) { B(torso, .06, .07, .01, hm(0xd8b04a, .4), -.11, .48, -.115); B(torso, .39, .04, .225, hm(0x111111), 0, .02, 0); }
+  if (Z) { B(torso, .16, .14, .012, blood, -.06, .5, -.115); B(torso, .1, .22, .012, blood2, .1, .3, -.112); B(torso, .2, .1, .012, blood, .02, .14, -.1); B(torso, .12, .18, .012, blood2, -.08, .35, .115); }
+  D(torso, .055, .06, .09, skin, 0, .6, 0, 10);
+  // head
+  const head = G(g, 0, 1.62, 0);
+  const hd = new THREE.Mesh(HEAD_GEO, skin); hd.position.set(0, .03, 0); head.add(hd);
+  for (const sd of [-1, 1]) {
+    B(head, .03, .05, .03, skin, sd * .118, .02, 0);
+    if (Z) B(head, .05, .035, .01, dark, sd * .045, .045, -.117);
+    B(head, .032, .02, .008, eye, sd * .045, .045, -.122);
+    B(head, .045, .012, .01, hm(fit.style === 'bald' ? 0x3a2a20 : fit.hair), sd * .045, .075, -.123);
+  }
+  B(head, .028, .045, .03, skin, 0, .01, -.13);
+  B(head, Z ? .06 : .05, Z ? .03 : .01, .01, Z ? hm(0x1a0606) : hm(0x8a5a4a, .6), 0, -.045, -.122);
+  if (Z) { B(head, .05, .06, .01, blood, .01, -.09, -.11); B(head, .03, .08, .01, blood2, .07, .0, -.11); }
+  if (fit.glasses) { B(head, .2, .012, .01, dark, 0, .05, -.132); for (const sd of [-1, 1]) B(head, .055, .04, .006, hm(0xbfd8ff, .1), sd * .045, .045, -.133); }
+  const st = fit.style;
+  if (st !== 'bald') {
+    const hr = new THREE.Mesh(HAIR_GEO, hair); hr.position.set(0, .04, .006); head.add(hr);
+    if (st === 'cap') { B(head, .26, .06, .26, hm(0xf4f4f0), 0, .12, 0); }
+    if (st === 'messy') for (let i = 0; i < 5; i++) B(head, .06, .05, .06, hair, (i - 2) * .045, .15 + (i % 2) * .02, -.04 + (i % 3) * .05, .3 * (i - 2), 0, .2 * (i - 2));
+    if (st === 'long' || st === 'bob') B(head, .25, st === 'bob' ? .17 : .32, .1, hair, 0, st === 'bob' ? -.02 : -.1, .07);
+    if (st === 'bob') for (const sd of [-1, 1]) B(head, .04, .15, .14, hair, sd * .12, -.01, -.0);
+    if (st === 'pony') { B(head, .07, .07, .07, hair, 0, .06, .13); B(head, .06, .24, .06, hair, 0, -.08, .16, .25); for (const sd of [-1, 1]) B(head, .03, .12, .1, hair, sd * .12, .0, .02); }
+    if (st === 'short') B(head, .24, .1, .06, hair, 0, .02, .1);
+    if (Z && st !== 'cap') B(head, .08, .05, .05, skin, .06, .14, .02); // a torn patch
+  }
+  // arms (placed every frame by main.js)
+  const arms = G(g, 0, 1.38, 0);
+  const sleeveShort = fit.sleeves === 'short' || fit.apron || (Z && o.torn);
+  const arm = (sd) => {
+    const upM = top, foM = sleeveShort && sd > 0 ? skin : top;
+    const up = new THREE.Mesh(BOT_LIMB_UP, upM), fo = new THREE.Mesh(BOT_LIMB_FO, foM), el = new THREE.Mesh(BOT_JOINT, upM);
+    const pad = new THREE.Mesh(HUMAN_PAD, top), hand = new THREE.Group();
+    B(hand, .075, .1, .09, skin); B(hand, .03, .05, .03, skin, -.045 * sd, .01, -.03);
+    if (Z && sd < 0) B(hand, .078, .05, .092, blood, 0, -.02, 0);
+    [up, fo, el, pad, hand].forEach(x => arms.add(x)); return { up, fo, el, pad, hand };
+  };
+  const armR = arm(1), armL = arm(-1);
+  g.traverse(x => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; } });
+  for (const p of [g, hips, torso, head, ...legs, ...knees]) mergeStatic(p, x => x.material === eye);
+  return { g, legs, knees, head, torso, arms, armR, armL, mats: [top, pants], visor: eye, acc: top, human: true };
+}
 export function buildBot(color, accent = 0x2de2c9) {
   const g = new THREE.Group();
   const body = new THREE.MeshStandardMaterial({ color, roughness: .38, metalness: .2 });
