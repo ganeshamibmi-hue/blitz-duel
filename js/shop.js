@@ -1,6 +1,7 @@
 // Coins, shop, inventory and cosmetics: weapon skins (random cases), wraps (solid colours),
 // characters with small buffs, and kill finishers (random weapon + random effect).
 import * as THREE from '../three.module.js';
+import { growRot, shedRot, stockCopy, baseMat } from './rot.js';
 const V3 = THREE.Vector3;
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[(Math.random() * a.length) | 0];
@@ -88,12 +89,13 @@ export function createShop(ctx) {
   // ---- cosmetics on the first-person models ----
   const BODY = new Set([M.gun, M.poly, M.olive, M.tan, M.white, M.teal, M.orange, M.wood, M.yellow, M.red, M.leather, M.steel, M.pearl, M.ivory]);
   const matCache = {};
-  function baseOf(o) { if (!o.userData.base0) o.userData.base0 = o.material; return o.userData.base0; }
+  const baseOf = baseMat;
   function applyCosmetics(w) {
+    for (const m of [w.mBase, ...Object.values(w.vars || {})]) shedRot(m.root);
     const sk = st.eq.skin[w.id] && st.skins.find(s => s.uid === st.eq.skin[w.id]);
     const sd = sk && skinDef(sk.skin);
     setModel(w, sd ? sd.id : null);
-    const wr = st.rotW.includes(w.id) ? wrapDef('rot_seed') : st.eq.wrap[w.id] && wrapDef(st.eq.wrap[w.id]);
+    const rotted = st.rotW.includes(w.id), wr = rotted ? null : st.eq.wrap[w.id] && wrapDef(st.eq.wrap[w.id]);
     w.m.root.traverse(o => {
       if (!o.isMesh) return; const b = baseOf(o);
       if (!BODY.has(b) || !wr) { o.material = b; return; }
@@ -102,10 +104,11 @@ export function createShop(ctx) {
       if (!m) { m = b.clone(); m.color.set(wr.col); if (wr.metal != null) m.metalness = wr.metal; if (wr.rough != null) m.roughness = wr.rough; if (wr.rot) { const r = rotMap(wr); m.map = r.map; m.color.set(0xffffff); if (r.em) { m.emissiveMap = r.em; m.emissive = new THREE.Color(wr.glow); m.emissiveIntensity = .9; } } m.needsUpdate = true; matCache[key] = m; }
       o.material = m;
     });
+    if (rotted) growRot(w.m, { melee: w.type === 'melee' });
   }
   function applyAll() { for (const w of WD) applyCosmetics(w); }
   // bots carry the stock look
-  function stockClone(root) { const c = root.clone(true); c.traverse(o => { if (o.isMesh && o.userData.base0) o.material = o.userData.base0; }); return c; }
+  function stockClone(root) { return stockCopy(root); }
 
   // ---- buffs ----
   const ch = () => CHARS.find(c => c.id === st.eq.char) || CHARS[0];

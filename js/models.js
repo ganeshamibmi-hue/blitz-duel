@@ -71,9 +71,10 @@ export function mergeStatic(parent, keep = () => false) {
     let nv = 0, ni = 0;
     for (const o of list) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    const COL = list[0].material.vertexColors ? new Float32Array(nv * 3).fill(1) : null;
     let vo = 0, io = 0; const v = new V3(), nm = new THREE.Matrix3();
     for (const o of list) {
-      o.updateMatrix(); const g = o.geometry, pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv, c = pa.count;
+      o.updateMatrix(); const g = o.geometry, pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv, c = pa.count; if (COL && g.attributes.color) COL.set(g.attributes.color.array, vo * 3);
       nm.getNormalMatrix(o.matrix);
       for (let i = 0; i < c; i++) {
         v.fromBufferAttribute(pa, i).applyMatrix4(o.matrix); P[(vo + i) * 3] = v.x; P[(vo + i) * 3 + 1] = v.y; P[(vo + i) * 3 + 2] = v.z;
@@ -85,12 +86,34 @@ export function mergeStatic(parent, keep = () => false) {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+    if (COL) geo.setAttribute('color', new THREE.BufferAttribute(COL, 3));
     geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.computeBoundingSphere(); geo.computeBoundingBox();
     const m = new THREE.Mesh(geo, list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; m.renderOrder = list[0].renderOrder; m.userData.merged = list.length;
     for (const o of list) parent.remove(o);
     parent.add(m); m.updateMatrix(); m.matrixAutoUpdate = false; saved += list.length - 1;
   }
   return saved;
+}
+// plain-coloured parts of any material collapse into one mesh with the colours stored per vertex: a soldier, a gun or a door
+// costs a couple of draw calls instead of dozens. deep: also swallow nested groups (things whose parts never move on their own)
+export const FUSE_STD = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .16 }), FUSE_METAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4, metalness: .62 }), FUSE_GLOW = new THREE.MeshBasicMaterial({ vertexColors: true });
+const flatMat = m => (m.isMeshStandardMaterial || m.isMeshBasicMaterial) && !m.map && !m.normalMap && !m.roughnessMap && !m.emissiveMap && !m.alphaMap && !m.transparent && !m.vertexColors && m.side === THREE.FrontSide && !m.wireframe && m.blending === THREE.NormalBlending;
+export function paint(geo, col) { const g = geo.clone(), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }
+export function fuse(parent, { std = FUSE_STD, metal = FUSE_METAL, deep = false, keep = () => false } = {}) {
+  const items = [], gone = [], c = new THREE.Color();
+  const walk = (o, M4) => { for (const q of [...o.children]) {
+    if (!q.visible || keep(q)) continue; q.updateMatrix(); const W = new THREE.Matrix4().multiplyMatrices(M4, q.matrix);
+    if (q.isMesh && !q.isInstancedMesh && !q.isSkinnedMesh && !Array.isArray(q.material) && q.geometry.attributes.position && (deep || !q.children.length)) { items.push([q, W]); gone.push(q); }
+    if (deep && q.children.length) walk(q, W);
+  } };
+  walk(parent, new THREE.Matrix4()); const tmp = new THREE.Group();
+  for (const [q, W] of items) {
+    const m = q.material; let geo = q.geometry, mat = m; const o = new THREE.Mesh();
+    if (flatMat(m)) { c.copy(m.color); if (m.isMeshBasicMaterial) mat = FUSE_GLOW; else { if (m.emissive) { const k = m.emissiveIntensity; c.r += m.emissive.r * k; c.g += m.emissive.g * k; c.b += m.emissive.b * k; } mat = m.metalness > .5 ? metal : std; } geo = paint(geo, c); }
+    o.geometry = geo; o.material = mat; o.applyMatrix4(W); o.castShadow = q.castShadow; o.receiveShadow = q.receiveShadow; o.renderOrder = q.renderOrder; tmp.add(o);
+  }
+  for (const q of gone) if (q.parent) q.parent.remove(q);
+  mergeStatic(tmp); for (const o of [...tmp.children]) { o.geometry.userData.fused = true; parent.add(o); } return parent;
 }
 const unitCyl = new THREE.CylinderGeometry(.0022, .0022, 1, 6);
 const bandCyl = new THREE.CylinderGeometry(.004, .004, 1, 6);
@@ -971,8 +994,11 @@ export function buildHuman(o = {}) {
   };
   const armR = arm(1), armL = arm(-1);
   g.traverse(x => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; } });
-  for (const p of [g, hips, torso, head, ...legs, ...knees]) mergeStatic(p, x => x.material === eye);
-  return { g, legs, knees, head, torso, arms, armR, armL, mats: [top, pants], visor: eye, acc: top, human: true };
+  const skinM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, metalness: .04 });
+  for (const p of [g, hips, torso, head, ...legs, ...knees, armR.hand, armL.hand]) fuse(p, { std: skinM, metal: skinM, keep: x => x.material === eye });
+  for (const A of [armR, armL]) for (const k of ['up', 'fo', 'el', 'pad']) { const q = A[k]; q.geometry = paint(q.geometry, q.material.color); q.geometry.userData.fused = true; q.material = skinM; }
+  for (const A of [armR, armL]) for (const q of [A.el, A.pad, ...A.hand.children]) q.castShadow = false;
+  return { g, legs, knees, head, torso, arms, armR, armL, mats: [skinM], visor: eye, acc: top, human: true };
 }
 export function buildBot(color, accent = 0x2de2c9) {
   const g = new THREE.Group();
@@ -1021,6 +1047,9 @@ export function buildBot(color, accent = 0x2de2c9) {
   };
   const armR = arm(), armL = arm();
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  for (const p of [g, hips, torso, head, ...legs, ...knees]) mergeStatic(p);
-  return { g, legs, knees, head, torso, arms, armR, armL, mats: [body, dark], visor, acc };
+  const skinM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .52, metalness: .22 });
+  for (const p of [g, hips, torso, head, ...legs, ...knees, armR.hand, armL.hand]) fuse(p, { std: skinM, metal: skinM, keep: x => x.material === visor });
+  for (const A of [armR, armL]) for (const k of ['up', 'fo', 'el', 'pad']) { const q = A[k]; q.geometry = paint(q.geometry, q.material.color); q.geometry.userData.fused = true; q.material = skinM; }
+  for (const A of [armR, armL]) for (const q of [A.el, A.pad, ...A.hand.children]) q.castShadow = false;
+  return { g, legs, knees, head, torso, arms, armR, armL, mats: [skinM], visor, acc };
 }

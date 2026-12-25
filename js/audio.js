@@ -1,4 +1,4 @@
-// Synthesized sound engine (no audio files)
+// Sound engine: recorded samples (js/sfx.js, CC0) for weapons, foley and creatures; synthesis for sci-fi and music
 export const A = { ctx: null, vol: 0.7, loops: new Set() };
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -38,6 +38,7 @@ export function audioInit() {
       const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
       c.audioWorklet.addModule(url).then(() => { A.sanOK = true; buildBus(); }).catch(() => { A.sanOK = false; });
     }
+    setTimeout(loadSamples, 50);
     c.onstatechange = () => { if (c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => {}); };
   } catch (e) { console.warn(e); A.ctx = null; }
 }
@@ -463,6 +464,7 @@ for (const k of Object.keys(S)) {
     if (A.rendering) return f.apply(S, a); // nested call inside an offline render
     if (!A.ctx || !A.bus) return;
     if (LOOPS.has(k)) { try { return f.apply(S, a); } catch (e) { return; } }
+    if (SMP.ok && REC[k]) { try { if (REC[k](...a) !== false) return; } catch (e) { return; } }
     const now = A.ctx.currentTime;
     const { key, pos, b } = keyOf(k, a);
     const cls = LOW.has(k) ? 'low' : pos ? 'world' : 'self', q = A.vqs[cls];
@@ -480,6 +482,67 @@ for (const k of Object.keys(S)) {
     } catch (err) { /* a bad parameter must never take the game (or the mix) down */ }
   };
 }
+// ---- recorded samples ------------------------------------------------------------------------------
+export const SMP = { ok: false, b: {}, last: {}, load: null, n: 0 };
+export function loadSamples() {
+  if (SMP.load || !A.ctx) return SMP.load;
+  return SMP.load = import('./sfx.js').then(async m => {
+    const raw = atob(m.DATA), all = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) all[i] = raw.charCodeAt(i);
+    for (const k in m.IDX) {
+      const L = await Promise.all(m.IDX[k].map(([o, n]) => A.ctx.decodeAudioData(all.slice(o, o + n).buffer).catch(() => null)));
+      // skip the encoder's lead-in silence so shots are heard the instant they are fired
+      SMP.b[k] = L.filter(Boolean).map(buf => { const d = buf.getChannelData(0); let i = 0; while (i < d.length && Math.abs(d[i]) < .004) i++; return { buf, off: Math.max(0, i - 24) / buf.sampleRate }; });
+      SMP.n += SMP.b[k].length;
+    }
+    SMP.ok = SMP.n > 50;
+  }).catch(e => { console.warn('samples unavailable, using synthesis', e); });
+}
+// play one take of `name` (never the same take twice in a row); false when there is no such sample
+function rec(name, o = {}) {
+  const L = SMP.b[name], c = A.ctx; if (!L || !L.length) return false;
+  const { pos = null, gain = 1, rate = 1, rev = .12, delay = 0, vary = .035, max = 0, cut = 0 } = o, now = c.currentTime, d = pos ? dist(pos) : 0;
+  if (pos && d > 90) return true;
+  const q = A.vqs[pos ? 'world' : 'self']; let w = 0; for (let i = 0; i < q.length; i++) if (q[i] > now && q[i] < now + 6) q[w++] = q[i]; q.length = w;
+  if (q.length >= (pos ? 26 : 40)) { if (pos) return true; q.shift(); }
+  let i = (Math.random() * L.length) | 0; if (L.length > 1 && i === SMP.last[name]) i = (i + 1) % L.length; SMP.last[name] = i;
+  const s = c.createBufferSource(), e = L[i]; s.buffer = e.buf; s.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * vary);
+  const g = c.createGain(); g.gain.value = gain * (.93 + Math.random() * .14); s.connect(g); let tail = g;
+  if (cut) { const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cut; tail.connect(lp); tail = lp; }
+  if (pos && Number.isFinite(pos.x + pos.y + pos.z)) {
+    if (d > 9) { const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.max(900, 15000 * Math.exp(-d / 24)); tail.connect(lp); tail = lp; }
+    const p = c.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 4.5; p.maxDistance = 200; p.rolloffFactor = 1.05;
+    if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } else p.setPosition(pos.x, pos.y, pos.z);
+    tail.connect(p); tail = p;
+  }
+  tail.connect(A.master); let r = null; if (rev > 0) { r = c.createGain(); r.gain.value = rev * (pos ? 1 + Math.min(1.2, d / 40) : 1); tail.connect(r); r.connect(A.revIn); }
+  const t = now + .002 + delay + (pos ? d / 343 : 0), len = (e.buf.duration - e.off) / s.playbackRate.value, use = max ? Math.min(max, len) : len;
+  s.start(t, e.off); if (use < len) { g.gain.setValueAtTime(g.gain.value, t + use * .6); g.gain.linearRampToValueAtTime(0, t + use); s.stop(t + use + .01); }
+  q.push(t + use); s.onended = () => { try { tail.disconnect(); g.disconnect(); if (r) r.disconnect(); } catch (x) { } };
+  return true;
+}
+SMP.surface = 'concrete';
+const GUNV = { sn: 1.05, sg: 1, shorty: .95, revolver: .95, gb: .8, br: .74, ar: .74, pistol: .72, uzi: .62, mg: .56 };
+const REC = {
+  gun(p, pos, gain = 1) { const id = p && p.id; if (!GUNV[id]) return false; return rec('gun_' + id, { pos, gain: GUNV[id] * gain * (pos ? 1.15 : .82), rev: (p.rev ?? .35) * .55 }); },
+  rotFire(pos, k = 1, max = 0) { return rec('rot', { pos, gain: .95 * k, rev: .22, max, vary: .08 }); },
+  magOut: () => rec('magOut', { gain: .5 }), magIn: () => rec('magIn', { gain: .62 }), boltBack: () => rec('boltBack', { gain: .5 }), boltFwd: () => rec('boltFwd', { gain: .6 }), slideRel: () => rec('boltFwd', { gain: .55, rate: 1.12 }),
+  magDrop: () => rec('tinkle', { gain: .16, delay: .42, rate: .6 }), spring: () => true, boltUp: () => rec('latch', { gain: .42 }), boltDown: () => rec('latch', { gain: .46, rate: .85 }),
+  cylOut: () => rec('latch', { gain: .55, rate: .9 }), cylIn: () => rec('boltFwd', { gain: .6, rate: .92 }), eject() { for (let i = 0; i < 4; i++) rec('casing', { gain: .12, delay: .12 + i * .05 }); }, speedload: () => rec('shellIn', { gain: .6, rate: .9 }),
+  breakOpen: () => rec('pumpA', { gain: .6, rate: .85 }), breakClose: () => rec('boltFwd', { gain: .7, rate: .8 }), pump() { rec('pumpA', { gain: .62 }); return rec('boltFwd', { gain: .66, rate: .88, delay: .17 }); }, shellIn: () => rec('shellIn', { gain: .5 }),
+  empty: () => rec('empty', { gain: .4 }), equip: () => rec('equip', { gain: .4 }), draw: () => rec('cloth', { gain: .25 }), nock: () => rec('latch', { gain: .22, rate: 1.4 }), sprint: () => rec('cloth', { gain: .2 }), zip: () => rec('drawKnife', { gain: .35 }),
+  pin: () => rec('latch', { gain: .4, rate: 1.5 }), bounce: pos => rec('tinkle', { pos, gain: .45, rate: .75 }), refuel: () => rec('shellIn', { gain: .45, rate: .7 }), tink: delay => rec('casing', { gain: .13, delay }),
+  hit(head) { rec('flesh', { gain: head ? .5 : .34, rate: head ? 1.15 : 1, rev: 0 }); return head ? false : true; },
+  punch: () => rec('punch', { gain: .7 }), stab: () => rec('stab', { gain: .7 }), smash: () => rec('smash', { gain: 1 }), clang: () => rec('clang', { gain: .4 }), swing: (f = 1) => rec('swing', { gain: .55, rate: .85 + f * .15 }), heavySwing: () => rec('swingH', { gain: .7 }), throwIt: () => rec('swing', { gain: .4, rate: .9 }),
+  wood: () => rec('wood', { gain: .8 }), ricochet: pos => rec('ricochet', { pos, gain: .4 }), parry(pos) { return rec('clang', { pos, gain: .7, rate: 1.35 }); }, hurt: () => rec('hurt', { gain: .42, rev: .05 }) && rec('punch', { gain: .3 }),
+  step(alt, pos = null, run = false, gain = 1) { if (pos && dist(pos) > 28) return true; const s = 'step_' + SMP.surface; return rec(SMP.b[s] ? s : 'step_concrete', { pos, gain: (pos ? .5 : .21) * gain * (run ? 1.35 : 1), rate: alt ? 1.04 : .97, rev: .05, vary: .06 }); },
+  land: () => rec('land', { gain: .5 }),
+  boom: (pos, big = 1) => rec('boom', { pos, gain: 1.25 * big, rev: .5, vary: .08 }), glass: pos => rec('glass', { pos, gain: .7 }), shatter: pos => rec('glass', { pos, gain: .9, rate: .8 }),
+  door: (pos, open = true) => rec(open ? 'door_open' : 'door_shut', { pos, gain: .5, rev: .25 }), doorBang: (pos, k = 1) => rec('bang', { pos, gain: .95 * k, rev: .45, rate: .9 }), doorBreak(pos) { rec('bang', { pos, gain: 1.1, rate: .7, rev: .5 }); return rec('smash', { pos, gain: 1.2, rev: .4 }); },
+  groan: (pos, k = 1) => rec('zgroan', { pos, gain: .5 * Math.min(1.5, k), rate: 1 / Math.max(.85, Math.min(1.5, k)), rev: .3, vary: .09 }), zbite: pos => rec('zbite', { pos, gain: .75 }),
+  roar: (pos, k = 1) => rec('bossroar', { pos, gain: .85 * Math.min(1.5, k), rev: .55, vary: .05 }), squelch: pos => rec('squelch', { pos, gain: .7 }),
+  zscream: pos => rec('zscream', { pos, gain: .7, rev: .35, vary: .08 }), zdie: pos => rec('zdie', { pos, gain: .6, rev: .25, vary: .08 }), rotReload: () => rec('rotReload', { gain: .6 }), rotIdle: () => rec('rotIdle', { gain: .22, rev: .1 }),
+};
+for (const k of ['zscream', 'zdie', 'rotReload', 'rotIdle']) S[k] = (...a) => { if (SMP.ok && A.ctx && A.bus) try { REC[k](...a); } catch (e) { } };
 export function stopLoops() { S.sawStop(); S.flameStop(); S.musicStop(.3); }
 export function updateListener(camera) {
   if (!A.ctx) return; const L = A.ctx.listener, e = camera.matrixWorld.elements, p = camera.position;
