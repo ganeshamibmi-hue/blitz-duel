@@ -33,6 +33,7 @@ export const WRAPS = [
   { id: 'rot_rust', name: '부패 · 녹', col: 0x8a4a2a, hidden: true, rot: ['#5a2a14', '#a8582a', '#3a1a0c', '#c88a4a'], rough: .9, metal: .5 },
   { id: 'rot_plague', name: '부패 · 역병', col: 0x5a3a6a, hidden: true, rot: ['#2a1a34', '#5a3a6a', '#1a1220', '#8adf5a'], rough: .8, metal: .1, glow: 0x6aff3a },
   { id: 'rot_bone', name: '부패 · 뼈', col: 0xd8cdb0, hidden: true, rot: ['#d8cdb0', '#b8a888', '#5a4a3a', '#efe6d0'], rough: .75, metal: 0 },
+  { id: 'rot_seed', name: '부패의 씨앗', col: 0x1a2a10, hidden: true, seed: true, rot: ['#1a2410', '#3f5a1c', '#0c1008', '#b6ff3a'], rough: .55, metal: .15, glow: 0x9aff2a },
   { id: 'rot_ooze', name: '부패 · 진액', col: 0x1a2a1a, hidden: true, rot: ['#101810', '#1f3320', '#0a0c0a', '#4aff6a'], rough: .4, metal: .2, glow: 0x3aff5a },
 ];
 // mottled decay texture for the rot wraps
@@ -74,11 +75,12 @@ function rollRarity() { let r = Math.random() * 100; for (const [k, v] of Object
 export function createShop(ctx) {
   const { WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel, thumb } = ctx;
   const KEY = ctx.key || 'blitzduel_shop1';
-  let st = { coins: 300, skins: [], wraps: [], chars: ['base'], fins: [], eq: { skin: {}, wrap: {}, char: 'base', fin: {} }, uid: 1, cases: { skin: 0, fin: 0 }, unlock: {} };
+  let st = { coins: 300, skins: [], wraps: [], chars: ['base'], fins: [], eq: { skin: {}, wrap: {}, char: 'base', fin: {} }, uid: 1, cases: { skin: 0, fin: 0 }, unlock: {}, seeds: 0, rotW: [] };
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s.coins === 'number') st = Object.assign(st, s, { eq: Object.assign(st.eq, s.eq || {}), cases: Object.assign({ skin: 0, fin: 0 }, s.cases || {}) }); } catch (e) { }
   // old pattern skins (before skins became real guns): refund them
   let refundN = 0;
   { const old = st.skins.filter(s => !SKINS.some(d => d.id === s.skin && d.w === s.w)); if (old.length) { st.coins += old.length * 150; st.skins = st.skins.filter(s => !old.includes(s)); for (const k in st.eq.skin) if (!st.skins.some(s => s.uid === st.eq.skin[k])) delete st.eq.skin[k]; refundN = old.length; } }
+  if (!Array.isArray(st.rotW)) st.rotW = []; st.seeds = st.seeds | 0;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { } };
   const skinDef = id => SKINS.find(s => s.id === id), wrapDef = id => WRAPS.find(w => w.id === id), finDef = id => FINISHERS.find(f => f.id === id);
   const gunWeapons = () => WD.filter(w => w.slot !== 'u');
@@ -91,7 +93,7 @@ export function createShop(ctx) {
     const sk = st.eq.skin[w.id] && st.skins.find(s => s.uid === st.eq.skin[w.id]);
     const sd = sk && skinDef(sk.skin);
     setModel(w, sd ? sd.id : null);
-    const wr = st.eq.wrap[w.id] && wrapDef(st.eq.wrap[w.id]);
+    const wr = st.rotW.includes(w.id) ? wrapDef('rot_seed') : st.eq.wrap[w.id] && wrapDef(st.eq.wrap[w.id]);
     w.m.root.traverse(o => {
       if (!o.isMesh) return; const b = baseOf(o);
       if (!BODY.has(b) || !wr) { o.material = b; return; }
@@ -231,6 +233,10 @@ export function createShop(ctx) {
       const ws = gunWeapons(); invW = invW && byId[invW] ? invW : ws[0].id; const w = byId[invW];
       h += caseRow();
       h += `<div class="wsel">${ws.map(x => `<button class="${x.id === invW ? 'on' : ''}" data-inv="${x.id}">${esc(x.name)}${st.eq.skin[x.id] || st.eq.wrap[x.id] || st.eq.fin[x.id] ? ' •' : ''}</button>`).join('')}</div>`;
+      if (st.seeds > 0 || st.rotW.length) {
+        const rotted = st.rotW.includes(w.id);
+        h += `<div class="seedBox"><div><b>🌱 부패의 씨앗 × ${st.seeds}</b><small>무기에 심으면 부패 스킨 · 전용 이펙트/효과음 · 데미지 1.2배 · 맞은 적 5초간 속도 0.8배</small>${st.rotW.length ? `<small>부패한 무기: ${st.rotW.map(id => esc(byId[id] ? byId[id].name : id)).join(', ')}</small>` : ''}</div>${rotted ? '<span class="rotOn">부패함</span>' : `<button class="sm" data-seed="${w.id}" ${st.seeds > 0 ? '' : 'disabled'}>${esc(w.name)}에 심기</button>`}</div>`;
+      }
       const mySkins = st.skins.filter(s => s.w === w.id), myFins = st.fins.filter(f => f.w === w.id);
       h += `<div class="sect">스킨 · ${esc(w.name)}</div><div class="grid">`;
       h += `<div class="item${!st.eq.skin[w.id] ? ' on' : ''}"><div class="sw" style="${thumbCss(w.id)}"></div><b>기본</b><button class="ghost sm" data-eqskin="">${!st.eq.skin[w.id] ? '사용 중' : '장착'}</button></div>`;
@@ -270,9 +276,9 @@ export function createShop(ctx) {
   // the secret story: hidden weapons + every rot wrap (+ coins once)
   function unlockStory() {
     const first = !(st.unlock && st.unlock.story); st.unlock = Object.assign({}, st.unlock, { story: true });
-    const got = []; for (const w of WRAPS) if (w.rot && !st.wraps.includes(w.id)) { st.wraps.push(w.id); got.push(w.name); }
-    if (first) st.coins += 1000;
-    save(); updateCoinUI(); return { first, wraps: got };
+    const got = []; for (const w of WRAPS) if (w.rot && !w.seed && !st.wraps.includes(w.id)) { st.wraps.push(w.id); got.push(w.name); }
+    const coins = first ? 10000 : 5000; st.coins += coins; st.seeds = (st.seeds | 0) + 1;
+    save(); updateCoinUI(); return { first, wraps: got, coins, seeds: st.seeds };
   }
   function equipDrop(dr) { (dr || lastDrop) && (dr || lastDrop).eq(); lastDrop = null; save(); applyAll(); }
   function spend(n) { if (st.coins < n) { hint('코인이 부족해요 — 매치에서 처치하면 코인을 얻어요'); S.empty && S.empty(); return false; } st.coins -= n; return true; }
@@ -287,6 +293,7 @@ export function createShop(ctx) {
     if (d.char) { st.eq.char = d.char; save(); render(); }
     if (d.buywrap) { const w = wrapDef(d.buywrap); if (w && !w.hidden && spend(w.price)) { st.wraps.push(w.id); save(); render(); S.equip && S.equip(); } }
     if (d.inv) { invW = d.inv; render(); }
+    if (d.seed && st.seeds > 0 && byId[d.seed] && !st.rotW.includes(d.seed)) { st.seeds--; st.rotW.push(d.seed); save(); applyCosmetics(byId[d.seed]); render(); S.groan && S.groan(null, 1.3); hint(`${byId[d.seed].name}에 부패의 씨앗을 심었다…`); }
     if ('eqskin' in d) { if (d.eqskin) st.eq.skin[invW] = +d.eqskin; else delete st.eq.skin[invW]; save(); applyCosmetics(byId[invW]); render(); }
     if ('eqwrap' in d) { if (d.eqwrap) st.eq.wrap[invW] = d.eqwrap; else delete st.eq.wrap[invW]; save(); applyCosmetics(byId[invW]); render(); }
     if ('eqfin' in d) { if (d.eqfin) st.eq.fin[invW] = +d.eqfin; else delete st.eq.fin[invW]; save(); render(); }
@@ -294,5 +301,6 @@ export function createShop(ctx) {
   const panel = $('tabShop'); if (panel) panel.addEventListener('click', onClick);
   applyAll(); updateCoinUI();
   if (refundN) { save(); setTimeout(() => hint(`스킨이 '다른 총' 방식으로 바뀌어서 예전 스킨 ${refundN}개를 🪙${refundN * 150}로 환불했어요`), 1500); }
-  return { st, buff, char: ch, unlockStory, buyCase, openCase, equipDrop, playFinisher, rcol, RARITY, thumbCss, setTab: t => { tab = t; }, addCoins, onPlayerKill, onMatchEnd, updateFx, render, applyAll, stockClone, updateCoinUI };
+  const isRot = id => st.rotW.includes(id);
+  return { st, isRot, buff, char: ch, unlockStory, buyCase, openCase, equipDrop, playFinisher, rcol, RARITY, thumbCss, setTab: t => { tab = t; }, addCoins, onPlayerKill, onMatchEnd, updateFx, render, applyAll, stockClone, updateCoinUI };
 }

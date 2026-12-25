@@ -277,6 +277,53 @@ export const S = {
   door(pos, open = true) { if (!A.ctx) return; const t = T(), o = out(pos, .15, .32); noiseHit(o, t, 'bandpass', open ? 700 : 1100, 1.4, .04, 1, .4, open ? 1600 : 500); tone(o, t, 'sine', open ? 180 : 240, open ? 260 : 150, .02, .35, .35); S.click(2600, .15, .02, .38, pos); },
   portal() { if (!A.ctx) return; const t = T(), o = out(null, .6, .7); tone(o, t, 'sine', 60, 30, .3, 1.2, 2.2); tone(o, t, 'triangle', 180, 520, .4, .3, 1.8); noiseHit(o, t, 'bandpass', 400, 1.2, .5, .7, 1.8, 2400); },
   alarm() { if (!A.ctx) return; const t = T(), o = out(null, .3, .35); for (let i = 0; i < 3; i++) { tone(o, t + i * .5, 'square', 880, 660, .01, .35, .42); } },
+  // ---- story: doors, bosses, stingers ----
+  doorBang(pos, k = 1) { if (!A.ctx) return; const t = T(), o = out(pos, .45, .9 * k); noiseHit(o, t, 'lowpass', 380, .9, .002, 1.2, .28); tone(o, t, 'sine', 95, 55, .002, .9, .22); noiseHit(o, t + .01, 'bandpass', 1400, 2, .001, .25, .08); },
+  doorBreak(pos) { if (!A.ctx) return; const t = T(), o = out(pos, .5, 1.1); noiseHit(o, t, 'lowpass', 900, .7, .002, 1.4, .6, 200); for (let i = 0; i < 7; i++) noiseHit(o, t + rand(0, .35), 'bandpass', rand(900, 2600), 3, .001, .5, .07); tone(o, t, 'sine', 80, 40, .003, 1, .4); },
+  sting() { if (!A.ctx) return; const t = T(), o = out(null, .6, .7); [1, 1.06, 1.5, 2.12].forEach((r, i) => tone(o, t, 'sawtooth', 620 * r, 640 * r, .01, .16 - i * .02, 1.1)); noiseHit(o, t, 'highpass', 2500, 1, .005, .5, .5); tone(o, t, 'sine', 50, 32, .01, 1, 1.2); },
+  roar(pos, k = 1) { if (!A.ctx) return; const t = T(), o = out(pos, .6, 1.2 * k), f = 55 / k;
+    for (const r of [1, 1.5, 2.02, 3.1]) { const s = osc('sawtooth', t, f * r * 1.4, f * r * .8, 1.8), lp = filt('lowpass', 900, 2), g = envG(t, .12, .35 / r, 1.6); s.connect(lp); lp.connect(g); g.connect(o); }
+    noiseHit(o, t, 'bandpass', 600, .8, .1, .9, 1.5, 250); },
+  squelch(pos) { if (!A.ctx) return; const t = T(), o = out(pos, .25, .5); noiseHit(o, t, 'lowpass', 1200, 4, .002, .8, .16, 300); tone(o, t, 'sine', 180, 70, .002, .4, .12); },
+  rotFire(pos) { if (!A.ctx) return; const t = T(), o = out(pos, .2, .32); noiseHit(o, t, 'bandpass', 700, 5, .004, .6, .18, 260); tone(o, t, 'triangle', 140, 60, .003, .35, .15); },
+  pickup() { if (!A.ctx) return; const t = T(), o = out(null, .2, .5); tone(o, t, 'triangle', 660, 660, .005, .4, .1); tone(o, t + .08, 'triangle', 990, 990, .005, .4, .18); },
+  heartbeat() { if (!A.ctx) return; const t = T(), o = out(null, 0, .9); tone(o, t, 'sine', 62, 40, .005, 1, .14); tone(o, t + .2, 'sine', 55, 36, .005, .7, .16); },
+  // ---- music: synthesized loops (horror chase, mourning, boss, tension) ----
+  music(kind) {
+    if (!A.ctx || A.rendering) return; if (A.mus && A.mus.kind === kind) return; S.musicStop();
+    if (!kind) return;
+    const c = A.ctx, bus = c.createGain(); bus.gain.setValueAtTime(0.0001, c.currentTime); bus.gain.exponentialRampToValueAtTime(.55, c.currentTime + 1.5); bus.connect(A.master);
+    const M = A.mus = { kind, bus, nodes: [], timers: [] }, keep = n => (M.nodes.push(n), n);
+    const drone = (f, type, cut, g0) => { const o = keep(c.createOscillator()); o.type = type; o.frequency.value = f; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cut; const g = c.createGain(); g.gain.value = g0; o.connect(lp); lp.connect(g); g.connect(bus); o.start(); const l = keep(c.createOscillator()); l.frequency.value = rand(.07, .2); const lg = c.createGain(); lg.gain.value = cut * .45; l.connect(lg); lg.connect(lp.frequency); l.start(); return g; };
+    const every = (ms, fn) => { fn(); M.timers.push(setInterval(() => { if (A.ctx && A.ctx.state === 'running') fn(); }, ms)); };
+    if (kind === 'horror') {
+      drone(43.6, 'sawtooth', 300, .32); drone(46.2, 'sawtooth', 260, .26); drone(1318, 'sine', 4000, .018); drone(1396, 'sine', 4000, .015);
+      let beat = 0; every(380, () => { beat++; const t = T(), o = c.createGain(); o.gain.value = .8; o.connect(bus); if (beat % 2 === 0) { tone(o, t, 'sine', 64, 38, .004, 1, .16); tone(o, t + .17, 'sine', 56, 34, .004, .7, .18); } if (Math.random() < .07) { const s = c.createGain(); s.gain.value = .5; s.connect(bus); [1, 1.059, 1.414].forEach(r => tone(s, t, 'sawtooth', 900 * r, 1800 * r, .2, .09, 1.2)); } });
+    } else if (kind === 'sad') {
+      const ch = [[220, 261.6, 329.6], [174.6, 220, 261.6], [130.8, 196, 261.6], [196, 246.9, 293.7]]; let i = 0;
+      every(4200, () => { const t = T(), o = c.createGain(); o.gain.value = .5; o.connect(bus); for (const f of ch[i++ % 4]) { tone(o, t, 'triangle', f, f, 1.2, .16, 3.4); tone(o, t, 'sine', f / 2, f / 2, 1.5, .1, 3.2); } tone(o, t + 1.1, 'sine', ch[(i + 1) % 4][2] * 2, ch[(i + 1) % 4][2] * 2, .05, .05, 2.4); });
+    } else if (kind === 'boss') {
+      drone(41.2, 'sawtooth', 500, .28); let s16 = 0;
+      every(214, () => { const t = T(), o = c.createGain(); o.gain.value = .7; o.connect(bus); const st = s16++ % 16;
+        if (st % 4 === 0) { tone(o, t, 'sine', 90, 42, .003, 1, .22); noiseHit(o, t, 'lowpass', 200, 1, .002, .5, .15); }
+        if (st % 8 === 4) noiseHit(o, t, 'bandpass', 1800, .8, .002, .5, .14);
+        if ([0, 3, 6, 10, 12].includes(st)) tone(o, t, 'square', 82.4, 82.4, .005, .12, .18);
+        if (st === 0 && Math.random() < .6) [1, 1.06, 1.5].forEach(r => tone(o, t, 'sawtooth', 164.8 * r, 164.8 * r, .3, .06, 1.4)); });
+    } else if (kind === 'tension') {
+      drone(55, 'sawtooth', 380, .2); drone(82.4, 'triangle', 600, .1); let n = 0;
+      every(300, () => { const t = T(), o = c.createGain(); o.gain.value = .5; o.connect(bus); if (n++ % 2 === 0) tone(o, t, 'sine', 70, 45, .003, .7, .16); else noiseHit(o, t, 'highpass', 6000, 1, .001, .08, .04); });
+    } else if (kind === 'heli') {
+      const n = nsrc(T(), 0, true), bp = filt('bandpass', 260, .7), g = c.createGain(); g.gain.value = .0; n.connect(bp); bp.connect(g); g.connect(bus); keep(n);
+      const l = keep(c.createOscillator()); l.frequency.value = 17; const lg = c.createGain(); lg.gain.value = .5; l.connect(lg); lg.connect(g.gain); l.start(); g.gain.value = .55;
+      drone(55, 'sawtooth', 220, .12);
+    }
+  },
+  musicStop(fade = 1.2) {
+    const M = A.mus; if (!M) return; A.mus = null; M.timers.forEach(clearInterval);
+    const c = A.ctx; if (!c) return; const t = c.currentTime;
+    try { M.bus.gain.cancelScheduledValues(t); M.bus.gain.setValueAtTime(Math.max(.0001, M.bus.gain.value), t); M.bus.gain.exponentialRampToValueAtTime(.0001, t + fade); } catch (e) { }
+    setTimeout(() => { for (const n of M.nodes) { try { n.stop(); } catch (e) { } } try { M.bus.disconnect(); } catch (e) { } }, fade * 1000 + 100);
+  },
   whoosh(pos, gain = .6) { if (!A.ctx) return; const t = T(), o = out(pos, .3, gain); noiseHit(o, t, 'lowpass', 300, .8, .05, 1, .6, 1500); },
   throwIt() { S.swing(.8); },
   pin() { S.click(3600, .4, .02); S.slide(2500, 4000, .08, .15, .03); },
