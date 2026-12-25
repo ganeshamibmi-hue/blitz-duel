@@ -2405,10 +2405,10 @@ function endMatch() {
   renderBoard($('endBoard'));
   $('end').hidden = false; $('hud').hidden = true; $('board').hidden = true; unlock();
 }
-function toLobby() { game.paused = false; closeMenuQuiet(); enterFree('lobby'); lock(); }
+function toLobby() { game.paused = false; S.musicStop(.4); closeMenuQuiet(); enterFree('lobby'); lock(); }
 const PLAY_STATES = new Set(['count', 'fight', 'roundEnd']);
-function pause() { if (!PLAY_STATES.has(game.state) || game.paused) return; game.paused = true; stopSaw(); stopFlame(); $('pause').hidden = false; input.L = input.R = false; input.keys = {}; }
-function resume() { game.paused = false; $('pause').hidden = true; audioInit(); }
+function pause() { if (!PLAY_STATES.has(game.state) || game.paused) return; game.paused = true; S.musicDuck(true); stopSaw(); stopFlame(); $('pause').hidden = false; input.L = input.R = false; input.keys = {}; }
+function resume() { game.paused = false; S.musicDuck(false); $('pause').hidden = true; audioInit(); }
 function updateGame(dt) {
   if (game.state === 'count') {
     game.t -= dt; const c = Math.ceil(game.t);
@@ -3392,7 +3392,7 @@ function beginBeat(retry) {
     for (const p of [[41, -40], [41, -62], [20, -73], [-12, -73], [-32, -74]]) spawnZombie('walker', new V3(p[0], 0, p[1]));
   }
   if (st.type === 'boss' && st.boss === 'pe') { const b = spawnBoss('pe', bp(st, st.bossAt)); b.stunT = 1; S.roar(b.pos, 1.3); }
-  if (st.lock && G[st.lock]) G[st.lock].close();
+  if (st.lock && G[st.lock]) { G[st.lock].close(); gatherStudents(false); }
   if (st.cut === 'aud' && !retry) { story.phase = 'cut'; audCut(); return; }
   if (st.cut === 'fusion') { story.phase = 'cut'; fusionCut(retry); return; }
   if (st.type === 'heli') { story.heliT = 0; storySay(intro); story.phase = 'fight'; S.music('heli'); return; }
@@ -3401,7 +3401,7 @@ function beginBeat(retry) {
 }
 function audCut() {
   const si = storyInfo(), G = si.G, Y = FY[1];
-  S.music('sad');
+  S.music('sad'); for (const z of story.pool) if (z.alive) parkZombie(z);
   const spots = [[-110, -36.5, .5], [-113, -32.5, -2.2], [-107.5, -34, 2.4], [-111, -38.5, 1.2]];
   story.students.forEach((s, k) => { if (!s.alive) return; placeEnt(s, new V3(spots[k][0], Y, spots[k][1]), spots[k][2]); });
   placeEnt(player, new V3(-104, Y, -40), Math.PI * .8); player.yaw = Math.PI * .8;
@@ -3417,6 +3417,7 @@ function audCut() {
 function fusionCut(retry) {
   const Y = FY[4], st = BEATS[10];
   S.music(null);
+  for (const z of story.pool) if (z.alive) parkZombie(z);
   const b = spawnBoss('fusion', new V3(-38.5, Y - 4, 112)); b.cutRise = 1; b.yaw = Math.PI / 2;
   const go = () => { if (!story.on) return; b.cutRise = 0; placeEnt(b, bp(st, st.bossAt), Math.PI / 2); story.phase = 'intro'; story.t = 0; S.music('boss'); S.roar(b.pos, 2); storySay(SCRIPT[10].intro); };
   if (retry) { go(); return; }
@@ -3521,7 +3522,7 @@ function updateZombie(b, dt) {
   // look + body
   const fx = t ? t.pos.x - b.pos.x : b.vel.x, fz = t ? t.pos.z - b.pos.z : b.vel.z;
   if (Math.abs(fx) + Math.abs(fz) > .01) { const ty = Math.atan2(-fx, -fz); let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-7 * dt)); }
-  b.groanT -= dt; if (b.groanT <= 0) { b.groanT = rand(3.5, 8); if (b.pos.distanceToSquared(player.pos) < 600) S.groan(b.pos, Z.scale); }
+  b.groanT -= dt; if (b.groanT <= 0) { b.groanT = rand(6, 13); if (b.pos.distanceToSquared(player.pos) < 600) S.groan(b.pos, Z.scale); }
   b.aimPitch = 0; b.head.rotation.x = .25 + Math.sin(now * 3 + b.seed * 9) * .08; b.head.rotation.z = Math.sin(now * 1.7 + b.seed * 5) * .18;
   animateBotBody(b, dt);
   // hunched shamble, arms reaching out (and lunging on an attack)
@@ -3576,6 +3577,8 @@ function updateStudent(b, dt) {
   b.vel.x = damp(b.vel.x, mv.x * spd, k, dt); b.vel.z = damp(b.vel.z, mv.z * spd, k, dt); b.vel.y -= 21 * dt; b.jumpCd -= dt;
   moveEntity(b, dt);
   // fell behind badly (stuck): catch up to the player
+  b.lostT = (Math.abs(b.pos.y - player.pos.y) > 2 || dPl > 22) && player.alive ? (b.lostT || 0) + dt : 0;
+  if (b.lostT > 2.5 && story.phase !== 'cut') { b.lostT = 0; gatherStudents(false); }
   if (dPl > 30 && !t) { const a = b.idx * Math.PI / 2; const p = new V3(player.pos.x + Math.sin(a) * 1.5, player.pos.y, player.pos.z + Math.cos(a) * 1.5); if (free(p.x, p.z)) placeEnt(b, p, player.yaw); }
   const look = t ? t.pos : null, fx = look ? look.x - b.pos.x : b.vel.x, fz = look ? look.z - b.pos.z : b.vel.z;
   if (Math.abs(fx) + Math.abs(fz) > .01) { const ty = Math.atan2(-fx, -fz); let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-9 * dt)); }
@@ -3851,12 +3854,34 @@ function heliTick(dt) {
   if (!story.heliSnd || now - story.heliSnd > .9) { story.heliSnd = now; S.whoosh(H.g.position, .5); }
 }
 // moving on from a cleared beat: keep the zombies that are still chasing you, the students' state, HP and infection
+// bring students who fell behind (another floor, the wrong side of a shutter) to the player
+const _gd = new V3(), _go = new V3();
+function gatherStudents(force) {
+  let k = 0;
+  for (const s of story.students) {
+    if (!s.alive) continue;
+    const dy = Math.abs(s.pos.y - player.pos.y), d = Math.hypot(s.pos.x - player.pos.x, s.pos.z - player.pos.z);
+    _go.set(player.pos.x, player.pos.y + 1, player.pos.z); _gd.set(s.pos.x - player.pos.x, s.pos.y - player.pos.y, s.pos.z - player.pos.z); const L = _gd.length();
+    const seen = L < .1 || !rayMap(_go, _gd.normalize(), L);
+    if (!force && dy < 1.6 && d < 14 && seen) continue;
+    for (let a = 0; a < 16; a++) {
+      const ang = player.yaw + (k % 2 ? 1 : -1) * (.5 + a * .37), r = 1.4 + (a % 3) * .7, x = player.pos.x - Math.sin(ang) * r, z = player.pos.z - Math.cos(ang) * r;
+      _gd.set(x - player.pos.x, 0, z - player.pos.z); const l = _gd.length();
+      if (overlapAny(x, player.pos.y + .3, z, .45, 1.4) || rayMap(_go, _gd.normalize(), l + .5)) continue;
+      placeEnt(s, new V3(x, player.pos.y + .05, z), player.yaw); s.target = null; puff(new V3(x, player.pos.y + .8, z), new V3(0, .5, 0), .3, 1.2, .5, .25, 0x8a8a8a); break;
+    }
+    k++;
+  }
+}
 function startStageKeep(i) {
   story.stage = i;
+  // zombies left behind a shutter or on another floor are dropped (they would hold pool slots forever)
+  for (const z of story.pool) if (z.alive && (Math.abs(z.pos.y - player.pos.y) > 2.5 || Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) > 45)) parkZombie(z);
   for (const s of story.students) if (!s.alive) { storySay([[STUDENT_NAMES[s.idx], '…아직 살아 있어. 갈 수 있어.']]); reviveBot(s); s.maxHp = 120; s.hp = 60; s.kit = [null, null, byId[STUDENT_W[s.idx]], null]; s.slot = 2; placeEnt(s, player.pos.clone().add(new V3(rand(-1.5, 1.5), .1, rand(-1.5, 1.5))), player.yaw); }
   for (const w of kit) if (w.type === 'util') w.ammo = w.mag;
   updateAmmoUI(true);
   beginBeat(false);
+  gatherStudents(false);
 }
 function storyClear() {
   story.phase = 'done'; S.music('heli');
@@ -4420,5 +4445,5 @@ setQualMode(qual.mode);
 enterFree('lobby');
 warmViewmodels(); warmShaders();
 openMenu('match');
-window.__bd = { dev: { blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM, story, enterStory, damageBot, BEATS, FY, startStage, startStageKeep, skipCut, freezeEnt, closeNpc, get mapInfo() { return mapInfo; } };
+window.__bd = { dev: { blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM, story, enterStory, damageBot, A, BEATS, FY, startStage, startStageKeep, skipCut, freezeEnt, closeNpc, get mapInfo() { return mapInfo; } };
 requestAnimationFrame(frame);
