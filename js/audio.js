@@ -268,9 +268,7 @@ export const S = {
   shatter(pos) { if (!A.ctx) return; const t = T(), o = out(pos, .5, .9); noiseHit(o, t, 'bandpass', 2400, .8, .002, 1, .5); tone(o, t, 'sine', 200, 50, .002, .8, .3); },
   glass(pos) { if (!A.ctx) return; const t = T(), o = out(pos, .4, .8); for (let i = 0; i < 6; i++) tone(o, t + i * .02, 'sine', 3000 + rand(0, 3000), 2500, .001, .25, .2); noiseHit(o, t, 'highpass', 3000, 1, .001, .9, .25); },
   // a low, breathy moan (filtered breath + a soft throat tone), not a buzzy growl
-  groan(pos, k = 1) { if (!A.ctx) return; const t = T(rand(0, .05)), o = out(pos, .3, .26 * Math.min(1.6, k)), f = rand(85, 120) / Math.max(.8, k), d = rand(.7, 1.1);
-    const n = nsrc(t, d + .1), bp = filt('bandpass', 500, 4), g = envG(t, .22, .9, d); bp.frequency.setValueAtTime(360, t); bp.frequency.linearRampToValueAtTime(620, t + d * .4); bp.frequency.linearRampToValueAtTime(290, t + d); n.connect(bp); bp.connect(g); g.connect(o);
-    const s = osc('triangle', t, f, f * .8, d), lp = filt('lowpass', 380, .7), g2 = envG(t, .25, .3, d * .9); s.connect(lp); lp.connect(g2); g2.connect(o); },
+  groan() { }, // creature voices only come from the recordings; a synthesized one sounds like a person moaning
   zbite(pos) { if (!A.ctx) return; const t = T(), o = out(pos, .2, .7); noiseHit(o, t, 'lowpass', 1400, 1, .003, 1, .12); tone(o, t, 'sine', 140, 60, .002, .9, .14); noiseHit(o, t + .03, 'bandpass', 2600, 3, .002, .5, .06); },
   freeze(pos) { if (!A.ctx) return; const t = T(), o = out(pos, .5, .7); for (let i = 0; i < 8; i++) tone(o, t + i * .025, 'sine', 2400 + rand(0, 3400), 1800, .001, .22, .3); noiseHit(o, t, 'highpass', 4000, 1, .01, .8, .5); tone(o, t, 'triangle', 700, 220, .002, .4, .4); },
   iceBeam() { if (!A.ctx) return; const t = T(), o = out(null, .3, .55); tone(o, t, 'sine', 1800, 3600, .01, .5, .35); tone(o, t, 'triangle', 900, 1800, .01, .35, .3); noiseHit(o, t, 'highpass', 5000, 1, .01, .5, .3); },
@@ -533,16 +531,17 @@ const REC = {
   pin: () => rec('latch', { gain: .4, rate: 1.5 }), bounce: pos => rec('tinkle', { pos, gain: .45, rate: .75 }), refuel: () => rec('shellIn', { gain: .45, rate: .7 }), tink: delay => rec('casing', { gain: .13, delay }),
   hit(head) { rec('flesh', { gain: head ? .5 : .34, rate: head ? 1.15 : 1, rev: 0 }); return head ? false : true; },
   punch: () => rec('punch', { gain: .7 }), stab: () => rec('stab', { gain: .7 }), smash: () => rec('smash', { gain: 1 }), clang: () => rec('clang', { gain: .4 }), swing: (f = 1) => rec('swing', { gain: .55, rate: .85 + f * .15 }), heavySwing: () => rec('swingH', { gain: .7 }), throwIt: () => rec('swing', { gain: .4, rate: .9 }),
-  wood: () => rec('wood', { gain: .8 }), ricochet: pos => rec('ricochet', { pos, gain: .4 }), parry(pos) { return rec('clang', { pos, gain: .7, rate: 1.35 }); }, hurt: () => rec('hurt', { gain: .42, rev: .05 }) && rec('punch', { gain: .3 }),
+  wood: () => rec('wood', { gain: .8 }), ricochet: pos => rec('ricochet', { pos, gain: .4 }), parry(pos) { return rec('clang', { pos, gain: .7, rate: 1.35 }); }, hurt: () => rec('punch', { gain: .42, rate: .85 }), // a thud, no voice
   step(alt, pos = null, run = false, gain = 1) { if (pos && dist(pos) > 28) return true; const s = 'step_' + SMP.surface; return rec(SMP.b[s] ? s : 'step_concrete', { pos, gain: (pos ? .5 : .21) * gain * (run ? 1.35 : 1), rate: alt ? 1.04 : .97, rev: .05, vary: .06 }); },
   land: () => rec('land', { gain: .5 }),
   boom: (pos, big = 1) => rec('boom', { pos, gain: 1.25 * big, rev: .5, vary: .08 }), glass: pos => rec('glass', { pos, gain: .7 }), shatter: pos => rec('glass', { pos, gain: .9, rate: .8 }),
   door: (pos, open = true) => rec(open ? 'door_open' : 'door_shut', { pos, gain: .5, rev: .25 }), doorBang: (pos, k = 1) => rec('bang', { pos, gain: .95 * k, rev: .45, rate: .9 }), doorBreak(pos) { rec('bang', { pos, gain: 1.1, rate: .7, rev: .5 }); return rec('smash', { pos, gain: 1.2, rev: .4 }); },
   groan: (pos, k = 1) => rec('zgroan', { pos, gain: .5 * Math.min(1.5, k), rate: 1 / Math.max(.85, Math.min(1.5, k)), rev: .3, vary: .09 }), zbite: pos => rec('zbite', { pos, gain: .75 }),
   roar: (pos, k = 1) => rec('bossroar', { pos, gain: .85 * Math.min(1.5, k), rev: .55, vary: .05 }), squelch: pos => rec('squelch', { pos, gain: .7 }),
-  zscream: pos => rec('zscream', { pos, gain: .7, rev: .35, vary: .08 }), zdie: pos => rec('zdie', { pos, gain: .6, rev: .25, vary: .08 }), rotReload: () => rec('rotReload', { gain: .6 }), rotIdle: () => rec('rotIdle', { gain: .22, rev: .1 }),
+  zdie: pos => { rec('squelch', { pos, gain: .5 }); return rec('land', { pos, gain: .7, rate: .75, delay: .12 }); }, // falls without a cry
+  rotReload: () => rec('rotReload', { gain: .6 }), rotIdle: () => rec('rotIdle', { gain: .22, rev: .1 }),
 };
-for (const k of ['zscream', 'zdie', 'rotReload', 'rotIdle']) S[k] = (...a) => { if (SMP.ok && A.ctx && A.bus) try { REC[k](...a); } catch (e) { } };
+for (const k of ['zdie', 'rotReload', 'rotIdle']) S[k] = (...a) => { if (SMP.ok && A.ctx && A.bus) try { REC[k](...a); } catch (e) { } };
 export function stopLoops() { S.sawStop(); S.flameStop(); S.musicStop(.3); }
 export function updateListener(camera) {
   if (!A.ctx) return; const L = A.ctx.listener, e = camera.matrixWorld.elements, p = camera.position;

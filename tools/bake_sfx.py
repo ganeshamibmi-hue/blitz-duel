@@ -113,13 +113,10 @@ for i in range(3):
 # creatures: pitched down and darkened so they read as people-sized dead things
 def dead(n,r=.8,f=2600,L=1.6): 
     x=pitch(R(n),r); x=lp(x,f); w=bp(noise(len(x)),300,1500)*np.convolve(abs(x),np.ones(900)/900,'same'); x=x+.6*norm(w,.35); return norm(fade(x[:int(L*SR)],.1,.03),.85)
-for n,r in [(A+'monster_01',.72),(A+'monster_03',.75),(A+'monster_06',.8),(A+'grunt_01',.62),(A+'troll_02',.7),(B+'monster_13',.72),(B+'monster_17',.75),(B+'grunt_07',.62),(A+'monster_07',.8)]: put('zgroan',dead(n,r))
-for n,r in [(A+'roar_02',.75),(B+'roar_04',.8),(B+'roar_06',.8),(B+'monster_19',.85),(A+'monster_04',.85)]: put('zscream',dead(n,r,4200))
+for n,r in [(A+'monster_01',.72),(A+'monster_03',.75),(A+'monster_06',.8),(B+'monster_13',.72),(B+'monster_17',.75),(A+'monster_07',.8)]: put('zgroan',dead(n,r))
 for n,r in [(B+'roar_05',.5),(B+'monster_20',.55),(A+'roar_02',.45)]:
     x=dead(n,r,3000,2.4); put('bossroar',lay(len(x)/SR,(x,1,0),(dead(n,r*.7,1200,2.4),.8,0)))
 for i in range(1,4): put('zbite',lay(.42,(tr(A+f'eat_0{i}',.4,.85),.8,0),(tr(SL+f'slime_{i+6:02d}',.3,1),.6,.02)))
-for i in range(1,5): put('zdie',dead(B+f'die_0{i}',.75,3200))
-for i in range(1,4): put('hurt',norm(lp(cut(A+f'hurt_0{i}',.45,.9),3800),.8))
 for i in range(4): put('squelch',lay(.6,(tr(SL+f'slime_{[3,9,10,13][i]:02d}',.55,.85),1,0),(tr(B+f'slime_0{[4,5,8,2][i]}',.5,.8),.7,.03)))
 # the rot weapon: wet burst + bubbling gas + a strangled breath, over a dull blast
 for i in range(4):

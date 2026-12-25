@@ -85,6 +85,12 @@ const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
 sun.position.set(28, 46, 18); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 200 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; scene.add(sun); scene.add(sun.target);
+// hidden things (pooled effects, holstered guns, far props) skip their matrix work until they are shown again
+THREE.Object3D.prototype.updateMatrixWorld = function (force) {
+  if (this.matrixAutoUpdate) this.updateMatrix();
+  if (this.matrixWorldNeedsUpdate || force) { if (this.parent === null) this.matrixWorld.copy(this.matrix); else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix); this.matrixWorldNeedsUpdate = false; force = true; }
+  const L = this.children; for (let i = 0, l = L.length; i < l; i++) { const c = L[i]; if (!c.visible) { c.matrixWorldNeedsUpdate = true; continue; } if (c.matrixWorldAutoUpdate === true || force === true) c.updateMatrixWorld(force); }
+};
 const maps = createMaps({ scene, renderer, sky, sun, hemi });
 const solids = maps.solids;
 // ---------- adaptive graphics quality (keeps the frame rate up on any machine) ----------
@@ -104,11 +110,12 @@ function autoQuality(rdt) {
   if (qual.acc < 1.2) return;
   const avg = qual.acc / qual.n; qual.acc = qual.n = 0;
   if (qual.cool > 0) return;
-  if (avg > 1 / 50 && qual.lvl > 0) { applyQuality(qual.lvl - 1); qual.cool = 1.2; qual.good = 0; }
-  else if (avg < 1 / 110) { if (++qual.good >= 4 && qual.lvl < 4) { applyQuality(qual.lvl + 1); qual.cool = 3; qual.good = 0; } }
+  // aim for a steady 60: give up resolution early, win it back slowly, and never retry a level that was already too heavy
+  if (avg > 1 / 55 && qual.lvl > 0) { if (qual.upAt && performance.now() - qual.upAt < 15000) qual.cap = qual.lvl - 1; applyQuality(qual.lvl - (avg > 1 / 35 ? 2 : 1)); qual.cool = 1; qual.good = 0; }
+  else if (avg < (qual.lvl < 3 ? 1 / 58 : 1 / 110)) { if (++qual.good >= 6 && qual.lvl < Math.min(4, qual.cap ?? 4)) { applyQuality(qual.lvl + 1); qual.upAt = performance.now(); qual.cool = 2; qual.good = 0; } }
   else qual.good = 0;
 }
-function setQualMode(m) { qual.mode = QMODE[m] != null ? m : 'auto'; applyQuality(QMODE[qual.mode]); qual.cool = 2; }
+function setQualMode(m) { qual.mode = QMODE[m] != null ? m : 'auto'; qual.cap = null; applyQuality(QMODE[qual.mode]); qual.cool = 2; }
 let mapInfo = null;
 // image-based lighting captured from the real map, so metal and gloss reflect the actual sky and surroundings
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -3247,11 +3254,12 @@ function step(dt) {
   updateAmmoUI();
   updateListener(camera);
 }
-let frameN = 0;
+let frameN = 0, shadowOf = null;
 function render() {
   if (window.__bd && __bd.dev.noRender) return; // test hook
   sky.position.copy(camera.position);
-  if (frameN++ % (isFree() ? player.pos.z < -50 ? 4 : 20 : 3) === 0 && sun.castShadow) renderer.shadowMap.needsUpdate = true;
+  // shadows move with every frame (even pacing, no stutter); inside the base nothing that casts one moves, so they are drawn once
+  frameN++; if (sun.castShadow && (game.state !== 'lobby' || player.pos.z < -40 || shadowOf !== mapInfo)) { renderer.shadowMap.needsUpdate = true; shadowOf = mapInfo; }
   renderer.clear();
   const sc = window.__bd && __bd.dev.shotCam; if (sc) { camera.position.set(...sc[0]); camera.lookAt(...sc[1]); camera.updateMatrixWorld(); } // test hook: fixed camera
   renderer.render(scene, camera);
@@ -3632,7 +3640,7 @@ function updateZombie(b, dt) {
   // look + body
   const fx = t ? t.pos.x - b.pos.x : b.vel.x, fz = t ? t.pos.z - b.pos.z : b.vel.z;
   if (Math.abs(fx) + Math.abs(fz) > .01) { const ty = Math.atan2(-fx, -fz); let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-7 * dt)); }
-  b.groanT -= dt; if (b.groanT <= 0) { b.groanT = rand(6, 13); const dq = b.pos.distanceToSquared(player.pos); if (dq < 600) { if (dq < 120 && Math.random() < (b.zkind === 'runner' ? .5 : .15)) S.zscream(b.pos, Z.scale); else S.groan(b.pos, Z.scale); } }
+  b.groanT -= dt; if (b.groanT <= 0) { b.groanT = rand(6, 13); const dq = b.pos.distanceToSquared(player.pos); if (dq < 600) { S.groan(b.pos, Z.scale); } }
   b.aimPitch = 0; b.head.rotation.x = .25 + Math.sin(now * 3 + b.seed * 9) * .08; b.head.rotation.z = Math.sin(now * 1.7 + b.seed * 5) * .18;
   animateBotBody(b, dt);
   // hunched shamble, arms reaching out (and lunging on an attack)
