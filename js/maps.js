@@ -2,18 +2,19 @@
 import * as THREE from '../three.module.js';
 import { mergeStatic, fuse } from './models.js';
 import { createLevels } from './levels.js';
+import { buildMega, MEGA } from './mega.js';
 const V3 = THREE.Vector3;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 export const MAP_INFO = [
-  { name: '선셋 기지', desc: '중앙 단상을 도는 2층 순환 데크 · 3층 망루', color: '#ff7a3d' },
-  { name: '컨테이너 야드', desc: '속이 빈 컨테이너 집 · 2층 통로 · 크레인 야드', color: '#2f6fb5' },
-  { name: '고대 정원', desc: '2층 회랑과 계단식 제단 · 생울타리', color: '#6f9a4a' },
-  { name: '모놀리스 광장', desc: '광장을 가르는 긴 고가 다리 · 거대한 석판', color: '#9a6fa8' },
-  { name: '사막 유적', desc: '피라미드를 둘러싼 2층 유적 · 오벨리스크', color: '#d59a62' },
-  { name: '설원 전초기지', desc: '2층 오두막과 연결 다리 · 얼어붙은 연못', color: '#8fd3ff' },
-  { name: '비계 공장', desc: '작은 맵 · 빽빽한 고지대와 계단 · 위를 잡는 쪽이 이긴다', color: '#e0b040' },
-  { name: '메가플렉스', desc: '초대형 3층 쇼핑 단지 · 다리와 갈림길 · 온라인 전용급 크기', color: '#46e8ff', huge: true },
+  { name: '선셋 기지', desc: '순환 데크와 망루', color: '#ff7a3d' },
+  { name: '컨테이너 야드', desc: '컨테이너와 2층 통로', color: '#2f6fb5' },
+  { name: '고대 정원', desc: '회랑과 제단', color: '#6f9a4a' },
+  { name: '모놀리스 광장', desc: '고가 다리', color: '#9a6fa8' },
+  { name: '사막 유적', desc: '피라미드', color: '#d59a62' },
+  { name: '설원 전초기지', desc: '오두막과 언 연못', color: '#8fd3ff' },
+  { name: '비계 공장', desc: '작고 높은 맵', color: '#e0b040' },
+  { name: '메가플렉스', desc: '층마다 다른 세계 · 7층', color: '#46e8ff', huge: true },
 ];
 export const LOBBY_MAP = 8, PRACTICE_MAP = 8, STORY_MAP = 9, ONLINE_MAP = 7;
 // seeded random for anything solid, so every player in an online room gets the very same map
@@ -61,7 +62,13 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
     snowGround: () => canvasTex((g, s) => { g.fillStyle = '#eef3f8'; g.fillRect(0, 0, s, s); for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${rand(150, 200)},${rand(180, 215)},${rand(215, 240)},${rand(.08, .25)})`; g.beginPath(); g.arc(Math.random() * s, Math.random() * s, rand(1, 4), 0, 7); g.fill(); } }),
     planks: (base) => canvasTex((g, s) => { g.fillStyle = base; g.fillRect(0, 0, s, s); for (let y = 0; y < 8; y++) { g.fillStyle = shade(base, rand(-18, 14)); g.fillRect(0, y * s / 8 + 2, s, s / 8 - 4); g.fillStyle = 'rgba(40,20,5,.35)'; g.fillRect(rand(0, s), y * s / 8 + 6, 3, s / 8 - 12); } noise(g, s, 1800, .08); }),
     ice: () => canvasTex((g, s) => { const gr = g.createLinearGradient(0, 0, s, s); gr.addColorStop(0, '#bfe8ff'); gr.addColorStop(1, '#8fc8ea'); g.fillStyle = gr; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.5; for (let i = 0; i < 14; i++) { g.beginPath(); let x = rand(0, s), y = rand(0, s); g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += rand(-40, 40); y += rand(-40, 40); g.lineTo(x, y); } g.stroke(); } }),
-    schoolWall: () => canvasTex((g, s) => { g.fillStyle = '#ddd5c0'; g.fillRect(0, 0, s, s); noise(g, s, 2400, .05); g.fillStyle = '#4d6b58'; g.fillRect(0, s * .74, s, s * .26); g.fillStyle = '#2f4337'; g.fillRect(0, s * .735, s, s * .02); g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, s * .96, s, s * .04); for (let i = 0; i < 6; i++) { g.fillStyle = `rgba(60,40,20,${rand(.03, .08)})`; g.fillRect(rand(0, s), rand(0, s * .7), rand(10, 60), rand(20, 90)); } }),
+    schoolWall: () => canvasTex((g, s) => { g.fillStyle = '#d9d2bf'; g.fillRect(0, 0, s, s); for (let i = 0; i < 26; i++) { const x = rand(0, s), y = rand(0, s * .7), r = rand(14, 60), gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${Math.random() < .6 ? '70,56,36' : '255,250,236'},${rand(.04, .1)})`); gr.addColorStop(1, 'rgba(80,60,40,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+      for (let i = 0; i < 9; i++) { const x = rand(0, s), h = rand(20, 80), gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(60,44,26,.2)'); gr.addColorStop(1, 'rgba(60,44,26,0)'); g.fillStyle = gr; g.fillRect(x, 0, rand(1, 4), h); }
+      const T = s / 12, y0 = s * .72; g.fillStyle = '#2f4a40'; g.fillRect(0, y0, s, s - y0); for (let y = 0; y < 3; y++) for (let x = 0; x < 12; x++) { g.fillStyle = shade('#4f7564', rand(-9, 9)); g.fillRect(x * T + .7, y0 + 5 + y * T + .7, T - 1.4, T - 1.4); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x * T + 1, y0 + 5 + y * T + 1, T - 2, 1.4); }
+      g.fillStyle = '#6b5238'; g.fillRect(0, y0 - 1, s, 5); g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(0, y0 - 1, s, 1); g.fillStyle = '#2a2622'; g.fillRect(0, s * .975, s, s * .025); noise(g, s, 1800, .035); }),
+    ceilTile: () => canvasTex((g, s) => { g.fillStyle = '#cfcdc4'; g.fillRect(0, 0, s, s); for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(70,66,58,${rand(.12, .4)})`; g.fillRect(rand(0, s), rand(0, s), 1, 1); } g.strokeStyle = '#8b887e'; g.lineWidth = 3; for (const k of [0, s / 2, s]) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, s); g.moveTo(0, k); g.lineTo(s, k); g.stroke(); } }),
+    nightWin: () => canvasTex((g, s) => { const gr = g.createLinearGradient(0, 0, 0, s); gr.addColorStop(0, '#1c1220'); gr.addColorStop(.55, '#6a2430'); gr.addColorStop(1, '#2a1418'); g.fillStyle = gr; g.fillRect(0, 0, s, s); for (let x = 0; x < s;) { const w = rand(16, 40), h = rand(30, 120); g.fillStyle = '#120c12'; g.fillRect(x, s - h, w, h); for (let k = 0; k < 6; k++) { g.fillStyle = Math.random() < .4 ? '#d9a050' : '#1e1620'; g.fillRect(x + rand(2, w - 5), s - rand(6, h - 4), 3, 4); } x += w; } g.fillStyle = 'rgba(200,220,255,.07)'; g.beginPath(); g.moveTo(s * .1, 0); g.lineTo(s * .45, 0); g.lineTo(s * .15, s); g.lineTo(-s * .2, s); g.fill(); }),
+    notice: () => canvasTex((g, s) => { g.fillStyle = '#8a6844'; g.fillRect(0, 0, s, s); noise(g, s, 2600, .1); const C = ['#f0ece0', '#e8d9a0', '#bcd4e4', '#e6bcb4', '#c8dcb8']; for (let i = 0; i < 15; i++) { g.save(); g.translate(rand(24, s - 24), rand(24, s - 24)); g.rotate(rand(-.09, .09)); const w = rand(28, 52), h = rand(34, 62); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(-w / 2 + 2, -h / 2 + 2, w, h); g.fillStyle = C[i % 5]; g.fillRect(-w / 2, -h / 2, w, h); g.fillStyle = 'rgba(40,40,50,.55)'; g.fillRect(-w / 2 + 4, -h / 2 + 5, w - 8, 4); for (let k = 13; k < h - 5; k += 4) g.fillRect(-w / 2 + 4, -h / 2 + k, rand(w * .5, w - 8), 1.3); g.fillStyle = '#c03a30'; g.beginPath(); g.arc(0, -h / 2 + 3, 2, 0, 7); g.fill(); g.restore(); } }),
     lino: () => canvasTex((g, s) => { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x + y) % 2 ? '#b9b3a2' : '#8f8a7c'; g.fillRect(x * s / 4, y * s / 4, s / 4, s / 4); } noise(g, s, 2600, .07); g.strokeStyle = 'rgba(40,36,30,.35)'; g.lineWidth = 2; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * s / 4, 0); g.lineTo(i * s / 4, s); g.moveTo(0, i * s / 4); g.lineTo(s, i * s / 4); g.stroke(); } }),
     gymWood: () => canvasTex((g, s) => { g.fillStyle = '#c08a52'; g.fillRect(0, 0, s, s); for (let y = 0; y < 16; y++) { const off = (y * 53) % s; for (let x = -1; x < 3; x++) { g.fillStyle = shade('#c08a52', rand(-18, 14)); g.fillRect(x * s / 2 + off % (s / 2), y * s / 16 + 1, s / 2 - 2, s / 16 - 2); } } noise(g, s, 1800, .05); }),
     brick: () => TEX.stone('#9a4a38', '#6a5a50'),
@@ -78,13 +85,16 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
     stone: () => TEX.stone('#b9b2a4', '#7d776c'), stoneDark: () => TEX.stone('#8a8378', '#5a554d'), sand: () => TEX.stone('#e0c48e', '#a88f60'),
     mallWall: () => TEX.plaster('#d8d3c8', '#2de2c9'), mallWall2: () => TEX.plaster('#7f8fa8', '#ff8a3a'), mallWall3: () => TEX.plaster('#c98f6a', '#46e8ff'), mallFloor: () => TEX.terrazzo('#b9b4aa', ['#8a857c', '#e8e4da', '#5a6a72', '#c7825a']), mallFloor2: () => TEX.terrazzo('#39424f', ['#5c6a7d', '#2de2c9', '#222831', '#8a96a8']), mallRail: () => TEX.plaster('#4a5566'), mallShelf: () => TEX.planks('#a8764a'),
     hedge: () => TEX.hedge(),
+    carpet: () => canvasTex((g, s) => { g.fillStyle = '#5a1f28'; g.fillRect(0, 0, s, s); for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { g.save(); g.translate((x + .5) * s / 2, (y + .5) * s / 2); g.rotate(Math.PI / 4); g.strokeStyle = '#8a4a34'; g.lineWidth = 3; g.strokeRect(-34, -34, 68, 68); g.fillStyle = '#7a3428'; g.fillRect(-20, -20, 40, 40); g.strokeStyle = '#c89a4a'; g.lineWidth = 1.5; g.strokeRect(-26, -26, 52, 52); g.restore(); } noise(g, s, 5200, .09); }),
+    arcade: () => canvasTex((g, s) => { g.fillStyle = '#12101f'; g.fillRect(0, 0, s, s); const C = ['#ff4fd8', '#46e8ff', '#ffd166', '#7af7a8', '#b46bff']; for (let i = 0; i < 26; i++) { g.save(); g.translate(rand(10, s - 10), rand(10, s - 10)); g.rotate(rand(0, 6)); g.strokeStyle = C[i % 5]; g.globalAlpha = .75; g.lineWidth = 2.5; g.beginPath(); if (i % 4 === 0) g.arc(0, 0, 7, 0, 7); else if (i % 4 === 1) { g.moveTo(-8, 6); g.lineTo(0, -8); g.lineTo(8, 6); g.closePath(); } else if (i % 4 === 2) { g.moveTo(-14, 0); for (let k = 0; k < 5; k++) g.lineTo(-10 + k * 6, k % 2 ? 5 : -5); } else g.rect(-3, -3, 6, 6); g.stroke(); g.restore(); } noise(g, s, 1500, .04); }),
+    aqua: () => canvasTex((g, s) => { g.fillStyle = '#1c4a6a'; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(150,225,255,.3)'; g.lineWidth = 2; for (let i = 0; i < 26; i++) { const x = rand(0, s), y = rand(0, s), r = rand(14, 40); g.beginPath(); for (let k = 0; k <= 9; k++) { const a = k / 9 * 6.283, q = r * (.75 + .25 * Math.sin((k % 9) * 3 + i)); g[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q); } g.stroke(); } noise(g, s, 1800, .05); g.strokeStyle = 'rgba(8,30,46,.6)'; g.strokeRect(0, 0, s, s); }),
     fConcrete: () => TEX.grid('#7a8494', '#5c6575', '#717b8b'), fAsphalt: () => TEX.grid('#5d636b', '#4a4f56', '#565c64', null), fGrass: () => TEX.grass(),
     fLobby: () => TEX.grid('#2a3140', '#8fa3c4', '#323a4b'), lobbyWall: () => TEX.grid('#d9dee8', '#aab3c4', '#cfd5e0'), metal: () => TEX.grid('#6d7480', '#4b515b', '#646b77'),
     rust: () => TEX.container('#7a4a32', 'rgba(40,15,5,.4)'), windows: () => TEX.windows(),
     fSand: () => TEX.sandGrain(), sandBrick: () => TEX.stone('#d8b27a', '#a07c4c'), fSnow: () => TEX.snowGround(), snowWall: () => TEX.stone('#f1f5f9', '#c6d3df'),
-    ice: () => TEX.ice(), wood: () => TEX.planks('#8a5a36'), woodDark: () => TEX.planks('#5a3a24'), baseWall: () => TEX.grid('#a9adb3', '#74797f', '#b8bcc2'), schoolWall: () => TEX.schoolWall(), lino: () => TEX.lino(), gymWood: () => TEX.gymWood(), brick: () => TEX.brick(), chalk: () => TEX.chalk(), gymWall: () => TEX.stone('#c9cfd6', '#9aa3ad'), baseFloor: () => TEX.grid('#62666e', '#474a51', '#6d727a'),
+    ice: () => TEX.ice(), wood: () => TEX.planks('#8a5a36'), woodDark: () => TEX.planks('#5a3a24'), woodLight: () => TEX.planks('#b08a5c'), baseWall: () => TEX.grid('#a9adb3', '#74797f', '#b8bcc2'), schoolWall: () => TEX.schoolWall(), ceilTile: () => TEX.ceilTile(), nightWin: () => TEX.nightWin(), notice: () => TEX.notice(), lino: () => TEX.lino(), gymWood: () => TEX.gymWood(), brick: () => TEX.brick(), chalk: () => TEX.chalk(), gymWall: () => TEX.stone('#c9cfd6', '#9aa3ad'), baseFloor: () => TEX.grid('#62666e', '#474a51', '#6d727a'),
   };
-  const ROUGH = { mallWall: .8, mallWall2: .8, mallWall3: .8, mallFloor: .32, mallFloor2: .3, mallRail: .5, mallShelf: .8,  fSand: .95, sandBrick: .9, fSnow: .7, snowWall: .8, ice: .12, wood: .85, woodDark: .85, baseWall: .5, baseFloor: .35, hedge: 1, stone: .88, stoneDark: .88, sand: .9, crate: .62, low: .55, wall2: .6, plat: .5, dark: .55, metal: .4, rust: .7, lobbyWall: .45, conRed: .5, conBlue: .5, conGreen: .5, conYellow: .5 };
+  const ROUGH = { woodLight: .6, carpet: .95, arcade: .5, aqua: .25, mallWall: .8, mallWall2: .8, mallWall3: .8, mallFloor: .32, mallFloor2: .3, mallRail: .5, mallShelf: .8,  fSand: .95, sandBrick: .9, fSnow: .7, snowWall: .8, ice: .12, wood: .85, woodDark: .85, baseWall: .5, baseFloor: .35, hedge: 1, stone: .88, stoneDark: .88, sand: .9, crate: .62, low: .55, wall2: .6, plat: .5, dark: .55, metal: .4, rust: .7, lobbyWall: .45, conRed: .5, conBlue: .5, conGreen: .5, conYellow: .5 };
   const METAL = { baseWall: .2, metal: .6, plat: .25, conRed: .35, conBlue: .35, conGreen: .35, conYellow: .35, rust: .3, dark: .15 };
   function mat(k) {
     if (!matCache[k]) {
@@ -481,15 +491,12 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         LV.arena(info, 6, { slab: 'metal', slab2: 'plat', stair: 'metal', rail: 'low', wall: 'rust', walls: ['rust', 'metal'], col: 'conYellow', edge: MS.barrelY }, { low: [wallLow('low', 1.1, 1.6, .4), (x, y, z) => addBox(x, y, z, 1, 1.1, 1, 'crate')], tall: [(x, y, z) => addBox(x, y, z, 1.1, 3.4, 1.1, 'conRed')], deck: [() => { }] });
         lamp(-28, -28, 5, Math.PI / 4); lamp(28, 28, 5, -Math.PI * .75);
       } },
-    { huge: true, theme: { sky: [0x1c4f96, 0xffc890, 0xf0a070], fog: [0xe6b490, 90, 260], sun: [0xffdcb0, 2.7, 46, 60, 24], hemi: [0xdfe8ff, 0x9a8a80, 1.35] }, shadow: 70,
+    { huge: true, theme: { sky: [0x1c4f96, 0xffc890, 0xf0a070], fog: [0xe6b490, 90, 260], sun: [0xffdcb0, 2.7, 46, 60, 24], hemi: [0xdfe8ff, 0x9a8a80, 1.35] }, shadow: 124,
       build(info) {
-        // 메가플렉스: an abandoned shopping complex, three floors round a crossed-bridge atrium, garden and scaffold courts
-        const tex = mat('mallFloor').map.clone(); tex.needsUpdate = true; tex.repeat.set(40, 40);
-        const fl = new THREE.Mesh(new THREE.PlaneGeometry(122, 122), new THREE.MeshStandardMaterial({ map: tex, roughness: .38 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; group.add(fl);
-        const gt = mat('fGrass').map.clone(); gt.needsUpdate = true; gt.repeat.set(16, 16); const at2 = mat('fAsphalt').map.clone(); at2.needsUpdate = true; at2.repeat.set(14, 14);
-        for (const [x, z, t] of [[-44, -44, gt], [44, 44, gt], [44, -44, at2], [-44, 44, at2]]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(32, 32), new THREE.MeshStandardMaterial({ map: t, roughness: .95 })); o.rotation.x = -Math.PI / 2; o.position.set(x, .012, z); o.receiveShadow = true; group.add(o); }
-        for (const [x, z, w, d] of [[0, -61, 124, 2], [0, 61, 124, 2], [-61, 0, 2, 120], [61, 0, 2, 120]]) { addBox(x, 0, z, w, 15, d, 'mallWall2'); for (const y of [3.7, 7.7, 11.7]) dbox(x, y, z, w + .1, .3, d + .1, MS.trim, false); dbox(x, 13.2, z, w + .12, .12, d + .12, MS.glowT, false); }
-        LV.mega(info); skylineCity(92); clouds(14, 95);
+        const tex = mat('mallFloor').map.clone(); tex.needsUpdate = true; tex.repeat.set(84, 84);
+        const fl = new THREE.Mesh(new THREE.PlaneGeometry(170, 170), new THREE.MeshStandardMaterial({ map: tex, roughness: .38 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = false; group.add(fl);
+        const st = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), MS.city); st.rotation.x = -Math.PI / 2; st.position.y = -.3; group.add(st);
+        buildMega(info, { addBox, mesh, MS, mat, group, solids, textTex, anims }); skylineCity(150); clouds(14, 110);
       } },
     { kind: 'lobby', theme: { sky: [0x16203f, 0x5a6390, 0x2a2438], fog: [0x22283c, 60, 190], sun: [0xffeedd, 1.8, -30, 40, 22], hemi: [0xfff4e6, 0x8f8c92, 2.9] }, shadow: 30,
       build(info) {
@@ -712,22 +719,26 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           let w = 1; while (x + w < NX && code[k + w] === h && !used[k + w]) w++;
           let d = 1; outer: while (z + d < NZ) { for (let i = 0; i < w; i++) { const q = x + i + (z + d) * NX; if (code[q] !== h || used[q]) break outer; } d++; }
           for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) used[x + i + (z + j) * NX] = 1;
-          const H = h / 10, m = addBox(X0 + x + w / 2, 0, Z0 + z + d / 2, w, H, d, H > 20 ? 'brick' : 'schoolWall', H > 20 ? 2 : 4.4); m.castShadow = H > 18;
+          const H = h / 10, m = addBox(X0 + x + w / 2, 0, Z0 + z + d / 2, w, H, d, 'schoolWall', 4.5); m.castShadow = H > 18;
         }
         const grid = { X0, Z0, NX, NZ, cell, block(x, z, w, d, pad = .3) { for (let zz = Math.floor(z - d / 2 - pad); zz <= Math.ceil(z + d / 2 + pad) - 1; zz++) for (let xx = Math.floor(x - w / 2 - pad); xx <= Math.ceil(x + w / 2 + pad) - 1; xx++) { const q = (xx - X0) + (zz - Z0) * NX; if (q >= 0 && q < cell.length) cell[q] = 0; } } };
         info.grid = grid;
-        { const hi = new Float32Array(NX * NZ); for (let k = 0; k < hi.length; k++) hi[k] = top[k] ? Math.max(top[k], fy[k] + 3) : 0; for (const [x0, x1, z0, z1, y, ch] of ROOMS) if (!ch) for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) hi[(x - X0) + (z - Z0) * NX] = 60; info.cells = { X0, Z0, NX, NZ, cell: cell.slice(), lo: fy.slice(), hi }; }
+        { const hi = new Float32Array(NX * NZ); for (let k = 0; k < hi.length; k++) hi[k] = top[k] ? top[k] - 1.5 : 0; for (const [x0, x1, z0, z1, y, ch] of ROOMS) if (!ch) for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) hi[(x - X0) + (z - Z0) * NX] = 60; info.cells = { X0, Z0, NX, NZ, cell: cell.slice(), lo: fy.slice(), hi }; }
+        // wherever a tall room meets a lower one, the wall carries on above the lower ceiling (no way onto the ceilings)
+        { const seg = (axis, c, a, b, lo, hiY) => { const h = hiY - lo; if (axis === 'x') addBox(c, lo, (a + b) / 2, .3, h, b - a, 'schoolWall', 4.5); else addBox((a + b) / 2, lo, c, b - a, h, .3, 'schoolWall', 4.5); };
+          const run = (axis, N, M, at) => { for (let i = 1; i < N; i++) { let s0 = -1, key = ''; for (let j = 0; j <= M; j++) { let k = ''; if (j < M) { const p = at(i - 1, j), q = at(i, j); if (cell[p] && cell[q]) { const a = top[p], b = top[q]; if (Math.abs(a - b) > .35 && Math.min(a, b) > 0) { const oa = a - fy[p] < 2, ob = b - fy[q] < 2; if (!(oa || ob)) k = (Math.min(a, b) - .4).toFixed(2) + '|' + (Math.max(a, b) - .05).toFixed(2); } } } if (k !== key) { if (key) { const [lo, up] = key.split('|').map(Number); seg(axis, (axis === 'x' ? X0 : Z0) + i, (axis === 'x' ? Z0 : X0) + s0, (axis === 'x' ? Z0 : X0) + j, lo, up); } key = k; s0 = j; } } } };
+          run('x', NX, NZ, (i, j) => i + j * NX); run('z', NZ, NX, (i, j) => j + i * NX); }
         // floors (raised floors are solid slabs), ceilings, light panels
         const flm = {};
         const flMat = (k, rep) => { const key = k + rep; if (!flm[key]) { const t = mat(k).map.clone(); t.needsUpdate = true; t.repeat.set(1 / rep, 1 / rep); t.wrapS = t.wrapT = THREE.RepeatWrapping; flm[key] = new THREE.MeshStandardMaterial({ map: t, roughness: k === 'gymWood' ? .35 : .7, metalness: 0 }); } return flm[key]; };
         const fl = (x0, x1, z0, z1, y, k, rep = 2) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0), uv.getY(i) * (z1 - z0)); const m = new THREE.Mesh(g, flMat(k, rep)); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y + .003, (z0 + z1) / 2); m.receiveShadow = true; group.add(m); if (y > 0) collide((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, y, z1 - z0); };
-        const ceil = new THREE.MeshStandardMaterial({ color: 0xd2d0c6, roughness: .9 }), lampM = new THREE.MeshBasicMaterial({ color: 0xf4f1e0 });
+        const ceil = new THREE.MeshStandardMaterial({ map: mat('ceilTile').map, emissiveMap: mat('ceilTile').map, emissive: 0x6a655c, roughness: .95 }), lampM = new THREE.MeshBasicMaterial({ color: 0xf4f1e0 });
         for (const [x0, x1, z0, z1, y, ch, fk] of ROOMS) {
           if (fk !== 'stone') fl(x0, x1, z0, z1, y, fk, fk === 'gymWood' ? 4 : fk === 'fAsphalt' ? 4 : 2);
           if (!ch) continue;
           const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ry = y + ch;
-          const r = new THREE.Mesh(new THREE.BoxGeometry(w, .3, d), ceil); r.position.set(cx, ry + .15, cz); group.add(r); solids.push({ min: new V3(x0, ry, z0), max: new V3(x1, ry + .3, z1) });
-          if (w * d > 20 && fk !== 'stone') for (let x = x0 + 3; x < x1 - 1; x += 6) for (let z = z0 + 2; z < z1 - 1; z += Math.max(4, d / 2)) dbox(x, ry - .05, z, 1.8, .05, .5, lampM, false);
+          const r = new THREE.Mesh(worldBox(w, .3, d, 2.4), ceil); r.position.set(cx, ry + .15, cz); group.add(r); solids.push({ min: new V3(x0, ry, z0), max: new V3(x1, ry + .3, z1) });
+          if (w * d > 20 && fk !== 'stone') for (let x = x0 + 3; x < x1 - 1; x += 6) for (let z = z0 + 2; z < z1 - 1; z += Math.max(4, d / 2)) { dbox(x, ry - .05, z, 1.8, .05, .5, lampM, false); dbox(x, ry - .07, z - .29, 1.96, .07, .08, MS.steel, false); dbox(x, ry - .07, z + .29, 1.96, .07, .08, MS.steel, false); }
         }
         // staircases: 1 m flat, then 11 slots rising .45 each (last one is the upper floor's height)
         const stepM = 'stone';
@@ -750,30 +761,86 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         const deco = (x, y, z, w, h, d, m) => dbox(x, y, z, w, h, d, m, false);
         const label3 = (t, s, c, x, y, z, sc = 1.6) => label(t, s, c, x, y, z, sc);
         const doorM = new THREE.MeshStandardMaterial({ color: 0x6a4a30, roughness: .7 }), boardM = new THREE.MeshStandardMaterial({ color: 0x3a5a3a, roughness: .9 }), chalkM = mat('chalk'), winM = new THREE.MeshBasicMaterial({ color: 0x8aa0b8 }), darkM = new THREE.MeshBasicMaterial({ color: 0x0a0808 });
+        // ---- furniture and wall dressing (all of it merges into a handful of draw calls) ----
+        const M_ = c => new THREE.MeshStandardMaterial({ color: c, roughness: .65 }), birch = M_(0xc79a62), birchD = M_(0x9a7040), legM = new THREE.MeshStandardMaterial({ color: 0x5a6068, roughness: .4, metalness: .6 }), frameM = M_(0xe4e0d4), creamM = M_(0xcfc6ae), redM_ = M_(0xb02a22), curtM = new THREE.MeshStandardMaterial({ color: 0x8f9a86, roughness: 1 }), plasticM = M_(0x3f6fa8), lockA = M_(0x5f7f8c), lockB = M_(0x7a94a0), greenGlow = new THREE.MeshBasicMaterial({ color: 0x46e08a });
+        const paneM = new THREE.MeshBasicMaterial({ map: mat('nightWin').map }), notM = new THREE.MeshStandardMaterial({ map: mat('notice').map, roughness: .9 });
+        const part = (g, x, y, z, w, h, d, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
+        const drop = (g, sh) => { g.updateMatrix(); for (const o of [...g.children]) { o.updateMatrix(); o.matrix.premultiply(g.matrix); o.matrix.decompose(o.position, o.quaternion, o.scale); o.castShadow = !!sh; o.receiveShadow = true; group.add(o); } };
+        const grp = (x, y, z, ry = 0, rx = 0, rz = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rx, ry, rz); return g; };
+        const desk = (x, y, z, ry = 0, tip = 0) => { const g = grp(x, y + (tip ? .32 : 0), z, ry, tip); part(g, 0, .735, 0, 1.15, .035, .58, birch); part(g, 0, .62, .03, 1, .13, .44, legM); for (const a of [-1, 1]) { for (const b of [-1, 1]) part(g, a * .5, .36, b * .22, .035, .72, .035, legM); part(g, a * .5, .04, 0, .035, .035, .5, legM); } drop(g, true); };
+        const chair = (x, y, z, ry = 0, tip = 0) => { const g = grp(x, y + (tip ? .22 : 0), z, ry, tip); part(g, 0, .44, 0, .42, .03, .4, birch); part(g, 0, .78, .19, .42, .22, .025, birch); for (const a of [-1, 1]) { part(g, a * .18, .22, -.16, .025, .44, .025, legM); part(g, a * .18, .45, .18, .025, .9, .025, legM); } drop(g); };
+        // on a wall: (x, z) is the wall face, ry turns it so its front looks along +z
+        const win_ = (x, y, z, ry, w = 2.6, h = 1.7) => { const g = grp(x, y, z, ry); part(g, 0, 1.15 + h / 2, .015, w, h, .02, paneM); for (const a of [-.5, 0, .5]) part(g, a * w, 1.15 + h / 2, .05, a ? .1 : .06, h + .1, .08, frameM); for (const a of [0, .68, 1]) part(g, 0, 1.15 + h * a, .05, w + .1, a === .68 ? .05 : .1, .08, frameM); part(g, 0, 1.08, .12, w + .3, .05, .24, frameM); part(g, 0, .55, .12, w * .8, .6, .16, frameM); for (let i = 0; i < 9; i++) part(g, (i / 8 - .5) * w * .74, .55, .21, .05, .52, .03, creamM); drop(g); };
+        const curtain = (x, y, z, ry, w = 2.6) => { const g = grp(x, y, z, ry); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) part(g, s * (w / 2 + .12 - i * .1), 1.95, .12 + (i % 2) * .05, .11, 2.1, .06, curtM); part(g, 0, 3.03, .13, w + .5, .05, .05, legM); drop(g); };
+        const notice_ = (x, y, z, ry, w = 2.6) => { const g = grp(x, y, z, ry); part(g, 0, 2, .03, w, 1.25, .03, notM); for (const a of [-1, 1]) { part(g, a * w / 2, 2, .04, .07, 1.35, .06, birchD); part(g, 0, 2 + a * .65, .04, w + .07, .07, .06, birchD); } drop(g); };
+        const extin = (x, y, z, ry) => { const g = grp(x, y, z, ry); part(g, 0, .75, .06, .36, .62, .06, redM_); part(g, 0, .75, .1, .22, .46, .05, M_L); drop(g); const c = mesh(new THREE.CylinderGeometry(.07, .07, .4, 10), redM_, x + Math.sin(ry) * .14, y + .72, z + Math.cos(ry) * .14, false); c.scale.setScalar(1); };
+        const M_L = M_(0xd8d8d2), M_C = new THREE.MeshStandardMaterial({ color: 0x7a1424, roughness: 1 }), M_B = M_(0xd2691e);
+        const clockM = new THREE.MeshStandardMaterial({ color: 0xf4f2ea, roughness: .4 });
+        const clock_ = (x, y, z, ry) => { const g = grp(x, y, z, ry); part(g, 0, 2.95, .05, .5, .5, .06, legM); part(g, 0, 2.95, .085, .42, .42, .02, clockM); part(g, 0, 3.02, .1, .025, .16, .01, MS.black); part(g, .05, 2.95, .1, .12, .025, .01, MS.black); drop(g); };
+        const fount = (x, y, z, ry) => { const g = grp(x, y, z, ry); part(g, 0, .45, .22, 1.7, .9, .42, M_L); part(g, 0, .92, .24, 1.8, .06, .5, MS.steel); part(g, 0, 1.25, .04, 1.8, .6, .05, creamM); for (const a of [-.55, 0, .55]) { part(g, a, 1.05, .16, .04, .22, .04, MS.steel); part(g, a, 1.15, .24, .04, .04, .18, MS.steel); } drop(g); };
+        const lockers = (x, y, z, ry, n) => { const g = grp(x, y, z, ry); for (let i = 0; i < n; i++) { const X = (i - (n - 1) / 2) * .46, m = i % 5 === 3 ? lockB : lockA, open = Math.random() < .08; part(g, X, 1, .2, .45, 1.95, .4, m); if (open) { const d = part(g, X - .3, 1.05, .52, .03, 1.75, .4, lockB); d.rotation.y = -.5; part(g, X, 1.05, .405, .39, 1.75, .01, MS.black); } else { part(g, X, 1.05, .41, .4, 1.78, .02, m); for (const k of [0, .06, .12]) part(g, X, 1.68 + k, .423, .22, .02, .01, MS.black); part(g, X + .14, 1.02, .43, .03, .14, .03, MS.steel); } } part(g, 0, .03, .2, n * .46, .08, .36, MS.black); drop(g); };
+        const pilaster = (x, y, z, ry, h) => { const g = grp(x, y, z, ry); part(g, 0, h / 2, .1, .5, h, .2, creamM); part(g, 0, .12, .12, .58, .24, .26, MS.trim); part(g, 0, h - .14, .12, .58, .18, .26, frameM); drop(g); };
+        const cable = (x0, x1, y, z) => { for (const [k, r, m] of [[0, .07, legM], [.2, .045, redM_], [.34, .03, MS.steel]]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, x1 - x0, 6), m); c.rotation.z = Math.PI / 2; c.position.set((x0 + x1) / 2, y, z + k); group.add(c); } };
+        // a row of things along a wall: every `st` metres, the next kind from the list
+        const along = (axis, c, a0, a1, y, ry, st, kinds, skip = []) => { let n = 0; for (let a = a0; a <= a1; a += st, n++) { if (skip.some(([p, q]) => a > p - 1.4 && a < q + 1.4)) continue; const k = kinds[n % kinds.length], [x, z] = axis === 'x' ? [a, c] : [c, a]; if (k) k(x, y, z, ry); } };
+        // door openings: frame, lintel up to the ceiling, threshold
+        const doorway = (x, z, ax, w, y, ch, h = 3.05) => { const T = 2; if (ax === 'z') { addBox(x, y + h, z, w, ch - h, T, 'schoolWall', 4.5); for (const s of [-1, 1]) { deco(x + s * (w / 2 - .05), y, z, .1, h, T + .16, birchD); } deco(x, y + h - .1, z, w, .1, T + .16, birchD); } else { addBox(x, y + h, z, T, ch - h, w, 'schoolWall', 4.5); for (const s of [-1, 1]) deco(x, y, z + s * (w / 2 - .05), T + .16, h, .1, birchD); deco(x, y + h - .1, z, T + .16, .1, w, birchD); } };
+        for (const x of [0, 25, -25]) doorway(x, 5, 'z', 2.4, F1, 4.2);
+        doorway(37, -29, 'x', 2, F1, 4.2); doorway(37, -57, 'x', 2, F1, 4.2); doorway(0, -69, 'z', 2, F1, 4.2); doorway(-28, -69, 'z', 2, F1, 4.2);
+        doorway(-101, -61, 'z', 6, F2, 4.2, 3.65); doorway(-68, 13, 'z', 6, F3, 4.2, 3.4); doorway(-113, 13, 'z', 4, F3, 4.2, 3.4);
+        // corridors
+        { const W = win_, N = notice_, P = (x, y, z, ry) => pilaster(x, y, z, ry, 4.15), P4 = (x, y, z, ry) => pilaster(x, y, z, ry, 4.75);
+          along('x', -2, -37, 36, F1, 0, 4, [W, W, N, W, fount, W, clock_]); along('x', -2, -39, 37, F1, 0, 8, [P]);
+          along('x', 4, -36, 35, F1, Math.PI, 8, [P], [[-27, -23], [-1.5, 1.5], [23, 27]]);
+          for (const [a, n] of [[-32, 8], [-19, 10], [-10, 14], [7, 14], [15, 14], [31.5, 14]]) lockers(a, F1, 4, Math.PI, n);
+          along('z', 44, -66, 0, F1, -Math.PI / 2, 4.4, [W, W, N, W, extin]); along('z', 44, -68, 2, F1, -Math.PI / 2, 8.8, [P]);
+          along('z', 38, -66, -6, F1, Math.PI / 2, 5, [N, clock_, extin], [[-31, -27], [-59, -55]]);
+          along('x', -76, -36, 36, F1, 0, 4.5, [W, N, W, extin, W]); along('x', -76, -38, 40, F1, 0, 9, [P]);
+          along('x', -70, -34, 34, F1, Math.PI, 6, [N, clock_, N, fount], [[-29, -27], [-1, 1]]);
+          along('x', -76, -127, -60, F2, 0, 4.2, [W, W, N, W, extin, W]); along('x', -76, -129, -60, F2, 0, 8.4, [P]);
+          for (const [a, n] of [[-120, 16], [-110, 14], [-90, 16], [-80, 16], [-68, 16]]) lockers(a, F2, -68, Math.PI, n);
+          along('x', 6, -128, -60, F3, 0, 4.2, [W, N, W, W, clock_, W], [[-84, -78]]); along('x', 6, -130, -58, F3, 0, 8.4, [P], [[-84, -78]]);
+          for (const [a, n] of [[-124, 16], [-104, 18], [-93, 16], [-61, 10]]) lockers(a, F3, 12, Math.PI, n);
+          along('x', 48, -128, -64, F4, 0, 4.2, [W, W, N, W, extin]); along('x', 48, -130, -64, F4, 0, 8.4, [P4]); along('z', -138, 51, 63, F4, Math.PI / 2, 4, [W]);
+          for (let a = -132; a < -70; a += 10) lockers(a, F4, 66, Math.PI, 16);
+          for (const x of [-116, -100, -84]) { addBox(x, F4, 57, .8, 4.8, .8, 'schoolWall', 4.5); deco(x, F4, 57, .95, .25, .95, MS.trim); deco(x, F4 + 4.5, 57, 1, .3, 1, frameM); grid.block(x, 57, .8, .8); }
+          along('z', -138, 27, 45, F4, Math.PI / 2, 4.5, [N, W]);
+          cable(-39.8, 37.8, 3.95, -1.7); cable(-129.8, -58.2, F2 + 3.95, -75.7); cable(-137.8, -56.2, F3 + 3.95, 6.3); cable(-137.8, -60.2, F4 + 4.5, 48.4); }
+        // exit signs over the ways out
+        for (const [x, y, z, ax] of [[37.8, 3.3, 1, 'x'], [41, 3.3, -69.6, 'z'], [-39.6, 3.3, -73, 'x'], [-81, F2 + 3.4, -14.3, 'z'], [-135, F3 + 3.4, 11.7, 'z'], [-63, F4 + 3.7, 65.7, 'z'], [-101, F2 + 3.8, -67.8, 'z']]) { deco(x, y, z, ax === 'x' ? .1 : .9, .3, ax === 'x' ? .9 : .1, MS.black); deco(x, y + .04, z, ax === 'x' ? .13 : .82, .22, ax === 'x' ? .82 : .13, greenGlow); }
+        // stairwells: windows on the outer wall, tiled landings, wall rails
+        const rail_ = (x0, y0, z0, x1, y1, z1) => { const a = new V3(x0, y0, z0), b = new V3(x1, y1, z1), c = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, a.distanceTo(b), 6), birchD); c.position.copy(a).lerp(b, .5); c.quaternion.setFromUnitVectors(new V3(0, 1, 0), b.clone().sub(a).normalize()); group.add(c); };
+        for (const s of [-75.88, -70.12]) rail_(-41, F1 + 1, s, -52, F2 + 1, s);
+        for (const s of [-83.88, -78.12]) rail_(s, F2 + 1, -13, s, F3 + 1, -2);
+        for (const s of [-137.88, -132.12]) rail_(s, F3 + 1, 13, s, F4 + 1, 24);
+        for (const s of [-65.88, -60.12]) rail_(s, F4 + 1, 67, s, RF + 1, 78);
+        win_(-46, F2 + .4, -76, 0, 3, 2); win_(-84, F3 + .2, -7, Math.PI / 2, 3, 2); win_(-138, F4 + .2, 18, Math.PI / 2, 3, 2); win_(-60, RF, 71, -Math.PI / 2, 3, 2);
         // ---- classrooms 3-A / 3-B / 3-C ----
         const classroom = (cx, name, packed) => {
           for (const dx of [-6, -2, 2, 6]) for (const z of [9.5, 12, 14.5, 17]) {
-            const x = cx + dx; if (packed && Math.random() < .3) { const g = new THREE.Group(); g.position.set(x, .38, z); g.rotation.set(Math.PI / 2 * .98, Math.random() * 3, 0); const t = new THREE.Mesh(new THREE.BoxGeometry(1.2, .05, .6), mat('wood')); g.add(t); group.add(g); continue; }
-            addBox(x, 0, z, 1.2, .75, .6, 'wood'); deco(x, 0, z + .55, .45, .45, .45, MS.trim); grid.block(x, z + .2, 1.2, 1.2, .1);
+            const x = cx + dx; if (packed && Math.random() < .3) { desk(x, 0, z, Math.random() * 3, Math.PI / 2 * .98); chair(x + .7, 0, z + .5, Math.random() * 6, Math.PI / 2); continue; }
+            collide(x, 0, z, 1.15, .75, .58); desk(x, 0, z); chair(x + rand(-.1, .1), 0, z + .55, rand(-.3, .3)); if (Math.random() < .5) deco(x + rand(-.3, .3), .755, z, .3, .03, .22, [redM_, plasticM, frameM][Math.floor(Math.random() * 3)]); if (Math.random() < .5) deco(x - .62, .3, z + .1, .16, .4, .3, [plasticM, MS.black, redM_][Math.floor(Math.random() * 3)]); grid.block(x, z + .2, 1.2, 1.2, .1);
           }
-          block(cx, 18.6, 2.4, .9, 1, 'woodDark');
-          deco(cx, 1.2, 19.85, 7, 2, .08, chalkM);
-          for (const z of [9, 13, 17]) deco(cx + (cx < 0 && cx > -20 ? -8.9 : 8.9), 1.4, z, .06, 1.6, 2.2, winM);
+          collide(cx, 0, 18.4, 1.5, 1.1, .7); grid.block(cx, 18.4, 1.5, .7); deco(cx, 0, 18.4, 1.3, 1.02, .6, birchD); deco(cx, 1.02, 18.4, 1.5, .06, .75, birch); deco(cx, .2, 18.08, .9, .6, .03, birch);
+          addBox(cx, 0, 19.4, 9, .14, 1.2, 'woodDark');
+          deco(cx, 1.2, 19.9, 7, 1.7, .06, chalkM); for (const [w, h, x, y] of [[7.2, .1, 0, 1.12], [7.2, .1, 0, 2.9], [.1, 1.88, -3.6, 1.12], [.1, 1.88, 3.6, 1.12]]) deco(cx + x, y, 19.88, w, h, .1, birchD); deco(cx, 1.1, 19.78, 7, .04, .16, MS.steel);
+          deco(cx - 6.3, 1.9, 19.75, 1.9, 1.1, .12, MS.black); deco(cx - 6.3, 1.96, 19.68, 1.78, .98, .02, new THREE.MeshStandardMaterial({ color: 0x0c1016, roughness: .15 })); clock_(cx + 5.4, 0, 20, Math.PI);
+          notice_(cx - 5.2, 0, 6, 0, 4); notice_(cx + 5.2, 0, 6, 0, 3); for (const z of [8.6, 12.6, 16.6]) for (const s of [-1, 1]) { win_(cx + s * 9, 0, z, -s * Math.PI / 2, 2.6, 1.7); curtain(cx + s * 9, 0, z, -s * Math.PI / 2); }
+          lockers(cx + 6.4, 0, 6, 0, 8); deco(cx - 8.6, 0, 18.8, .5, .7, .5, plasticM);
+          for (const z of [10.6, 15.4]) deco(cx, 4.0, z, 17.6, .2, .14, creamM);
           label3(name, '', '#f0e8d0', cx, 3.6, 4.6, 1.6);
         };
         classroom(0, '3-A'); classroom(25, '3-B', true); classroom(-25, '3-C');
         // 3-A: the barricade the students threw up against the door (shoved aside once the door is breached)
-        for (const [x, z, r] of [[-2.2, 6.9, .3], [2.4, 7.1, -.2], [0, 7.6, 1.4]]) { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = r; const t = new THREE.Mesh(new THREE.BoxGeometry(1.2, .75, .6), mat('wood')); t.position.y = .375; t.castShadow = true; g.add(t); group.add(g); }
+        for (const [x, z, r] of [[-2.2, 6.9, .3], [2.4, 7.1, -.2], [0, 7.6, 1.4]]) { desk(x, 0, z, r); }
         // ---- 1F corridor: lockers, doors, boards, rubble at the dead end ----
-        for (let x = -38; x < 43; x += .9) { if (Math.abs(x) < 2.2 || [-25, 25].some(d => Math.abs(x - d) < 2.2) || (x > 36 && x < 44)) continue; deco(x, 0, 3.72, .82, 1.9, .5, mat('metal')); }
-        for (const x of [-20, -6, 8, 18]) deco(x, 1.4, -1.95, 2.6, 1.2, .06, boardM);
         for (let i = 0; i < 9; i++) { const s = rand(.8, 1.8); addBox(-38.5 + rand(-1, 1), 0, rand(-1.5, 3.5), s, s * .7, s, 'stone'); }
         grid.block(-38.5, 1, 4, 6);
         label3('비상계단 ✕', '무너짐', '#ff5a5a', -37, 3.2, 1, 1.6);
         // ---- chase route: east hall + south hall, crammed with obstacles (go round or vault the low ones) ----
-        const lockerFall = (x, z, w, d) => { block(x, z, w, d, 1.2, 'metal'); };
-        const deskPile = (x, z) => { block(x, z, 1.4, 1.4, 1.5, 'wood'); };
-        const bench = (x, z, w, d) => { block(x, z, w, d, .85, 'woodDark'); };
+        const lockerFall = (x, z, w, d) => { collide(x, 0, z, w, 1.2, d); grid.block(x, z, w, d); const L = Math.max(w, d), n = Math.round(L / .46), ax = w > d; for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * .46, m = i % 4 === 2 ? lockB : lockA; if (ax) { deco(x + a, 0, z, .45, 1.1 + (i % 3) * .04, .85, m); deco(x + a, 1.12, z, .36, .1, .74, m); } else { deco(x, 0, z + a, .85, 1.1 + (i % 3) * .04, .45, m); deco(x, 1.12, z + a, .74, .1, .36, m); } } };
+        const deskPile = (x, z) => { collide(x, 0, z, 1.4, 1.5, 1.4); grid.block(x, z, 1.4, 1.4); desk(x, 0, z - .35, .1); desk(x + .05, 0, z + .35, -.15); desk(x, .77, z, 1.5); chair(x + .2, 1.5, z, 2, 1.2); chair(x - .5, .1, z + .5, 1, 1.4); };
+        const bench = (x, z, w, d) => { collide(x, 0, z, w, .85, d); grid.block(x, z, w, d); deco(x, .74, z, w, .1, d, birch); deco(x, .3, z, w * .96, .08, d * .8, birchD); const ax = w > d, L = Math.max(w, d); for (const a of [-.45, 0, .45]) deco(x + (ax ? a * L : 0), 0, z + (ax ? 0 : a * L), ax ? .1 : d * .9, .74, ax ? d * .9 : .1, legM); };
         for (const [z, side] of [[-10, -1], [-17, 1], [-24, 0], [-36, -1], [-43, 1], [-50, 0], [-60, -1], [-66, 1]]) {
           if (side === 0) { deskPile(41, z); } else if (side < 0) lockerFall(39.8, z, 3.6, .9); else lockerFall(42.2, z, 3.6, .9);
         }
@@ -786,17 +853,15 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         block(43, -6, 1, 1.6, 1.1, 'dark'); deco(43, 1.1, -6, .9, .05, 1.5, MS.barrelY);
         block(-10, -71, 2, .9, 1.9, 'dark'); deco(-10, .9, -70.5, 1.6, .8, .05, new THREE.MeshBasicMaterial({ color: 0x5ac8ff }));
         // dark side rooms (the coach bursts out of these)
-        for (const [x, z] of [[31, -29], [31, -57], [0, -63], [-28, -63]]) { for (let i = 0; i < 4; i++) addBox(x + rand(-3, 3), 0, z + rand(-3, 3), 1, 1, 1, 'crate'); }
+        for (const [x, z] of [[31, -29], [31, -57], [0, -63], [-28, -63]]) { for (let i = 0; i < 4; i++) addBox(x + rand(-3, 3), 0, z + rand(-3, 3), 1, 1, 1, 'woodDark'); for (const s of [-1, 1]) for (const y of [.3, 1, 1.7, 2.4]) deco(x + s * 2.5, y, z - 4.6, 3.6, .05, .5, MS.steel); }
         label3('창고', '', '#9a8a7a', 37.9, 3.4, -29, 1.2); label3('보건실', '', '#9a8a7a', 37.9, 3.4, -57, 1.2); label3('방송실', '', '#9a8a7a', 0, 3.4, -69.9, 1.2); label3('교무실', '', '#9a8a7a', -28, 3.4, -69.9, 1.2);
         label3('계단 ↑ 2층', '', '#ffd166', -44, 3.6, -70.4, 1.6);
         // ---- 2F corridor: lockers, broken windows, a toppled trophy case ----
-        for (let x = -128; x < -60; x += .9) { if (x > -105 && x < -97) continue; deco(x, F2, -68.3, .82, 1.9, .5, mat('metal')); }
-        for (const x of [-124, -112, -90, -76, -66]) deco(x, F2 + 1.4, -75.95, 3, 1.4, .06, winM);
         block(-86, -71, 2.4, .9, 1.8, 'woodDark', F2); block(-116, -73, 1.2, 1.2, 1.1, 'crate', F2); block(-70, -74, 2, .9, 1.1, 'low', F2);
         label3('강당', 'AUDITORIUM', '#ffd166', -101, F2 + 3.6, -68.4, 2);
         // ---- auditorium: rows of folding chairs, the stage, banners, the backstage exit ----
         const chairM = new THREE.MeshStandardMaterial({ color: 0x2a3a5a, roughness: .7 });
-        for (let r = 0; r < 7; r++) for (let c = 0; c < 12; c++) { if (c === 5 || c === 6) continue; const x = -121 + c * 3.4, z = -54 + r * 3.6; if (Math.random() < .25) { const m = deco(x, F2, z, .5, .45, .5, chairM); m.rotation.set(Math.PI / 2, 0, Math.random() * 3); continue; } deco(x, F2, z, .5, .45, .5, chairM); deco(x, F2 + .45, z + .23, .5, .5, .05, chairM); }
+        for (let r = 0; r < 7; r++) for (let c = 0; c < 12; c++) { if (c === 5 || c === 6) continue; const x = -121 + c * 3.4, z = -54 + r * 3.6; const t = Math.random() < .25, g = grp(x, F2 + (t ? .22 : 0), z, t ? Math.random() * 6 : 0, t ? Math.PI / 2 : 0); part(g, 0, .45, 0, .46, .05, .44, chairM); part(g, 0, .8, .22, .46, .36, .04, chairM); for (const a of [-1, 1]) { part(g, a * .21, .3, .1, .03, .7, .03, legM).rotation.x = .5; part(g, a * .21, .3, -.02, .03, .7, .03, legM).rotation.x = -.5; } drop(g); }
         block(-104, -18, 38, 7, 1.2, 'woodDark', F2); addBox(-104, F2, -22.75, 10, .4, .5, 'woodDark'); addBox(-104, F2, -22.25, 10, .8, .5, 'woodDark');
         deco(-104, F2 + 1.2, -14.4, 38, 6.5, .1, new THREE.MeshStandardMaterial({ color: 0x6a1020, roughness: .9 }));
         label3('제 31회 해오름 축제', '', '#f0d080', -104, F2 + 6.2, -14.6, 3);
@@ -805,7 +870,6 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         for (let i = 0; i < 16; i++) { const bp = deco(-118 + rand(0, 12), F2 + .12, -34 + rand(-4, 4), .35, .45, .2, new THREE.MeshStandardMaterial({ color: [0x2a3a6a, 0x7a2a2a, 0x2a2a2a, 0x3a5a3a, 0x6a4a8a][i % 5], roughness: .9 })); bp.rotation.set(Math.PI / 2, 0, Math.random() * 6); }
         deco(-112, F2 + .01, -34, 6, .02, 4, new THREE.MeshStandardMaterial({ color: 0x8a8a6a, roughness: 1 }));
         // ---- 3F: corridor, gym (PE boss), cafeteria (food + water) ----
-        for (let x = -136; x < -58; x += .9) { if ((x > -116 && x < -110) || (x > -72 && x < -64) || (x > -85 && x < -77)) continue; deco(x, F3, 11.7, .82, 1.9, .5, mat('metal')); }
         label3('다목적 체육실', '', '#ffd166', -68, F3 + 3.6, 11.6, 1.6); label3('급식실', '', '#ffd166', -113, F3 + 3.6, 11.6, 1.6); label3('계단 ↑ 4층', '', '#ffd166', -135, F3 + 3.4, 11.6, 1.4);
         // gym: mats, vaulting horse, a ball cart, hoops
         for (const [x, z] of [[-74, 22], [-62, 30], [-70, 34]]) block(x, z, 3, 2, .35, 'plat', F3);
@@ -813,11 +877,10 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         for (const x of [-79.6, -56.4]) deco(x, F3 + 3.2, 27, .1, 1.1, 1.8, new THREE.MeshStandardMaterial({ color: 0xf2f2f2 }));
         paint(-68, 27, 22, .12, MS.paintW);
         // cafeteria: long tables, a serving counter, the storeroom shelves
-        for (const z of [20, 26, 32]) for (const x of [-122, -112]) block(x, z, 6, 1.2, .78, 'wood', F3);
+        for (const z of [20, 26, 32]) for (const x of [-122, -112]) { collide(x, F3, z, 6, .78, 1.2); grid.block(x, z, 6, 1.2); deco(x, F3 + .73, z, 6, .05, 1.2, frameM); for (const a of [-2.6, 0, 2.6]) { deco(x + a, F3, z, .08, .73, .9, legM); } for (const s of [-1, 1]) { deco(x, F3 + .42, z + s * .95, 5.6, .05, .34, plasticM); for (const a of [-2.4, 2.4]) deco(x + a, F3, z + s * .95, .06, .42, .28, legM); } for (let k = 0; k < 4; k++) deco(x + rand(-2.6, 2.6), F3 + .78, z + rand(-.35, .35), .42, .03, .3, MS.steel); }
         block(-102, 26, 1.2, 18, 1.1, 'metal', F3); deco(-102, F3 + 1.1, 26, 1.3, .05, 18.2, MS.steel);
         for (const z of [36.5, 38.5]) block(-116, z, 18, .8, 2.2, 'metal', F3);
         // ---- 4F: the long hall ----
-        for (let x = -136; x < -62; x += .9) deco(x, F4, 65.7, .82, 1.9, .5, mat('metal'));
         for (const [x, z] of [[-120, 54], [-104, 60], [-92, 52], [-80, 58], [-112, 50]]) block(x, z, 2.2, .9, 1.1, 'low', F4);
         for (const [x, z] of [[-128, 60], [-96, 56], [-72, 52]]) block(x, z, 1.4, 1.4, 1.4, 'crate', F4);
         label3('옥상 ↑', '', '#7af7a8', -63, F4 + 3.6, 65.6, 1.6);
@@ -842,6 +905,26 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           const beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff3030, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); beacon.scale.setScalar(2.5); beacon.position.set(0, .8, 0); g.add(beacon);
           info.heli = { g, rotor, tr, beacon };
           anims.push(t => { if (!g.visible) return; rotor.rotation.y = t * 26; tr.rotation.x = t * 40; beacon.visible = Math.floor(t * 3) % 2 === 0; }); }
+        // ---- big rooms and the roof ----
+        { const beamM = M_(0x6a5a48), padM = M_(0x2f5f9a), matM = M_(0x3a8a6a);
+          for (const z of [-54, -46, -38, -30, -22]) { deco(-101, F2 + 8.05, z, 50, .4, .35, beamM); for (const s of [-1, 1]) deco(-101 + s * 24.75, F2, z, .5, 8.1, .6, creamM); }
+          for (const s of [-1, 1]) for (const z of [-50, -42, -34, -26]) { const g = grp(-101 + s * 25, F2 + 2.4, z, -s * Math.PI / 2); part(g, 0, 2, .02, 2.6, 3, .02, paneM); for (const a of [-1.3, 0, 1.3]) part(g, a, 2, .05, .1, 3.1, .08, frameM); for (const a of [.5, 2, 3.5]) part(g, 0, a, .05, 2.7, .1, .08, frameM); for (const q of [-1, 1]) for (let i = 0; i < 4; i++) part(g, q * (1.5 - i * .1), 1.9, .13 + (i % 2) * .05, .12, 3.7, .06, M_C); drop(g); }
+          for (const x of [-121, -112.5, -104, -95.5, -87]) { deco(x, F2 + 7.4, -20.5, .5, .4, .4, MS.black); deco(x, F2 + 7.3, -20.5, .34, .1, .3, MS.lampOn); } deco(-104, F2 + 7.8, -20.5, 36, .08, .08, MS.steel);
+          for (let x = -122.5; x < -85; x += .7) deco(x, F2 + 1.2, -14.5, .4, 6.4, .16, M_C); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) deco(-104 + s * (18.6 - i * .45), F2 + 1.2, -21 + (i % 2) * .18, .42, 6.4, .2, M_C); deco(-104, F2 + 6.6, -21.2, 38, 1, .25, M_C); deco(-104, F2 + 6.5, -21.35, 38, .1, .05, MS.gold);
+          collide(-116, F2 + 1.2, -19.5, 1, 1.2, .6); deco(-116, F2 + 1.2, -19.5, .9, 1.1, .5, birchD); deco(-116, F2 + 2.3, -19.5, 1.05, .06, .65, birch); for (const s of [-1, 1]) deco(-104 + s * 20.4, F2 + .1, -21, 1, 2.2, .9, MS.black);
+          for (const z of [16, 22, 28, 34, 39]) deco(-68, F3 + 6.1, z, 24, .35, .3, beamM);
+          for (const s of [-1, 1]) { for (let z = 15.5; z < 39.5; z += 1.5) deco(-68 + s * 11.94, F3 + .3, z, .1, 1.6, 1.44, padM); const X = -68 + s * 11.2; deco(X, F3 + 2.9, 27, .06, 1.1, 1.8, frameM); deco(X - s * .04, F3 + 3.05, 27, .04, .4, .55, redM_); deco(X + s * .4, F3 + 3.3, 27, .8, .1, .1, legM); const rg = mesh(new THREE.TorusGeometry(.24, .02, 6, 20), redM_, X - s * .3, F3 + 3.05, 27, false); rg.rotation.x = Math.PI / 2; for (const z of [18, 36]) { const g = grp(-68 + s * 12, F3 + 2.2, z, -s * Math.PI / 2); part(g, 0, 1.6, .03, 3, 1.4, .02, paneM); for (const a of [-1.5, 0, 1.5]) part(g, a, 1.6, .05, .08, 1.5, .06, legM); drop(g); } }
+          for (let i = 0; i < 6; i++) { const b = mesh(new THREE.SphereGeometry(.13, 12, 8), i % 2 ? M_B : M_L, -75 + rand(-.6, .6), F3 + 1.12, 30 + rand(-.6, .6), false); b.position.y += (i > 3 ? .15 : 0); }
+          paint(-68, 15.4, 22, .08, MS.paintW); paint(-68, 38.6, 22, .08, MS.paintW); { const c = new THREE.Mesh(new THREE.RingGeometry(1.75, 1.83, 40), MS.paintW); c.rotation.x = -Math.PI / 2; c.position.set(-68, F3 + .012, 27); group.add(c); }
+          along('z', -128, 17, 37, F3, Math.PI / 2, 5, [win_]); deco(-101.6, F3 + 2.6, 26, .9, .12, 18, MS.steel); for (let z = 18; z < 35; z += 2.4) { deco(-101.6, F3 + 1.16, z, .7, .18, 1.6, MS.steel); deco(-101.6, F3 + 2.5, z, .4, .06, 1, MS.lampOn); } notice_(-98, F3, 20, -Math.PI / 2); clock_(-113, F3, 40, Math.PI);
+          // roof: hut door frame, ducts, pipes, antenna, puddles, low rail along the sides the boss does not use
+          deco(-63, RF + 3.2, 86.1, 6.6, .5, .3, MS.trim); for (const s of [-1, 1]) deco(-63 + s * 3.15, RF, 86.1, .3, 3.3, .3, MS.trim);
+          for (const [x0, z0, x1, z1] of [[-99.8, 86.4, -99.8, 129.6], [-99.6, 129.8, -40.4, 129.8]]) { const L = Math.hypot(x1 - x0, z1 - z0), ax = x1 !== x0; for (const y of [1.95, 2.3]) deco((x0 + x1) / 2, RF + y, (z0 + z1) / 2, ax ? L : .05, .05, ax ? .05 : L, MS.steel); for (let a = 0; a <= L; a += 2.4) deco(ax ? x0 + a : x0, RF + 1.5, ax ? z0 : z0 + a, .05, .85, .05, MS.steel); }
+          for (const [x, z, w, d] of [[-92, 101, .5, 7], [-48, 93, .5, 7], [-88, 118, 6, .5]]) { deco(x, RF + .25, z, w, .45, d, MS.steel); for (let k = -1; k < 2; k++) deco(x + (w > d ? k * 2.4 : 0), RF, z + (w > d ? 0 : k * 2.8), w > d ? .12 : w + .1, .75, w > d ? d + .1 : .12, MS.trim); }
+          for (const [x, z] of [[-52, 120], [-84, 110], [-56, 104], [-78, 92]]) { const f = mesh(new THREE.CylinderGeometry(.55, .55, .08, 20), MS.black, x, RF + 1.44, z, false); deco(x, RF + 1.46, z, 1.1, .03, .06, MS.steel); deco(x, RF + 1.46, z, .06, .03, 1.1, MS.steel); for (let k = 0; k < 7; k++) deco(x, RF + .2 + k * .16, z - .81, 1.9, .05, .04, MS.trim); f.castShadow = false; }
+          for (const [x, z] of [[-96, 90], [-44, 126]]) { deco(x, RF, z, .12, 7, .12, MS.steel); for (const y of [4, 5, 6]) deco(x, RF + y, z, 1.8 - (y - 4) * .5, .05, .05, MS.steel); }
+          const wet = new THREE.MeshStandardMaterial({ color: 0x2a2226, roughness: .05, metalness: .5, transparent: true, opacity: .55, depthWrite: false }); for (const [x, z, r] of [[-80, 100, 2.2], [-60, 122, 2.8], [-94, 113, 1.6], [-50, 110, 1.8]]) { const p = new THREE.Mesh(new THREE.CircleGeometry(r, 28), wet); p.rotation.x = -Math.PI / 2; p.scale.y = .6; p.position.set(x, RF + .012, z); group.add(p); }
+        }
         // ---- aftermath details: blood, paper, glass, flicker ----
         {
           const bloodTex = canvasTex((g, s) => { g.clearRect(0, 0, s, s); const blob = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(70,6,4,${a})`); gr.addColorStop(.7, `rgba(90,10,6,${a * .8})`); gr.addColorStop(1, 'rgba(60,4,2,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
@@ -887,14 +970,14 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
     solids.length = 0; anims.length = 0;
     const M = MAPS[i], arena = !M.kind;
     SX = arena && !M.huge ? (M.small || Math.max(1, scale)) : 1; TV = Math.sqrt(SX);
-    const info = { kind: M.kind || 'arena', zones: [], dummies: [], pads: [], spawn: null, half: 31 * SX, scale: SX, bounds: [-31 * SX, 31 * SX, -31 * SX, 31 * SX], shadow: (M.shadow || 40) * SX }; if (M.huge) { info.half = 60; info.huge = true; info.bounds = [-60, 60, -60, 60]; }
+    const info = { kind: M.kind || 'arena', zones: [], dummies: [], pads: [], spawn: null, half: 31 * SX, scale: SX, bounds: [-31 * SX, 31 * SX, -31 * SX, 31 * SX], shadow: (M.shadow || 40) * SX }; if (M.huge) { info.half = MEGA.S; info.huge = true; info.bounds = [-MEGA.S, MEGA.S, -MEGA.S, MEGA.S]; }
     info.surface = i === 5 ? 'snow' : i === 2 || i === 4 ? 'grass' : 'concrete';
     try { M.build(info, seeded(1000 + i * 97 + Math.round(SX * 100))); } finally { if (arena) for (const p of info.pads) { p.x *= SX; p.z *= SX; } SX = TV = 1; }
     const t = M.theme;
     sky.material.uniforms.top.value.set(t.sky[0]); sky.material.uniforms.mid.value.set(t.sky[1]); sky.material.uniforms.bot.value.set(t.sky[2]);
     scene.fog.color.set(t.fog[0]); scene.fog.near = t.fog[1] * info.scale; scene.fog.far = t.fog[2] * Math.max(1, info.scale * .9);
-    sun.color.set(t.sun[0]); sun.intensity = t.sun[1]; sun.position.set(t.sun[2], t.sun[3], t.sun[4]).multiplyScalar(Math.max(1, info.scale));
-    const S = info.shadow; Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, far: 200 * Math.max(1, info.scale) }); sun.shadow.camera.updateProjectionMatrix();
+    sun.color.set(t.sun[0]); sun.intensity = t.sun[1]; const FS = info.huge ? 3 : Math.max(1, info.scale); sun.position.set(t.sun[2], t.sun[3], t.sun[4]).multiplyScalar(FS);
+    const S = info.shadow; Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, far: 200 * FS }); sun.shadow.camera.updateProjectionMatrix();
     const ms = S > 50 ? 2048 : 1024; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld();
     hemi.color.set(t.hemi[0]); hemi.groundColor.set(t.hemi[1]); hemi.intensity = t.hemi[2];

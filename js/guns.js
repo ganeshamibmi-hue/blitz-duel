@@ -805,3 +805,5 @@ export const BUILD = {
   pistol: buildPistol, uzi: buildUzi, revolver: buildRevolver, shorty: buildShorty, daggers: buildDaggers, sling: buildSling, flare: buildFlare, dual: buildDual,
   fists: buildFists, knife: buildKnife, hammer: buildHammer, saw: buildSaw, scythe: buildScythe, katana: buildKatana, bat: buildBat, spear: buildSpear, ...UTILS,
 };
+// the drawing kit, shared with skins.js
+export const KIT = { X, F, L, B, T, sphere, ring, pin, rail, guard, trig, grip, bore, redDot, scope, post, notch, birdcage, brake, suppressor, barrel, boxMag, rivets, swivel, bipod, snBolt, slide, pSights, pFrame, pMag, revCyl, revHam, revFrame, revGrip, blade, slot, rect, oct, extr, crease, put, phys, mk, arMk, brMk, snMk, sgMk, pumpOf, pMk, smgMk, rvMk, oneH, setMag, Ly, fuzeTop, strCyl, bandCyl, buildBatEnd };

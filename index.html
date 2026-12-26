@@ -93,6 +93,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tag i b{display:block;height:100%;background:var(--hot)}
 .dn{position:absolute;font:700 20px/1 "Chakra Petch",monospace;color:#fff;text-shadow:0 2px 4px #000;transform:translate(-50%,-50%);white-space:nowrap}
 .dn.h{color:#ff4a4a;font-size:26px}
+#tut{position:absolute;left:50%;top:20%;transform:translateX(-50%);text-align:center;background:#0d1016e0;border-radius:10px;padding:12px 26px 14px;min-width:260px}#tut b{display:block;font-size:22px;font-weight:800;margin:2px 0 10px}#tut small,#tut em{font:700 12px "Noto Sans KR",sans-serif;color:var(--dim);font-style:normal}#tut kbd{font:700 17px "Chakra Petch",monospace;background:#ffffff1c;border:1px solid #ffffff40;border-bottom-width:3px;border-radius:5px;padding:1px 8px;margin:0 2px}#tut i{display:block;height:5px;border-radius:3px;background:#ffffff20;overflow:hidden;margin-bottom:6px}#tut s{display:block;height:100%;width:0;background:#2de2c9}
+#tutAsk{position:fixed;right:18px;top:14px;border:1px solid #2de2c9;display:flex;gap:10px;align-items:center;background:#0d1016f0;border-radius:10px;padding:12px 18px;z-index:60}#tutAsk[hidden],#tut[hidden]{display:none}#tutAsk b{margin-right:8px}
 #hint{position:absolute;left:50%;top:62%;transform:translateX(-50%);font-size:14px;font-weight:700;background:#0d1016d0;padding:6px 14px;border-radius:6px;opacity:0;transition:opacity .3s}
 
 /* ---------- Menus ---------- */
@@ -268,6 +270,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
   <div id="ind"></div>
   <div id="msg"></div>
   <div id="hint"></div>
+  <div id="tut" hidden></div>
   <div id="buff" hidden></div>
   <div id="hp"><div class="bar"><i id="hpF"></i></div><b id="hpN">100</b></div>
   <div id="slots"></div>
@@ -277,7 +280,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 
 <div id="menu" class="ov" hidden>
   <div class="panel">
-    <div class="brand"><h1>BLITZ <span>DUEL</span></h1><p><b id="mctx" class="ctx">로비</b> 아레나 FPS · 1v1~5v5 봇 대전 · 연습장</p></div>
+    <div class="brand"><h1>BLITZ <span>DUEL</span></h1><p><b id="mctx" class="ctx">로비</b></p></div>
     <div class="mtabs" id="mtabs" role="tablist"><button data-t="match" class="on">매치</button><button data-t="load">장비</button><button data-t="shop">상점</button><button data-t="online">온라인</button><button data-t="set">설정</button><button data-t="acc" id="accTab">👤 게스트</button><span class="coins">🪙 <b class="coinN">0</b></span></div>
     <div id="tabMatch">
       <div class="sect">게임 모드</div><div id="modes"></div>
@@ -291,34 +294,32 @@ button:disabled{opacity:.4;cursor:not-allowed}
     <div id="tabShop" hidden>
       <div class="stabs" id="stabs"><button data-s="case" class="on">케이스</button><button data-s="char">캐릭터</button><button data-s="wrap">래핑</button><button data-s="inv">보관함 · 장착</button></div>
       <div id="shopBody"></div>
-      <p class="dim">코인 획득: 처치 +20 · 헤드샷 +8 · 매치 참여 +25 · 승리 +80</p>
+      <p class="dim">처치 +20 · 헤드샷 +8 · 참여 +25 · 승리 +80</p>
     </div>
     <div id="tabOnline" hidden>
-      <div class="sect">친구와 온라인 대전</div>
+      <div class="sect">온라인 대전</div>
       <div id="netBox">
-        <div class="row"><div class="grp"><span>닉네임</span><input id="netName" maxlength="12" placeholder="플레이어"></div><div class="grp"><span>방 코드</span><input id="netRoom" maxlength="10" placeholder="예: friends"></div></div>
-        <div class="row" style="margin-top:10px"><div class="grp" style="flex:1"><span>서버 주소 (선택 · 직접 서버를 띄운 경우만)</span><input id="netUrl" style="width:100%" placeholder="비워 두면 이 웹사이트의 실시간 방 사용"></div></div>
-        <div class="row actions" style="margin-top:12px"><button class="big" id="netJoin">방 참가</button><button class="ghost" id="netLeave" hidden>나가기</button></div>
-        <p class="dim" id="netStatus">같은 방 코드를 입력한 친구들과 FFA로 싸워요 (최대 10명). 서버 주소를 비워 두면 서버 없이 이 웹사이트 안의 실시간 방으로 연결돼요 — 친구는 이 게임 링크를 공유받아 Claude에 로그인한 상태로 열면 됩니다.</p>
+        <div class="row actions"><div class="grp"><span>닉네임</span><input id="netName" maxlength="12" placeholder="플레이어"></div><button class="big" id="netJoin">바로 입장</button><button class="ghost" id="netLeave" hidden>나가기</button></div>
+        <p class="dim" id="netStatus"></p>
         <div id="netPlayers"></div>
       </div>
     </div>
     <div id="tabAcc" hidden>
       <div class="sect">계정</div>
       <div id="accIn" hidden>
-        <p><b id="accName"></b> 님으로 로그인 중이에요. 코인·스킨·캐릭터가 이 계정에 저장돼요.</p>
+        <p><b id="accName"></b> 님 로그인 중</p>
         <div class="row actions"><button class="ghost" id="accOut">로그아웃</button><button class="ghost" id="accCopy">계정 코드 복사</button></div>
-        <p class="dim">다른 컴퓨터에서는 같은 닉네임과 비밀번호로 로그인하면 돼요. (인터넷이 막힌 곳에서는 계정 코드를 복사해 '계정 코드로 가져오기'에 붙여 넣으세요.)</p>
+        <p class="dim">다른 컴퓨터에서도 같은 닉네임·비밀번호로 로그인하세요.</p>
         <textarea id="accCode" readonly rows="3" style="width:100%" hidden></textarea>
       </div>
       <div id="accOutBox">
-        <p class="dim">닉네임과 비밀번호만 입력하고 로그인을 누르세요. 처음이면 그대로 새 계정이 만들어지고, 다른 컴퓨터에서도 같은 닉네임·비밀번호로 로그인하면 코인과 아이템이 그대로 이어져요. 한 번 로그인한 컴퓨터는 다음부터 자동으로 로그인돼요.</p>
+        <p class="dim">처음이면 새 계정이 만들어져요. 다음부터는 자동 로그인.</p>
         <div class="row"><div class="grp"><span>닉네임</span><input id="accN" maxlength="12" placeholder="2~12자" autocomplete="username"></div><div class="grp"><span>비밀번호</span><input id="accP" type="password" maxlength="32" placeholder="4자 이상" autocomplete="current-password"></div></div>
         <div class="row actions" style="margin-top:10px"><button class="big" id="accLogin">로그인</button></div>
         <div id="accList" class="dim"></div>
-        <div class="sect">계정 코드로 가져오기 (다른 컴퓨터에서 만든 계정)</div>
+        <div class="sect">계정 코드로 가져오기</div>
         <textarea id="accImp" rows="3" style="width:100%" placeholder="BD1-…"></textarea>
-        <div class="row actions" style="margin-top:8px"><button class="ghost" id="accImport">가져오기 (위의 비밀번호 칸에 비밀번호 입력)</button></div>
+        <div class="row actions" style="margin-top:8px"><button class="ghost" id="accImport">가져오기</button></div>
       </div>
       <p id="accMsg" class="dim"></p>
     </div>
@@ -330,9 +331,9 @@ button:disabled{opacity:.4;cursor:not-allowed}
         <div class="grp"><span>볼륨</span><input id="vol" type="range" min="0" max="1" step="0.05" value="0.7"></div>
       </div>
       <div class="sect" style="margin-top:16px">조작</div>
-      <div class="keys" id="keys"><span><b>WASD</b>이동</span><span><b>Shift</b>달리기 (공격 불가)</span><span><b>Space</b>점프</span><span><b>V</b>·<b>C</b>슬라이드</span><span><b>좌클릭</b>공격</span><span><b>우클릭</b>조준·대쉬·반사</span><span><b>R</b>장전</span><span><b>1-4</b>·<b>휠</b>슬롯 교체</span><span><b>Q</b>빠른 근접 (스킬)</span><span><b>E</b>빠른 유틸</span><span><b>F</b>유틸 들기</span><span><b>Tab</b>메뉴 / 점수판</span><span><b>Esc</b>일시정지</span></div>
+      <div class="keys" id="keys"><span><b>WASD</b>이동</span><span><b>Shift</b>달리기 (공격 불가)</span><span><b>Space</b>점프</span><span><b>CapsLock</b>슬라이딩</span><span><b>좌클릭</b>공격</span><span><b>우클릭</b>조준·대쉬·반사</span><span><b>R</b>장전</span><span><b>1-4</b>·<b>휠</b>슬롯 교체</span><span><b>Q</b>빠른 근접 (스킬)</span><span><b>E</b>빠른 유틸</span><span><b>F</b>유틸 들기</span><span><b>Tab</b>메뉴 / 점수판</span><span><b>Esc</b>일시정지</span></div>
     </div>
-    <div class="row actions"><button class="big" id="start">매치 시작</button><button class="ghost" id="goPractice">연습장</button><button class="ghost" id="goLobby" hidden>로비로</button><button class="ghost" id="closeMenu">로비 둘러보기</button></div>
+    <div class="row actions"><button class="big" id="start">매치 시작</button><button class="ghost" id="goPractice">연습장</button><button class="ghost" id="goTut">튜토리얼</button><button class="ghost" id="goLobby" hidden>로비로</button><button class="ghost" id="closeMenu">로비 둘러보기</button></div>
   </div>
 </div>
 
@@ -346,7 +347,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 <div id="pause" class="ov" hidden>
   <div class="panel center">
     <h2>일시정지</h2>
-    <p id="pauseNote">게임 화면을 클릭하면 마우스가 잠기고 재개됩니다.</p>
+    <p id="pauseNote">화면을 클릭하면 계속</p>
     <div class="row" style="justify-content:center"><button class="big" id="resume">계속하기</button><button class="ghost" id="quit">로비로</button></div>
   </div>
 </div>
@@ -359,6 +360,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
     <div class="row" style="justify-content:center"><button class="big" id="again">다시 하기</button><button class="ghost" id="toMenu">로비로</button></div>
   </div>
 </div>
+<div id="tutAsk" hidden><b>처음이에요?</b><button class="big" id="tutYes">튜토리얼</button><button class="ghost" id="tutNo">괜찮아요</button></div>
 <div id="err"></div>
 <script type="module" src="js/main.js"></script>
 </body>

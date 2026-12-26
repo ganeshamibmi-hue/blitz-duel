@@ -1,6 +1,7 @@
 import * as THREE from '../three.module.js';
 import { A, SMP, audioInit, setVol, S, updateListener, stopLoops, audioTick } from './audio.js';
-import { M, TX, placeSeg, mergeStatic, fuse, buildBot, buildHuman, rocketModel, thrownModel, arrowModel } from './models.js';
+import { buildSculpt, presculpt } from './sculpt.js';
+import { M, TX, placeSeg, mergeStatic, fuse, OUTFITS, rocketModel, thrownModel, arrowModel } from './models.js';
 import { BUILD, VARIANTS, pack, metreUV } from './guns.js';
 import { createMaps, MAP_INFO, LOBBY_MAP, PRACTICE_MAP, STORY_MAP, ONLINE_MAP } from './maps.js';
 import { SKINS, createShop } from './shop.js';
@@ -101,9 +102,9 @@ const qual = { mode: 'auto', lvl: 3, acc: 0, n: 0, good: 0, cool: 3 };
 function applyQuality(l) {
   qual.lvl = l = clamp(l, 0, QL.length - 1); const L = QL[l], dpr = Math.max(1, window.devicePixelRatio || 1);
   renderer.setPixelRatio(Math.min(L.pr, dpr)); renderer.setSize(innerWidth, innerHeight, false);
-  sun.castShadow = L.sh > 0;
-  if (L.sh && sun.shadow.mapSize.x !== L.sh) { sun.shadow.mapSize.set(L.sh, L.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  renderer.shadowMap.needsUpdate = true;
+  // switching shadows off would rebuild every shader (a visible hitch), so the low levels keep one still picture of the map's own shadows
+  const sh = L.sh || 1024; qual.still = !L.sh; qual.redraw = true;
+  if (sun.shadow.mapSize.x !== sh) { sun.shadow.mapSize.set(sh, sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
 }
 function autoQuality(rdt) {
   if (qual.mode !== 'auto' || !(PLAY_STATES.has(game.state) || isFree()) || game.menuOpen || game.paused || document.hidden || rdt > .3) { qual.acc = qual.n = 0; return; }
@@ -308,136 +309,136 @@ function decal(p, n, size, mat = decMat) { const m = decals[dIdx++ % decals.leng
 let shake = 0;
 
 // ================= WEAPON DEFINITIONS =================
-const AR_EVENTS = [[.12, 'magOut'], [.62, 'magIn'], [.78, 'boltBack'], [.85, 'boltFwd']];
+const AR_EVENTS = [[.18, 'magOut'], [.57, 'magIn'], [.648, 'magTap'], [.78, 'boltBack'], [.83, 'boltFwd']];
 const WD = [
   // ---- primary ----
-  { id: 'ar', slot: 'p', name: '돌격소총', en: 'AR-7 VANGUARD', desc: '안정적인 자동 연사. 모든 거리에서 믿음직한 만능 무기.', type: 'auto',
+  { id: 'ar', slot: 'p', name: '돌격소총', en: 'AR-7 VANGUARD', desc: '만능 자동 연사', type: 'auto',
     dmg: 19, head: 1.5, rate: .095, mag: 30, reload: 2.1, spread: .024, adsSpread: .003, moveSpread: .016, bloom: .004, maxBloom: .02, range: 150, fall: [25, 70, .7],
     adsFov: 55, adsSpeed: 10, recoil: .008, recoilYaw: .0025, kick: .022, kickR: .045, equip: .45, hip: [.2, -.22, -.52], tracer: 0xffd27a, shell: 'brass',
     snd: { crackF: 2200, crack: .7, bodyF: 2600, bodyD: .17, body: 1, thumpF: 70, thump: .9, thumpD: .12, rev: .4, vol: .5 }, stats: [55, 85, 70, 80], events: AR_EVENTS },
-  { id: 'sg', slot: 'p', name: '샷건', en: 'BRAWLER-12', desc: '펌프액션 9펠릿. 근거리에서 한 방에 승부를 낸다.', type: 'pump',
+  { id: 'sg', slot: 'p', name: '샷건', en: 'BRAWLER-12', desc: '근거리 한 방', type: 'pump',
     dmg: 12, head: 1.25, pellets: 9, rate: .85, mag: 6, shellT: .46, spread: .075, adsSpread: .055, moveSpread: .01, range: 45, fall: [7, 22, .25],
     adsFov: 68, adsSpeed: 11, recoil: .045, recoilYaw: .008, kick: .07, kickR: .16, equip: .5, hip: [.21, -.21, -.5], tracer: 0xffc070, shell: 'red', speed: 1.04,
     snd: { crackF: 1500, crack: .9, bodyF: 1700, bodyD: .38, body: 1.3, thumpF: 48, thump: 1.4, thumpD: .26, rev: .55, vol: .72 }, stats: [95, 25, 20, 85] },
-  { id: 'br', slot: 'p', name: '점사소총', en: 'TRIAD-3', desc: '정밀 3점사. 중거리 헤드샷으로 순식간에 끝낸다.', type: 'burst',
+  { id: 'br', slot: 'p', name: '점사소총', en: 'TRIAD-3', desc: '정밀 3점사', type: 'burst',
     dmg: 24, head: 1.6, burst: 3, burstGap: .065, rate: .36, mag: 24, reload: 2.2, spread: .016, adsSpread: .002, moveSpread: .014, range: 160, fall: [35, 90, .75],
     adsFov: 48, adsSpeed: 9, recoil: .006, recoilYaw: .0018, kick: .018, kickR: .035, equip: .45, hip: [.2, -.21, -.48], tracer: 0x8ff7ff, shell: 'brass',
     snd: { crackF: 3000, crack: .8, bodyF: 3300, bodyD: .13, body: .9, thumpF: 85, thump: .8, thumpD: .1, rev: .4, vol: .48, ring: 1400 }, stats: [65, 60, 85, 80],
-    events: [[.1, 'magOut'], [.6, 'magIn'], [.78, 'boltBack'], [.84, 'boltFwd']] },
-  { id: 'sn', slot: 'p', name: '저격소총', en: 'LONGSHOT .50', desc: '볼트액션 대구경. 헤드샷 즉사, 우클릭으로 스코프 줌.', type: 'bolt',
+    events: AR_EVENTS },
+  { id: 'sn', slot: 'p', name: '저격소총', en: 'LONGSHOT .50', desc: '헤드샷 즉사 · 우클릭 줌', type: 'bolt',
     dmg: 95, head: 2.2, rate: .25, bolt: .95, mag: 5, reload: 2.9, spread: .09, adsSpread: 0, moveSpread: .02, range: 400, fall: [100, 300, 1],
     adsFov: 18, adsSpeed: 6.5, recoil: .05, recoilYaw: .008, kick: .09, kickR: .2, equip: .6, hip: [.2, -.21, -.5], tracer: 0xffffff, shell: 'big', speed: .92,
     snd: { crackF: 1800, crack: 1.1, bodyF: 2100, bodyD: .55, body: 1.4, thumpF: 42, thump: 1.6, thumpD: .36, rev: .9, vol: .82 }, stats: [100, 10, 100, 70],
     events: [[.1, 'magOut'], [.42, 'magIn']] },
-  { id: 'bw', slot: 'p', name: '활', en: 'WINDREAPER', desc: '당길수록 강해지는 화살. 들고 있으면 더블 점프 가능.', type: 'bow', proj: 'arrow',
+  { id: 'bw', slot: 'p', name: '활', en: 'WINDREAPER', desc: '당길수록 강해짐 · 더블 점프', type: 'bow', proj: 'arrow',
     dmg: 30, dmgMax: 105, head: 1.8, rate: .1, nock: .5, drawTime: .85, mag: 1, spread: .004, adsSpread: 0, moveSpread: .008, dj: true,
     adsFov: 52, adsSpeed: 8, recoil: .004, kick: .02, kickR: .02, equip: .45, hip: [-.08, -.06, -.76], hipR: [.03, -.1, -.3], speed: 1.02, stats: [80, 30, 75, 90] },
-  { id: 'rp', slot: 'p', name: 'RPG', en: 'BLASTER-R', desc: '범위 폭발. 발밑이나 벽에 쏘면 로켓 점프로 날아오른다.', type: 'rocket',
+  { id: 'rp', slot: 'p', name: 'RPG', en: 'BLASTER-R', desc: '범위 폭발 · 로켓 점프', type: 'rocket',
     dmg: 100, radius: 5.5, rate: .5, mag: 1, reload: 1.4, spread: .006, adsSpread: 0,
     adsFov: 62, adsSpeed: 7, recoil: .04, recoilYaw: .006, kick: .12, kickR: .12, equip: .6, hip: [.23, -.19, -.5], speed: .95, stats: [100, 10, 50, 75],
     events: [[.5, 'shellIn'], [.72, 'magIn']] },
-  { id: 'gb', slot: 'p', name: '총검', en: 'DUALEDGE', desc: '명중 시 총↔검 변신. 검 모드 우클릭 대쉬. 탄이 없으면 총 고정.', type: 'gunblade',
+  { id: 'gb', slot: 'p', name: '총검', en: 'DUALEDGE', desc: '명중하면 총↔검 변신', type: 'gunblade',
     dmg: 28, head: 1.6, rate: .27, mag: 6, reload: 1.6, spread: .015, adsSpread: .003, moveSpread: .012, range: 120, fall: [25, 60, .75], swordDmg: 52, swordRate: .55,
     swordDash: { v: 19, t: .2, cd: 1.6 },
     adsFov: 58, adsSpeed: 10, recoil: .016, recoilYaw: .005, kick: .04, kickR: .08, equip: .45, hip: [.21, -.22, -.5], tracer: 0xff6a6a, shell: 'brass', speed: 1.06,
     snd: { crackF: 2600, crack: .85, bodyF: 2400, bodyD: .22, body: 1.1, thumpF: 60, thump: 1.1, thumpD: .15, rev: .45, vol: .6, ring: 1900 }, stats: [75, 50, 60, 90],
-    events: [[.12, 'magOut'], [.6, 'magIn'], [.8, 'boltFwd']] },
-  { id: 'mg', slot: 'p', name: '미니건', en: 'BUZZSAW M6', desc: '총열이 돌아간 뒤 초고속 연사. 들고 있으면 느려진다.', type: 'auto', spin: .45,
+    events: [[.18, 'magOut'], [.57, 'magIn'], [.648, 'magTap'], [.8, 'boltFwd']] },
+  { id: 'mg', slot: 'p', name: '미니건', en: 'BUZZSAW M6', desc: '예열 후 초고속 연사', type: 'auto', spin: .45,
     dmg: 11, head: 1.4, rate: .048, mag: 120, reload: 3.2, spread: .035, adsSpread: .018, moveSpread: .02, bloom: .002, maxBloom: .018, range: 110, fall: [18, 50, .6],
     adsFov: 68, adsSpeed: 7, recoil: .003, recoilYaw: .0035, kick: .01, kickR: .02, equip: .7, hip: [.22, -.25, -.52], tracer: 0xffd27a, shell: 'brass', speed: .82,
     snd: { crackF: 2400, crack: .6, bodyF: 2200, bodyD: .1, body: .8, thumpF: 75, thump: .7, thumpD: .08, rev: .3, vol: .4 }, stats: [40, 100, 55, 30],
-    events: [[.1, 'magOut'], [.55, 'magIn'], [.78, 'boltBack'], [.84, 'boltFwd']] },
-  { id: 'ft', slot: 'p', name: '화염방사기', en: 'DRAGONBREATH', desc: '근거리 화염 분사. 맞은 적은 불타며 지속 피해를 입는다.', type: 'flame',
+    events: AR_EVENTS },
+  { id: 'ft', slot: 'p', name: '화염방사기', en: 'DRAGONBREATH', desc: '근거리 화염 · 지속 피해', type: 'flame',
     dmg: 6, tick: .08, range: 9, mag: 100, reload: 2.4, equip: .55, hip: [.22, -.24, -.5], speed: 1.0, noAds: true, stats: [70, 95, 15, 80],
-    events: [[.15, 'magOut'], [.6, 'magIn'], [.82, 'slideRel']] },
-  { id: 'xb', slot: 'p', name: '석궁', en: 'NIGHTSTING', desc: '빠른 볼트 투사체. 헤드샷이 강력하고 스코프 줌이 가능.', type: 'semi', proj: 'bolt',
+    events: [[.18, 'magOut'], [.57, 'magIn'], [.648, 'magTap']] },
+  { id: 'xb', slot: 'p', name: '석궁', en: 'NIGHTSTING', desc: '강한 헤드샷 · 우클릭 줌', type: 'semi', proj: 'bolt',
     dmg: 72, head: 2.0, rate: .3, mag: 1, reload: 1.45, projSpeed: 95, spread: .012, adsSpread: 0, moveSpread: .012,
     adsFov: 36, adsSpeed: 8, recoil: .02, recoilYaw: .004, kick: .04, kickR: .06, equip: .45, hip: [.2, -.21, -.48], speed: 1.0, stats: [85, 20, 85, 85],
     events: [[.3, 'boltBack'], [.62, 'shellIn'], [.8, 'boltFwd']] },
   // ---- secondary ----
-  { id: 'pistol', slot: 's', name: '권총', en: 'P9 SIDEKICK', desc: '가볍고 정확한 반자동 권총. 빠른 교체와 기동성.', type: 'semi',
+  { id: 'pistol', slot: 's', name: '권총', en: 'P9 SIDEKICK', desc: '가볍고 정확함', type: 'semi',
     dmg: 24, head: 1.6, rate: .15, mag: 12, reload: 1.3, spread: .013, adsSpread: .002, moveSpread: .01, range: 120, fall: [20, 50, .7],
     adsFov: 62, adsSpeed: 12, recoil: .011, recoilYaw: .004, kick: .03, kickR: .09, equip: .3, hip: [.16, -.17, -.4], tracer: 0xffd27a, shell: 'brass', speed: 1.08,
     snd: { crackF: 2800, crack: .75, bodyF: 2600, bodyD: .14, body: .9, thumpF: 90, thump: .8, thumpD: .1, rev: .35, vol: .5 }, stats: [45, 70, 55, 95],
-    events: [[.14, 'magOut'], [.58, 'magIn'], [.8, 'slideRel']] },
-  { id: 'uzi', slot: 's', name: '우지', en: 'BUZZ-9', desc: '초고속 연사 기관단총. 근거리 난사에 강하다.', type: 'auto',
+    events: [[.13, 'magOut'], [.55, 'magIn'], [.64, 'magTap'], [.84, 'slideRel']] },
+  { id: 'uzi', slot: 's', name: '우지', en: 'BUZZ-9', desc: '근거리 난사', type: 'auto',
     dmg: 12, head: 1.4, rate: .058, mag: 32, reload: 1.6, spread: .038, adsSpread: .018, moveSpread: .01, bloom: .004, maxBloom: .018, range: 80, fall: [12, 35, .55],
     adsFov: 66, adsSpeed: 12, recoil: .006, recoilYaw: .004, kick: .014, kickR: .03, equip: .32, hip: [.17, -.18, -.42], tracer: 0xffd27a, shell: 'brass', speed: 1.07,
     snd: { crackF: 3200, crack: .6, bodyF: 3000, bodyD: .1, body: .8, thumpF: 100, thump: .6, thumpD: .08, rev: .3, vol: .42 }, stats: [35, 100, 35, 95], events: AR_EVENTS },
-  { id: 'revolver', slot: 's', name: '리볼버', en: 'THUNDER .44', desc: '6연발 대구경. 묵직한 한 발, 헤드샷 2방.', type: 'semi',
+  { id: 'revolver', slot: 's', name: '리볼버', en: 'THUNDER .44', desc: '묵직한 6연발', type: 'semi',
     dmg: 52, head: 1.8, rate: .5, mag: 6, reload: 2.0, spread: .01, adsSpread: .001, moveSpread: .013, range: 150, fall: [30, 80, .75],
     adsFov: 58, adsSpeed: 11, recoil: .045, recoilYaw: .008, kick: .06, kickR: .28, equip: .35, hip: [.16, -.17, -.4], tracer: 0xffe0a0, speed: 1.05,
     snd: { crackF: 1800, crack: 1, bodyF: 2000, bodyD: .35, body: 1.3, thumpF: 55, thump: 1.3, thumpD: .22, rev: .6, vol: .72 }, stats: [80, 30, 75, 90],
     events: [[.12, 'cylOut'], [.28, 'eject'], [.6, 'speedload'], [.82, 'cylIn']] },
-  { id: 'shorty', slot: 's', name: '쇼티', en: 'SNUB-2', desc: '쌍열 소드오프 샷건. 2연속 근접 폭딜.', type: 'semi',
+  { id: 'shorty', slot: 's', name: '쇼티', en: 'SNUB-2', desc: '2연속 근접 폭딜', type: 'semi',
     dmg: 11, head: 1.2, pellets: 8, rate: .28, mag: 2, reload: 1.5, spread: .1, adsSpread: .08, moveSpread: .005, range: 35, fall: [5, 16, .25],
     adsFov: 70, adsSpeed: 12, recoil: .05, recoilYaw: .01, kick: .08, kickR: .3, equip: .32, hip: [.17, -.18, -.42], tracer: 0xffc070, speed: 1.06,
     snd: { crackF: 1500, crack: .9, bodyF: 1600, bodyD: .32, body: 1.25, thumpF: 50, thump: 1.3, thumpD: .22, rev: .5, vol: .7 }, stats: [90, 45, 15, 95],
     events: [[.14, 'breakOpen'], [.52, 'shellIn'], [.62, 'shellIn'], [.82, 'breakClose']] },
-  { id: 'daggers', slot: 's', name: '투척 단검', en: 'KUNAI ×3', desc: '빠른 투척 단검 3자루. 들고 있으면 더블 점프 가능.', type: 'throw',
+  { id: 'daggers', slot: 's', name: '투척 단검', en: 'KUNAI ×3', desc: '단검 3자루 · 더블 점프', type: 'throw',
     dmg: 42, head: 1.5, rate: .34, mag: 3, reload: 1.4, projSpeed: 50, spread: .004, dj: true, equip: .3, hip: [.2, -.2, -.38], hipR: [.3, 0, -.25], speed: 1.08,
     stats: [55, 55, 60, 95], events: [[.4, 'slideRel']] },
-  { id: 'sling', slot: 's', name: '슬링샷', en: 'PEBBLE KING', desc: '빠르게 연사하는 새총. 돌멩이는 벽에 7번까지 튕긴 뒤 사라진다.', type: 'auto', proj: 'pebble',
+  { id: 'sling', slot: 's', name: '슬링샷', en: 'PEBBLE KING', desc: '7번 튕기는 돌', type: 'auto', proj: 'pebble',
     dmg: 16, head: 1.5, rate: .19, nock: .15, mag: 16, reload: 1.5, projSpeed: 58, spread: .014, adsSpread: .006, moveSpread: .008,
     adsFov: 60, adsSpeed: 10, recoil: .003, kick: .015, kickR: .02, equip: .3, hip: [-.02, -.1, -.5], speed: 1.06, stats: [55, 45, 55, 95] },
-  { id: 'flare', slot: 's', name: '플레어건', en: 'SUNFLARE', desc: '맞은 적에게 불이 붙는다. 바닥에 떨어지면 작은 불길.', type: 'semi', proj: 'flare',
+  { id: 'flare', slot: 's', name: '플레어건', en: 'SUNFLARE', desc: '맞으면 불이 붙음', type: 'semi', proj: 'flare',
     dmg: 28, head: 1.3, rate: .3, mag: 1, reload: 1.3, projSpeed: 48, spread: .006, adsSpread: 0, moveSpread: .01,
     adsFov: 62, adsSpeed: 11, recoil: .03, recoilYaw: .006, kick: .05, kickR: .25, equip: .3, hip: [.16, -.17, -.4], speed: 1.06, stats: [50, 30, 50, 95],
     events: [[.14, 'breakOpen'], [.55, 'shellIn'], [.82, 'breakClose']] },
   // ---- melee ----
-  { id: 'fists', slot: 'm', name: '주먹', en: 'KNUCKLES', desc: '빠른 연타. 들고 있으면 더블 점프 가능.', type: 'melee', combo: true,
+  { id: 'fists', slot: 'm', name: '주먹', en: 'KNUCKLES', desc: '빠른 연타 · 더블 점프', type: 'melee', combo: true,
     dmg: 24, rate: .3, hitAt: .3, range: 2.4, arc: .6, dj: true, equip: .25, hip: [0, -.16, -.36], speed: 1.08 },
-  { id: 'knife', slot: 'm', name: '칼', en: 'FANG', desc: '등 뒤를 찌르면 한 방에 처치. 이동 속도 +10%.', type: 'melee', backstab: true,
+  { id: 'knife', slot: 'm', name: '칼', en: 'FANG', desc: '등 뒤는 한 방 · 이동 +10%', type: 'melee', backstab: true,
     dmg: 40, rate: .42, hitAt: .3, range: 2.6, arc: .6, equip: .25, hip: [.2, -.2, -.38], hipR: [.35, .2, -.15], speed: 1.1,
     swingKeys: [[0, 0, 0, 0, 0, 0, 0], [.15, .05, .05, .04, .2, -.45, -.6], [.38, -.22, -.06, -.12, -.25, .7, .75], [.55, -.2, -.08, -.1, -.3, .75, .8], [1, 0, 0, 0, 0, 0, 0]] },
-  { id: 'hammer', slot: 'm', name: '해머', en: 'GROUNDBREAKER', desc: '느리지만 묵직한 내려찍기. 맞은 적을 밀어낸다.', type: 'melee', knock: 9,
+  { id: 'hammer', slot: 'm', name: '해머', en: 'GROUNDBREAKER', desc: '묵직한 한 방 · 밀쳐냄', type: 'melee', knock: 9,
     dmg: 72, rate: 1.05, hitAt: .48, range: 3.1, arc: .5, equip: .45, hip: [.24, -.24, -.48], hipR: [.75, -.2, -.25], speed: .95,
     swingKeys: [[0, 0, 0, 0, 0, 0, 0], [.32, .02, .1, .1, .7, 0, .1], [.5, -.06, -.18, -.12, -1.5, 0, .05], [.72, -.06, -.18, -.12, -1.5, 0, .05], [1, 0, 0, 0, 0, 0, 0]] },
-  { id: 'saw', slot: 'm', name: '전기톱', en: 'RIPPER', desc: '누르는 동안 갈아버리며 더 빨리 달린다. 연료는 쓰지 않으면 자동 충전.', type: 'saw',
+  { id: 'saw', slot: 'm', name: '전기톱', en: 'RIPPER', desc: '누르는 동안 연속 피해', type: 'saw',
     dmg: 6, tick: .1, range: 2.5, arc: .55, equip: .5, hip: [.2, -.25, -.46], speed: .95, useSpeed: 1.3, mag: 100, reload: 2.2,
     events: [[.12, 'cylOut'], [.4, 'refuel'], [.86, 'cylIn']] },
-  { id: 'scythe', slot: 'm', name: '낫', en: 'REAPER', desc: '넓은 휘두르기. 우클릭으로 길게 대쉬하며 벤다.', type: 'melee',
+  { id: 'scythe', slot: 'm', name: '낫', en: 'REAPER', desc: '넓은 베기 · 우클릭 대쉬', type: 'melee',
     dmg: 55, rate: .8, hitAt: .38, range: 3.7, arc: .45, dash: { v: 25, t: .34, cd: 3.5 }, dashDmg: 30, equip: .45, hip: [.24, -.22, -.5], hipR: [.55, -.35, -.35], speed: 1.0,
     swingKeys: [[0, 0, 0, 0, 0, 0, 0], [.22, .12, .06, .06, .1, -.6, -.25], [.45, -.4, -.05, -.12, -.1, 1.2, .35], [.62, -.4, -.05, -.12, -.1, 1.25, .35], [1, 0, 0, 0, 0, 0, 0]] },
-  { id: 'katana', slot: 'm', name: '카타나', en: 'MOONCUT', desc: '빠르고 긴 베기. 우클릭·Q로 2초간 총알 반사 (폭발·화염·화살·근접은 반사 불가).', type: 'melee',
+  { id: 'katana', slot: 'm', name: '카타나', en: 'MOONCUT', desc: '우클릭으로 총알 반사', type: 'melee',
     dmg: 38, rate: .5, hitAt: .32, range: 3.2, arc: .5, reflect: { t: 2.2, cd: 9 }, equip: .35, hip: [.22, -.22, -.46], hipR: [.5, -.3, -.4], speed: 1.06,
     swingKeys: [[0, 0, 0, 0, 0, 0, 0], [.2, .1, .06, .04, .2, -.7, -.5], [.42, -.36, -.06, -.12, -.2, 1.1, .6], [.6, -.36, -.08, -.12, -.2, 1.15, .65], [1, 0, 0, 0, 0, 0, 0]] },
-  { id: 'bat', slot: 'm', name: '야구배트', en: 'HOME RUN', desc: '맞은 적을 멀리 날려 보내는 풀스윙.', type: 'melee', knock: 13, lift: 7,
+  { id: 'bat', slot: 'm', name: '야구배트', en: 'HOME RUN', desc: '멀리 날려 보냄', type: 'melee', knock: 13, lift: 7,
     dmg: 55, rate: .8, hitAt: .42, range: 3, arc: .5, equip: .4, hip: [.24, -.24, -.46], hipR: [.6, -.2, -.6], speed: 1.0,
     swingKeys: [[0, 0, 0, 0, 0, 0, 0], [.3, .12, .08, .1, .3, -.9, -.3], [.5, -.38, -.05, -.12, -.2, 1.3, .4], [.7, -.38, -.06, -.12, -.2, 1.35, .4], [1, 0, 0, 0, 0, 0, 0]] },
   // ---- utility ----
-  { id: 'medkit', slot: 'u', name: '구급상자', en: 'PATCH KIT', desc: '체력 40 회복. 라운드당 2회.', type: 'util', util: 'medkit', mag: 2, heal: 40 },
-  { id: 'pad', slot: 'u', name: '점프패드', en: 'BOUNCE PAD', desc: '던져서 설치. 밟으면 높이 튀어 오른다. 2개.', type: 'util', util: 'pad', mag: 2 },
-  { id: 'c4', slot: 'u', name: 'C4', en: 'REMOTE C4', desc: '붙여 두고 다시 클릭해 원격 폭파. 로켓 점프에도 쓸 수 있다.', type: 'util', util: 'c4', mag: 1 },
-  { id: 'grenade', slot: 'u', name: '수류탄', en: 'FRAG', desc: '튕기며 굴러가 2초 뒤 폭발. 2개.', type: 'util', util: 'grenade', mag: 2 },
-  { id: 'flash', slot: 'u', name: '섬광탄', en: 'FLASHBANG', desc: '터지는 곳을 본 적의 시야를 빼앗는다. 2개.', type: 'util', util: 'flash', mag: 2 },
-  { id: 'smoke', slot: 'u', name: '연막탄', en: 'SMOKE', desc: '10초간 연막 구름. 적의 시야를 막는다. 2개.', type: 'util', util: 'smoke', mag: 2 },
-  { id: 'horn', slot: 'u', name: '전쟁의 뿔', en: 'WAR HORN', desc: '6초간 이동 속도 35% 증가.', type: 'util', util: 'horn', mag: 1 },
-  { id: 'molotov', slot: 'u', name: '화염병', en: 'MOLOTOV', desc: '닿는 곳에 6초간 불바다. 2개.', type: 'util', util: 'molotov', mag: 2 },
-  { id: 'mine', slot: 'u', name: '지뢰', en: 'LANDMINE', desc: '바닥에 설치, 적이 밟으면 폭발. 2개.', type: 'util', util: 'mine', mag: 2 },
+  { id: 'medkit', slot: 'u', name: '구급상자', en: 'PATCH KIT', desc: '체력 40 회복', type: 'util', util: 'medkit', mag: 2, heal: 40 },
+  { id: 'pad', slot: 'u', name: '점프패드', en: 'BOUNCE PAD', desc: '밟으면 높이 점프', type: 'util', util: 'pad', mag: 2 },
+  { id: 'c4', slot: 'u', name: 'C4', en: 'REMOTE C4', desc: '원격 폭파', type: 'util', util: 'c4', mag: 1 },
+  { id: 'grenade', slot: 'u', name: '수류탄', en: 'FRAG', desc: '2초 뒤 폭발', type: 'util', util: 'grenade', mag: 2 },
+  { id: 'flash', slot: 'u', name: '섬광탄', en: 'FLASHBANG', desc: '시야를 빼앗음', type: 'util', util: 'flash', mag: 2 },
+  { id: 'smoke', slot: 'u', name: '연막탄', en: 'SMOKE', desc: '10초 연막', type: 'util', util: 'smoke', mag: 2 },
+  { id: 'horn', slot: 'u', name: '전쟁의 뿔', en: 'WAR HORN', desc: '6초간 이동 +35%', type: 'util', util: 'horn', mag: 1 },
+  { id: 'molotov', slot: 'u', name: '화염병', en: 'MOLOTOV', desc: '6초간 불바다', type: 'util', util: 'molotov', mag: 2 },
+  { id: 'mine', slot: 'u', name: '지뢰', en: 'LANDMINE', desc: '밟으면 폭발', type: 'util', util: 'mine', mag: 2 },
   // ---- hidden: rewards for clearing the secret story ----
-  { id: 'warp', slot: 'p', hidden: 'story', name: '왜곡', en: 'DISTORTION', desc: '공간을 비트는 광선. 일직선 위의 적을 모두 꿰뚫고, 맞은 적은 잠시 느려진다.', type: 'semi', pierce: true,
+  { id: 'warp', slot: 'p', hidden: 'story', name: '왜곡', en: 'DISTORTION', desc: '일직선 관통 · 둔화', type: 'semi', pierce: true,
     dmg: 44, head: 1.45, rate: .4, mag: 8, reload: 1.8, spread: .004, adsSpread: 0, moveSpread: .012, range: 140,
     adsFov: 60, adsSpeed: 11, recoil: .03, recoilYaw: .008, kick: .06, kickR: .2, equip: .36, hip: [.17, -.18, -.42], tracer: 0xc48aff, speed: 1.0,
     snd: { crackF: 3400, crack: .45, bodyF: 900, bodyD: .3, body: 1.0, thumpF: 45, thump: 1.2, thumpD: .25, rev: .7, vol: .6 }, stats: [70, 45, 90, 80],
-    events: [[.12, 'magOut'], [.62, 'magIn']] },
-  { id: 'dual', slot: 's', hidden: 'story', name: '더블 피스톨', en: 'TWIN FANGS', desc: '양손에 한 자루씩. 좌우를 번갈아 가며 빠르게 쏟아붓는다.', type: 'auto', dual: true,
+    events: AR_EVENTS },
+  { id: 'dual', slot: 's', hidden: 'story', name: '더블 피스톨', en: 'TWIN FANGS', desc: '양손 연사', type: 'auto', dual: true,
     dmg: 19, head: 1.5, rate: .1, mag: 24, reload: 1.6, spread: .02, moveSpread: .008, range: 100, fall: [16, 45, .65],
     recoil: .009, recoilYaw: .006, kick: .025, kickR: .08, equip: .32, hip: [0, -.17, -.4], tracer: 0xffd27a, shell: 'brass', speed: 1.07, stats: [45, 90, 45, 95],
     events: [[.18, 'magOut'], [.55, 'magIn'], [.84, 'slideRel']] },
-  { id: 'spear', slot: 'm', hidden: 'story', name: '창', en: 'LONGFANG', desc: '가장 긴 찌르기. 멀리서 꿰뚫고, 우클릭으로 돌진하며 찌른다.', type: 'melee',
+  { id: 'spear', slot: 'm', hidden: 'story', name: '창', en: 'LONGFANG', desc: '가장 긴 찌르기 · 우클릭 돌진', type: 'melee',
     dmg: 62, rate: .72, hitAt: .3, range: 4.3, arc: .4, dash: { v: 23, t: .3, cd: 4 }, dashDmg: 40, equip: .4, hip: [.2, -.22, -.5], hipR: [.12, -.05, -.08], speed: 1.04,
     swingKeys: [[0, 0, 0, 0, 0, 0, 0], [.22, .03, .03, .14, .06, .02, 0], [.4, -.05, .02, -.42, -.06, 0, 0], [.58, -.05, .02, -.4, -.06, 0, 0], [1, 0, 0, 0, 0, 0, 0]] },
-  { id: 'iceray', slot: 'u', hidden: 'story', name: '얼음광선', en: 'CRYO RAY', desc: '맞은 적을 5초 동안 꽁꽁 얼린다. 2회.', type: 'util', util: 'iceray', mag: 2 },
+  { id: 'iceray', slot: 'u', hidden: 'story', name: '얼음광선', en: 'CRYO RAY', desc: '5초 동안 얼림', type: 'util', util: 'iceray', mag: 2 },
 ];
 // balance pass: lower damage overall, heavy weapons slow you down (more while firing)
 const BAL = {
-  ar: { dmg: 14, rate: .1 }, sg: { dmg: 13.5, rate: .8, spread: .062, adsSpread: .045, fall: [8, 24, .3] }, br: { dmg: 19 }, sn: { dmg: 58, head: 1.75, inflate: .22, bolt: .85, recoil: .085, recoilYaw: .02, camKick: 1, kick: .12, kickR: .3 }, bw: { dmg: 25, dmgMax: 90 },
-  gb: { dmg: 22, swordDmg: 45 }, mg: { dmg: 6, rate: .05, spread: .045, adsSpread: .026, speed: .7, fireSlow: .7, stats: [25, 100, 45, 15] },
-  ft: { dmg: 4, range: 7.5, speed: .8, fireSlow: .8, stats: [45, 95, 10, 35] }, xb: { dmg: 60, adsFov: 40 }, rp: { speed: .9 },
-  pistol: { dmg: 18 }, uzi: { dmg: 9, rate: .065, spread: .045, adsSpread: .022, moveSpread: .014, stats: [28, 95, 30, 95] }, revolver: { dmg: 42 },
-  shorty: { dmg: 12.5, spread: .085, adsSpread: .07 }, daggers: { dmg: 34 },  flare: { dmg: 20 },
-  fists: { dmg: 30 }, knife: { dmg: 50 }, hammer: { dmg: 75 }, scythe: { dmg: 58, dashDmg: 35 }, bat: { dmg: 58 }, katana: { dmg: 52 },
+  ar: { dmg: 14.6, rate: .1 }, sg: { dmg: 13.5, rate: .8, spread: .062, adsSpread: .045, fall: [8, 24, .3] }, br: { dmg: 20 }, sn: { dmg: 70, head: 1.75, inflate: .22, bolt: .85, recoil: .085, recoilYaw: .02, camKick: 1, kick: .12, kickR: .3 }, bw: { dmg: 27, dmgMax: 115 },
+  gb: { dmg: 27, swordDmg: 48 }, mg: { dmg: 7.4, rate: .05, spread: .045, adsSpread: .026, speed: .72, fireSlow: .72, stats: [30, 100, 45, 15] },
+  ft: { dmg: 6, range: 8, speed: .85, fireSlow: .82, stats: [55, 95, 12, 40] }, xb: { dmg: 74, adsFov: 40 }, rp: { speed: .92 }, warp: { dmg: 42 },
+  pistol: { dmg: 20 }, uzi: { dmg: 9, rate: .065, spread: .042, adsSpread: .021, moveSpread: .013, stats: [30, 95, 30, 95] }, revolver: { dmg: 50 }, dual: { dmg: 13.5, stats: [35, 90, 45, 95] },
+  shorty: { dmg: 12.5, spread: .085, adsSpread: .07 }, daggers: { dmg: 40 }, flare: { dmg: 32 }, sling: { dmg: 17 },
+  fists: { dmg: 25 }, knife: { dmg: 44 }, hammer: { dmg: 88 }, scythe: { dmg: 58, dashDmg: 35 }, bat: { dmg: 60 }, katana: { dmg: 47 }, spear: { dmg: 58 }, saw: { dmg: 8 },
 };
 const byId = {};
 for (const w of WD) if (w.snd) w.snd.id = w.id;
@@ -457,7 +458,8 @@ for (const w of WD) {
   const prep = m => { pack(m); m.root.visible = false; vmRoot.add(m.root); if (!m.rhRest) m.rhRest = m.rh.position.clone(); m.root.traverse(o => { if (o.isMesh || o.isSprite) o.frustumCulled = false; }); return m; };
   w.m = w.mBase = prep(BUILD[w.id]());
   // weapon skins = other guns of the same class, built up front and swapped in place of the stock model
-  w.vars = {}; for (const [vid, fn] of Object.entries(VARIANTS[w.id] || {})) w.vars[vid] = prep(fn());
+  // (each is built the first time something asks for it; only built ones are enumerable)
+  w.vars = {}; for (const [vid, fn] of Object.entries(VARIANTS[w.id] || {})) Object.defineProperty(w.vars, vid, { configurable: true, enumerable: false, get() { const v = prep(fn()); Object.defineProperty(w.vars, vid, { value: v, enumerable: true, configurable: true }); return v; } });
   w.ammo = w.mag; w.mode = 'gun'; w._dcd = 0;
   if (w.m.noAds) w.noAds = true;
   // grip / support-hand / muzzle in the model's own space (used to put the weapon in bots' hands)
@@ -490,7 +492,7 @@ function keepIn(e) {
   const r = (e.r || .35) + .05, x0 = bd[0] + r, x1 = bd[1] - r, z0 = bd[2] + r, z1 = bd[3] - r;
   if (e.pos.x < x0) { e.pos.x = x0; if (e.vel.x < 0) e.vel.x = 0; } else if (e.pos.x > x1) { e.pos.x = x1; if (e.vel.x > 0) e.vel.x = 0; }
   if (e.pos.z < z0) { e.pos.z = z0; if (e.vel.z < 0) e.vel.z = 0; } else if (e.pos.z > z1) { e.pos.z = z1; if (e.vel.z > 0) e.vel.z = 0; }
-  if (e.pos.y > 40) { e.pos.y = 40; if (e.vel.y > 0) e.vel.y = 0; }
+  const cy = mapInfo.huge ? 62 : 40; if (e.pos.y > cy) { e.pos.y = cy; if (e.vel.y > 0) e.vel.y = 0; }
 }
 function botRange(w) {
   switch (w.id) {
@@ -523,45 +525,12 @@ const mf = new THREE.Group(); vmScene.add(mf);
 }
 const ARM = {};
 {
-  // gloved hands built finger by finger: each finger is three rounded segments curled round the grip, fingertips bare
-  const up = new THREE.CylinderGeometry(.046, .055, 1, 16, 1); up.translate(0, .5, 0);
-  const fo = new THREE.CylinderGeometry(.033, .049, 1, 18, 1); fo.translate(0, .5, 0);
-  const elb = new THREE.SphereGeometry(.05, 16, 12);
-  const seg = (g, a, b, r0, r1, m) => { // tapered capsule from a to b
-    const A = new V3(...a), D = new V3(...b).sub(A), L = D.length(), q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), D.clone().normalize());
-    const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, L, 12, 1), m); c.position.copy(A).addScaledVector(D, .5); c.quaternion.copy(q); g.add(c);
-    const e = new THREE.Mesh(new THREE.SphereGeometry(r1, 12, 9), m); e.position.set(...b); g.add(e);
-    const e0 = new THREE.Mesh(new THREE.SphereGeometry(r0, 12, 9), m); e0.position.copy(A); g.add(e0);
-  };
-  const slab = (g, x, y, z, sx, sy, sz, m, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), m), p = o.geometry.attributes.position; // superellipsoid: a soft-edged block
-    for (let i = 0; i < p.count; i++) { const v = new V3().fromBufferAttribute(p, i), k = Math.pow(v.x ** 4 + v.y ** 4 + v.z ** 4, -.25); p.setXYZ(i, v.x * k * sx, v.y * k * sy, v.z * k * sz); } o.geometry.computeVertexNormals(); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
-  const finger = (g, pts, r) => { seg(g, pts[0], pts[1], r, r * .97, M.glove); const a = new V3(...pts[1]), b = new V3(...pts[2]), k = a.clone().lerp(b, .5).toArray(); seg(g, pts[1], k, r * .99, r * .98, M.glove); seg(g, k, pts[2], r * .9, r * .86, M.skin); seg(g, pts[2], pts[3], r * .86, r * .74, M.skin); };
-  const side = left => {
-    const s = { up: new THREE.Mesh(up, M.sleeve), fo: new THREE.Mesh(fo, M.sleeve), el: new THREE.Mesh(elb, M.sleeve), cuff: new THREE.Group(), hand: new THREE.Group() };
-    // cuff: rolled sleeve edge, glove strap; a watch on the left
-    for (const [y, r, h, m] of [[-.02, .0385, .022, M.sleeve], [-.006, .0355, .014, M.cuff], [.012, .0315, .026, M.glove], [.014, .0328, .011, M.knuckle]]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(r * .97, r, h, 18), m); c.position.y = y; s.cuff.add(c); }
-    for (const [y, r] of [[-.075, .0405], [-.12, .043], [-.17, .0455]]) { const f = new THREE.Mesh(new THREE.TorusGeometry(r, .0035, 6, 20), M.sleeve); f.rotation.x = Math.PI / 2 + rand(-.12, .12); f.position.y = y; s.cuff.add(f); }
-    if (left) { const wt = new THREE.Mesh(new THREE.CylinderGeometry(.015, .016, .008, 18), M.watch); wt.position.set(0, -.045, -.043); wt.rotation.x = Math.PI / 2; s.cuff.add(wt); const wb = new THREE.Mesh(new THREE.TorusGeometry(.0405, .005, 6, 20), M.watch); wb.scale.z = 2; wb.rotation.x = Math.PI / 2; wb.position.y = -.045; s.cuff.add(wb); const wf = new THREE.Mesh(new THREE.CircleGeometry(.0115, 16), M.glowT); wf.position.set(0, -.045, -.0475); wf.rotation.y = Math.PI; s.cuff.add(wf); }
-    mergeStatic(s.cuff);
-    const inner = new THREE.Group();
-    if (!left) {
-      // right: wrapped round a pistol grip, index finger reaching the trigger
-      slab(inner, .036, -.008, .016, .0165, .046, .037, M.glove, 0, 0, -.08); slab(inner, .02, -.02, .045, .024, .036, .016, M.glove);
-      seg(inner, [.03, -.03, .042], [.031, -.06, .074], .027, .028, M.glove);
-      for (let i = 1; i < 4; i++) { const y = .034 - i * .0235, k = 1 - (i - 1) * .05; finger(inner, [[.041, y + .002, -.012], [.033 * k + .003, y, -.048], [-.014, y - .002, -.05], [-.033, y - .003, -.022]], .0112 - i * .0004); slab(inner, .049, y + .002, -.012, .0065, .0095, .012, M.knuckle); }
-      finger(inner, [[.041, .034, -.012], [.036, .037, -.046], [.016, .034, -.072], [-.004, .031, -.074]], .011); slab(inner, .049, .034, -.012, .0065, .0095, .012, M.knuckle);
-      seg(inner, [.022, .036, .036], [-.012, .052, .03], .0145, .0132, M.glove); seg(inner, [-.012, .052, .03], [-.032, .05, .008], .0128, .0118, M.skin); seg(inner, [-.032, .05, .008], [-.036, .043, -.016], .0116, .0098, M.skin);
-    } else {
-      // left: palm under the handguard, fingers up the far side, thumb along the near side
-      slab(inner, -.004, -.013, .004, .038, .0145, .043, M.glove, 0, 0, -.06); slab(inner, -.026, -.012, .028, .018, .016, .022, M.glove);
-      seg(inner, [-.018, -.02, .03], [-.03, -.076, .046], .0265, .028, M.glove);
-      for (let i = 0; i < 4; i++) { const z = -.037 + i * .0232, k = i === 3 ? .82 : 1; finger(inner, [[.022, -.013, z], [.049, .002, z - .003], [.055, .03 * k, z - .006], [.044, .052 * k, z - .01]], .0112 - (i === 3 ? .0012 : 0)); slab(inner, .03, -.022, z, .011, .006, .009, M.knuckle, 0, 0, .5); }
-      seg(inner, [-.034, -.008, .014], [-.052, .012, -.002], .0145, .013, M.glove); seg(inner, [-.052, .012, -.002], [-.053, .034, -.02], .0126, .0116, M.skin); seg(inner, [-.053, .034, -.02], [-.048, .046, -.042], .0114, .0096, M.skin);
-      s.inner = inner;
-    }
-    mergeStatic(inner); s.hand.add(inner);
-    s.wrist = left ? new V3(-.03, -.078, .045) : new V3(.031, -.06, .074);
-    for (const o of [s.up, s.fo, s.el, s.cuff, s.hand]) { vmScene.add(o); o.traverse(x => x.frustumCulled = false); }
+  // one solid block per arm: sleeve at the back, bare fist end at the front, no separate hand
+  const bev = (y0, y1) => { const w = .041, e = .006, sh = new THREE.Shape(); sh.moveTo(-w + e, -w); sh.lineTo(w - e, -w); sh.lineTo(w, -w + e); sh.lineTo(w, w - e); sh.lineTo(w - e, w); sh.lineTo(-w + e, w); sh.lineTo(-w, w - e); sh.lineTo(-w, -w + e); const g = new THREE.ExtrudeGeometry(sh, { depth: y1 - y0, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, y0, 0); return g; };
+  const side = () => {
+    const s = { box: new THREE.Group(), hand: new THREE.Group() };
+    s.sl = new THREE.Mesh(bev(0, 1), M.sleeve); s.sk = new THREE.Mesh(bev(0, 1), M.skin); s.box.add(s.sl, s.sk);
+    for (const o of [s.box, s.hand]) { vmScene.add(o); o.traverse(x => x.frustumCulled = false); }
     return s;
   };
   ARM.R = side(false); ARM.L = side(true);
@@ -573,16 +542,11 @@ const vmGuard = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.ring, color:
 vmGuard.position.set(-.02, -.03, -.5); vmGuard.scale.setScalar(.55); vmGuard.visible = false; vmScene.add(vmGuard);
 const FSH_R = new V3(.2, -.31, .16), FSH_L = new V3(-.21, -.32, .13), FPOLE_R = new V3(.75, -1, .2).normalize(), FPOLE_L = new V3(-.6, -1, .1).normalize();
 const _fe = new V3(), _fw = new V3(), _fd = new V3();
+const FIST = .17;
 function placeFPArm(A, sh, pole, show) {
-  for (const k of ['up', 'fo', 'el', 'cuff', 'hand']) A[k].visible = show;
-  if (!show) return;
-  A.hand.updateMatrixWorld(true);
-  _fw.copy(A.wrist).applyMatrix4(A.hand.matrixWorld);
-  // arms stretch a little rather than leaving a gap when the weapon is pushed far forward
-  const reach = _fw.distanceTo(sh), k = Math.max(1, reach / (.59 * .97));
-  ik2(sh, _fw, .3 * k, .29 * k, pole, _fe);
-  placeArm(A.up, sh, _fe); placeArm(A.fo, _fe, _fw); A.el.position.copy(_fe);
-  A.cuff.position.copy(_fw); _fd.subVectors(_fw, _fe).normalize(); A.cuff.quaternion.setFromUnitVectors(_up, _fd);
+  A.box.visible = show; if (!show) return;
+  A.hand.updateMatrixWorld(true); _fw.setFromMatrixPosition(A.hand.matrixWorld); _fd.subVectors(_fw, sh); const L = _fd.length() + .035; _fd.normalize();
+  A.box.position.copy(sh); A.box.quaternion.setFromUnitVectors(_up, _fd); A.sl.scale.y = L - FIST; A.sk.position.y = L - FIST; A.sk.scale.y = FIST;
 }
 const shells = [];
 {
@@ -605,11 +569,11 @@ function updateShells(dt) { for (const s of shells) { if (s.life <= 0) { s.m.vis
 
 // ================= GAME / PLAYER / INPUT STATE =================
 const MODES = {
-  duel: { name: '라운드 대결', en: 'DUEL', desc: '라운드제 섬멸전. 5라운드 선승, 라운드 사이 장비 변경.', team: true, rounds: true },
-  tdm: { name: '팀 데스매치', en: 'TDM', desc: '팀 대 팀, 죽으면 부활. 목표 처치 수를 먼저 채우면 승리.', team: true, respawn: true },
-  ffa: { name: '개인전', en: 'FFA', desc: '모두가 적. 가장 먼저 15킬을 달성하면 승리.', respawn: true },
-  gungame: { name: '건게임', en: 'GUN GAME', desc: '처치할 때마다 다음 무기로. 마지막 칼 처치로 승리.', respawn: true },
-  online: { name: '온라인', en: 'ONLINE', desc: '친구와 함께하는 온라인 개인전', respawn: true, hidden: true },
+  duel: { name: '라운드 대결', en: 'DUEL', desc: '5라운드 선승', team: true, rounds: true },
+  tdm: { name: '팀 데스매치', en: 'TDM', desc: '목표 처치 수를 먼저', team: true, respawn: true },
+  ffa: { name: '개인전', en: 'FFA', desc: '먼저 15킬', respawn: true },
+  gungame: { name: '건게임', en: 'GUN GAME', desc: '처치마다 다음 무기로', respawn: true },
+  online: { name: '온라인', en: 'ONLINE', desc: '온라인 개인전', respawn: true, hidden: true },
 };
 const WIN = 5, ROUND_TIME = 100, MATCH_TIME = 300, LOADOUT_TIME = 15, RESPAWN_T = 3;
 const game = { state: 'boot', paused: false, menuOpen: false, mode: 'duel', modeSel: 'duel', size: 1, diff: 'normal', mapSel: 0, map: 0, score: [0, 0], teamKills: [0, 0], round: 1, t: 0, clock: ROUND_TIME, count: 0, target: 0, matchOver: false, winner: null };
@@ -659,9 +623,10 @@ const cur = () => kit[wc.slot] || kit[0];
 let now = 0;
 // viewmodel spring (gives reloads and impacts a snappy, weighty settle)
 const vs = { p: new V3(), pv: new V3(), r: new V3(), rv: new V3() };
-const IMP = { magOut: [0, -.012, .004, -.07, .01, .05], magIn: [0, .02, -.012, .2, .02, -.1], boltBack: [0, 0, .022, .06, -.05, .12], boltFwd: [0, .004, -.024, -.1, .04, -.12], slideRel: [0, .012, .02, .14, 0, -.06], cylOut: [-.006, 0, 0, 0, 0, .22], cylIn: [.006, .012, 0, .12, 0, -.24], breakOpen: [0, -.012, 0, -.16, 0, 0], breakClose: [0, .016, 0, .22, 0, .04], shellIn: [0, .008, -.008, .07, 0, 0], pump: [0, 0, .022, .07, 0, 0], speedload: [0, .01, 0, .08, 0, .06], eject: [0, .014, 0, -.14, 0, 0], equip: [0, .025, 0, .16, 0, .04], boltUp: [0, 0, 0, 0, 0, .1], boltDown: [0, -.004, 0, 0, 0, -.12], land: [0, -.03, 0, -.1, 0, 0], jump: [0, -.015, 0, .06, 0, 0], done: [0, .012, -.006, .1, 0, 0] };
+const IMP = { magOut: [0, -.012, .004, -.07, .01, .05], magIn: [0, .03, -.012, .26, .02, -.12], magTap: [0, .02, 0, .14, -.02, -.06], boltBack: [0, 0, .022, .06, -.05, .12], boltFwd: [0, .004, -.024, -.1, .04, -.12], slideRel: [0, .012, .02, .14, 0, -.06], cylOut: [-.006, 0, 0, 0, 0, .22], cylIn: [.006, .012, 0, .12, 0, -.24], breakOpen: [0, -.012, 0, -.16, 0, 0], breakClose: [0, .016, 0, .22, 0, .04], shellIn: [0, .008, -.008, .07, 0, 0], pump: [0, 0, .022, .07, 0, 0], speedload: [0, .01, 0, .08, 0, .06], eject: [0, .014, 0, -.14, 0, 0], equip: [0, .025, 0, .16, 0, .04], boltUp: [0, 0, 0, 0, 0, .1], boltDown: [0, -.004, 0, 0, 0, -.12], land: [0, -.03, 0, -.1, 0, 0], jump: [0, -.015, 0, .06, 0, 0], done: [0, .012, -.006, .1, 0, 0] };
 function vmImpulse(a, k = 1) { if (!a) return; const f = 24 * k; vs.pv.x += a[0] * f; vs.pv.y += a[1] * f; vs.pv.z += a[2] * f; vs.rv.x += a[3] * f; vs.rv.y += a[4] * f; vs.rv.z += a[5] * f; }
-function sfx(name) { S[name](); vmImpulse(IMP[name]); }
+const CAMK = { magOut: [-.05, .1], magIn: [.16, -.12], magTap: [.08, .05], boltBack: [-.05, -.12], boltFwd: [.1, .08], slideRel: [.12, -.06], cylIn: [.1, .1], breakClose: [.12, 0], shellIn: [.05, 0], speedload: [.06, 0] }; // the view takes the knock too
+function sfx(name) { if (name === 'magTap') S.click(900, .5, .045); else S[name](); vmImpulse(IMP[name], 1.25); const c = CAMK[name]; if (c) { wc.vck += c[0]; wc.vcr += c[1]; } }
 function hideAllModels() { for (const w of WD) w.m.root.visible = false; for (const w of WD) if (w.m.P.trail && w.m.P.trail.parent) w.m.P.trail.parent.remove(w.m.P.trail); }
 function stopSaw() { wc.sawOn = false; S.sawStop(); }
 function stopFlame() { if (wc.flameOn) { wc.flameOn = false; S.flameStop(); } }
@@ -790,7 +755,7 @@ function fireIceRay(w) {
   const L = Math.min(muz.distanceTo(h.p), 30), ax = h.p.clone().sub(muz).normalize();
   for (let i = 0; i < 12; i++) spark(muz.clone().addScaledVector(ax, rand(0, L)), new V3(rand(-1, 1), rand(-.2, 1), rand(-1, 1)), 0xcff6ff, .45, 2);
   worldFlash(muz, 0x9fe8ff, 4, .1, 6);
-  if (h.bot) { damageBot(h.bot, 8, false, w, h.p); freezeEnt(h.bot, 5); }
+  if (h.bot) { damageBot(h.bot, 8, false, w, h.p); freezeEnt(h.bot, 5 * rk(w)); }
   else if (h.n) { puff(h.p.clone().addScaledVector(h.n, .05), new V3(), .3, 1.1, .6, .6, 0xbfeeff, true, TX.ring); burst(h.p, 10, h.n, 3, 0xdff8ff, .5); }
 }
 // rot seed: a weapon with the seed planted hits 1.2x and slows what it hits (0.8x speed for 5 s)
@@ -800,6 +765,7 @@ function rotTrail(a, b, main = true) {
   const d = b.clone().sub(a), L = d.length(); if (L < .5) return; d.multiplyScalar(1 / L); const n = Math.min(16, Math.ceil(Math.min(L, 40) / 1.3)), st = Math.min(L, 40) / n;
   for (let i = 0; i < n; i++) { const p = a.clone().addScaledVector(d, (i + Math.random()) * st); spark(p, new V3(rand(-.25, .25), rand(-.1, .3), rand(-.25, .25)), i % 3 ? 0x7be01a : 0xc8ff5a, rand(.35, .8), 2.6, 1); if (i % 4 === 1) puff(p, new V3(0, -.12, 0), .1, .42, .7, .32, 0x6fae22); }
 }
+const rk = w => isRotW(w) ? 1.2 : 1; // everything a rotted item does is 1.2x: damage, blast, duration, healing, lift, handling
 const isRotW = w => !!(w && w.id && shop && shop.isRot && shop.isRot(w.id));
 const rotSlow = e => (e && e.rotUntil > now ? .8 : 1);
 function fireHitscan(w) {
@@ -827,10 +793,10 @@ function fireHitscan(w) {
 }
 // recoil is applied straight to the aim (no smoothing / auto-return → no screen inertia)
 function doRecoil(w) {
-  const m = wc.ads > .5 ? .7 : 1;
+  const m = (wc.ads > .5 ? .7 : 1) / rk(w);
   player.pitch = clamp(player.pitch + w.recoil * m, -1.55, 1.55);
   player.yaw += (Math.random() - .5) * 2 * w.recoilYaw * m;
-  wc.vkz += w.kick * 28 * (wc.ads > .5 ? .55 : 1); wc.vkr += w.kickR * 28 * (wc.ads > .5 ? .45 : 1);
+  wc.vkz += w.kick / rk(w) * 28 * (wc.ads > .5 ? .55 : 1); wc.vkr += w.kickR * 28 * (wc.ads > .5 ? .45 : 1);
   wc.bloom = Math.min(wc.bloom + (w.bloom || 0), w.maxBloom || .05);
   shake = Math.max(shake, w.type === 'rocket' ? .25 : w.type === 'bolt' ? .16 : .03);
   // visual camera punch that springs back (on top of the real aim kick) + a meaty viewmodel jolt
@@ -874,7 +840,7 @@ function fireRocket(w) {
   const d = coneDir(spreadNow());
   const chk = rayMap(_o, d, 1.0);
   w.m.P.rocket.visible = false; S.launch(); muzzleFx(w, 1.3);
-  if (chk) { explode(chk.p.clone().addScaledVector(chk.n, .1), chk.n, ROCKET_BLAST); return; } // point blank (against a wall) → instant blast
+  if (chk) { explode(chk.p.clone().addScaledVector(chk.n, .1), chk.n, rotBlast(ROCKET_BLAST, isRotW(cur()))); return; } // point blank (against a wall) → instant blast
   const start = _o.clone().addScaledVector(d, .6).addScaledVector(_r, .12).addScaledVector(_u, -.08);
   spawnProj('rocket', start, d.multiplyScalar(40), { life: 6 });
   const back = _o.clone().addScaledVector(_f, -.4).addScaledVector(_r, .2);
@@ -947,11 +913,11 @@ function updateWeapon(dt) {
   if (wc.state === 'reload') {
     if (w.type === 'pump') updateShotgunReload(w, dt);
     else {
-      const prev = wc.reloadP; wc.reloadP = Math.min(1, wc.reloadP + dt * SB('reload') / (w.reload * (wc.tac ? .85 : 1)));
+      const prev = wc.reloadP; wc.reloadP = Math.min(1, wc.reloadP + dt * SB('reload') * rk(w) / (w.reload * (wc.tac ? .85 : 1)));
       if (w.events) for (const [t, s] of w.events) if (prev < t && wc.reloadP >= t) {
         if (wc.tac && (s === 'boltBack' || s === 'boltFwd' || s === 'slideRel')) continue;
         sfx(s); if (s === 'eject') revolverEject(w);
-        if (s === 'magOut' && !wc.tac) S.magDrop();
+        if (s === 'magOut') { if (!wc.tac) S.magDrop(); if (w.id === 'dual') { dropMag(w.m.P.R.mag, new V3(.12, -.5, 0)); dropMag(w.m.P.L.mag, new V3(-.12, -.5, 0)); } else dropMag(w.m.P.mag, w.type === 'bolt' ? new V3(-.3, -.7, .1) : undefined); }
       }
       if (w.type === 'bolt') for (const [t, s] of [[.6, 'boltUp'], [.68, 'boltBack'], [.8, 'boltFwd'], [.9, 'boltDown']]) if (prev < t && wc.reloadP >= t) sfx(s);
       if (w.id === 'shorty' && prev < .26 && wc.reloadP >= .26) { ejectShell(w, 'red'); ejectShell(w, 'red'); }
@@ -1110,7 +1076,7 @@ function meleeHit(w) {
     }
     if (w.id === 'fists') S.punch(); else if (w.id === 'hammer') S.smash(); else if (w.id === 'bat') S.wood(); else if (w.type !== 'saw') S.stab();
     burst(p, w.type === 'saw' ? 6 : 16, null, w.type === 'saw' ? 5 : 6, w.type === 'saw' ? 0xffd070 : 0xff7050, .4);
-    if (w.knock) { const f = new V3(_f.x, 0, _f.z).normalize(); best.vel.addScaledVector(f, w.knock); best.vel.y += w.lift || 5; best.onGround = false; shake = Math.max(shake, .2); }
+    if (w.knock) { const f = new V3(_f.x, 0, _f.z).normalize(); best.vel.addScaledVector(f, w.knock * rk(w)); best.vel.y += w.lift || 5; best.onGround = false; shake = Math.max(shake, .2); }
     if (w.type !== 'saw') { shake = Math.max(shake, .1); vmImpulse([0, 0, .02, -.12, 0, 0]); }
     return true;
   }
@@ -1190,8 +1156,8 @@ function updateQuick(w, dt, canAct) {
 function useUtil(w) {
   if (w.ammo <= 0) return;
   w.ammo--; updateAmmoUI(true);
-  if (w.util === 'medkit') { player.hp = Math.min(admMaxHp(), player.hp + w.heal * SB('heal')); updateHP(); S.heal(); healT = .6; return; }
-  if (w.util === 'horn') { player.buffT = 6; S.horn(); message('전쟁의 뿔', '6초간 이동 속도 증가', 1.2); return; }
+  if (w.util === 'medkit') { player.hp = Math.min(admMaxHp(), player.hp + w.heal * rk(w) * SB('heal')); updateHP(); S.heal(); healT = .6; return; }
+  if (w.util === 'horn') { player.buffT = 6 * rk(w); player.buffK = 1 + .35 * rk(w); S.horn(); message('전쟁의 뿔', '', 1); return; }
   if (w.util === 'iceray') { fireIceRay(w); return; }
   aimBasis();
   const speeds = { grenade: 18, flash: 20, smoke: 18, molotov: 17, c4: 15, mine: 9, pad: 9 };
@@ -1207,14 +1173,14 @@ function detonateC4() {
   const q = wc.c4; wc.c4 = null; updateAmmoUI(true);
   if (!q) return;
   const i = projs.indexOf(q); if (i >= 0) projs.splice(i, 1); scene.remove(q.g);
-  explode(q.p.clone(), q.n || new V3(0, 1, 0), C4_BLAST);
+  explode(q.p.clone(), q.n || new V3(0, 1, 0), rotBlast(C4_BLAST, q.rot));
 }
 
 // ================= PROJECTILES / AREAS =================
-const ROCKET_BLAST = { dmg: 72, r: 5.5, knock: 11, self: 22, name: 'RPG' };
-const GRENADE_BLAST = { dmg: 62, r: 5, knock: 8, self: 30, name: '수류탄' };
+const ROCKET_BLAST = { dmg: 80, r: 5.5, knock: 11, self: 22, name: 'RPG' };
+const GRENADE_BLAST = { dmg: 74, r: 5, knock: 8, self: 30, name: '수류탄' };
 const C4_BLAST = { dmg: 85, r: 6, knock: 14, self: 30, name: 'C4', big: 1.2 };
-const MINE_BLAST = { dmg: 58, r: 3.5, knock: 8, self: 25, name: '지뢰' };
+const MINE_BLAST = { dmg: 72, r: 3.5, knock: 8, self: 25, name: '지뢰' };
 const PDEF = { rocket: { g: 0 }, arrow: { g: 9.8 }, bolt: { g: 3 }, flare: { g: 7 }, dagger: { g: 5 }, pebble: { g: 9.8 }, grenade: { g: 14 }, flash: { g: 14 }, smoke: { g: 14 }, molotov: { g: 14 }, c4: { g: 14 }, mine: { g: 16 }, pad: { g: 16 } };
 const projs = [], areas = [], pads = [];
 const _z = new V3(0, 0, -1), _y = new V3(0, 1, 0);
@@ -1224,12 +1190,12 @@ function flareModel() {
 }
 function spawnProj(type, p, v, extra = {}) {
   let g;
-  if (type === 'rocket') g = rocketModel();
+  const mine = shop && !(extra && extra.owner && extra.owner !== player);
+  if (type === 'rocket') g = mine ? shop.thrown('rp', rocketModel) : rocketModel();
   else if (type === 'arrow') { g = new THREE.Group(); arrowModel(g).position.z = .38; }
   else if (type === 'bolt') { g = new THREE.Group(); const a = arrowModel(g); a.scale.setScalar(.6); a.position.z = .22; }
   else if (type === 'flare') g = flareModel();
-  else g = thrownModel(type === 'dagger' ? 'dagger' : type);
-  if (shop && !(extra && extra.owner && extra.owner !== player)) shop.dressThrown(type === 'dagger' ? 'daggers' : type, g);
+  else g = mine && byId[type === 'dagger' ? 'daggers' : type] ? shop.thrown(type === 'dagger' ? 'daggers' : type, () => thrownModel(type)) : thrownModel(type);
   g.position.copy(p); scene.add(g);
   const q = Object.assign({ type, g, p: p.clone(), v: v.clone(), life: 8, age: 0, bounces: 0, stuck: false, rest: false, n: null, trail: 0, armT: 0, beep: 0, owner: player }, extra);
   if (q.owner === player && ROT_P.has(type) && isRotW(cur())) { q.rot = true; S.rotFire(null, .9); rotKick(cur().m.root); }
@@ -1242,21 +1208,23 @@ function clearWorldObjects() {
   areas.length = 0;
   for (const d of decals) d.visible = false;
 }
-const ROT_P = new Set(['arrow', 'bolt', 'pebble', 'flare', 'dagger', 'rocket']);
+const ROT_P = new Set(['arrow', 'bolt', 'pebble', 'flare', 'dagger', 'rocket', 'grenade', 'flash', 'smoke', 'molotov', 'c4', 'mine', 'pad']);
+// a blast config, stronger when the thing that blew up was rotted
+const rotBlast = (c, rot) => rot ? { ...c, r: c.r * 1.1, knock: c.knock * 1.2, rot: true } : c;
 function reflect(v, n, rest, fric = .8) { const dn = v.dot(n); v.addScaledVector(n, -(1 + rest) * dn); const vn = n.clone().multiplyScalar(v.dot(n)); const vt = v.clone().sub(vn).multiplyScalar(fric); v.copy(vt.add(vn)); }
 function updateProjs(dt) {
   for (let i = projs.length - 1; i >= 0; i--) {
     const q = projs[i]; q.age += dt; q.life -= dt;
-    if (q.type === 'grenade' && q.age >= 2.2) { explode(q.p.clone().add(new V3(0, .1, 0)), q.rest ? new V3(0, 1, 0) : null, { ...GRENADE_BLAST, owner: q.owner }); removeProj(i); continue; }
-    if (q.type === 'flash' && q.age >= 1.5) { flashBurst(q.p.clone().add(new V3(0, .15, 0)), q.owner); removeProj(i); continue; }
-    if (q.type === 'smoke' && q.age >= 1.5) { makeSmoke(q.p.clone()); removeProj(i); continue; }
-    if (q.life <= 0) { if (q.type === 'rocket') explode(q.p.clone(), null, { ...ROCKET_BLAST, owner: q.owner }); removeProj(i); continue; }
+    if (q.type === 'grenade' && q.age >= 2.2) { explode(q.p.clone().add(new V3(0, .1, 0)), q.rest ? new V3(0, 1, 0) : null, { ...rotBlast(GRENADE_BLAST, q.rot), owner: q.owner }); removeProj(i); continue; }
+    if (q.type === 'flash' && q.age >= 1.5) { flashBurst(q.p.clone().add(new V3(0, .15, 0)), q.owner, q.rot ? 1.2 : 1); removeProj(i); continue; }
+    if (q.type === 'smoke' && q.age >= 1.5) { makeSmoke(q.p.clone(), q.rot ? 1.2 : 1); removeProj(i); continue; }
+    if (q.life <= 0) { if (q.type === 'rocket') explode(q.p.clone(), null, { ...rotBlast(ROCKET_BLAST, q.rot), owner: q.owner }); removeProj(i); continue; }
     if (q.stuck || q.rest) {
       if (q.type === 'c4') { q.beep -= dt; if (q.beep <= 0) { q.beep = 1; S.c4beep(q.p); } }
       if (q.type === 'mine') {
         q.armT -= dt;
         if (q.armT <= 0 && !q.armed) { q.armed = true; S.mineArm(q.p); }
-        if (q.armed) for (const b of enemiesOf(q.owner)) if (Math.hypot(b.pos.x - q.p.x, b.pos.z - q.p.z) < 1.5 && Math.abs(b.pos.y - q.p.y) < 1.2) { explode(q.p.clone().add(new V3(0, .2, 0)), new V3(0, 1, 0), { ...MINE_BLAST, owner: q.owner }); removeProj(i); break; }
+        if (q.armed) for (const b of enemiesOf(q.owner)) if (Math.hypot(b.pos.x - q.p.x, b.pos.z - q.p.z) < 1.5 && Math.abs(b.pos.y - q.p.y) < 1.2) { explode(q.p.clone().add(new V3(0, .2, 0)), new V3(0, 1, 0), { ...rotBlast(MINE_BLAST, q.rot), owner: q.owner }); removeProj(i); break; }
       }
       continue;
     }
@@ -1280,7 +1248,7 @@ function updateProjs(dt) {
 }
 function onImpact(q, i, hp, n, bot, hb, dir) {
   switch (q.type) {
-    case 'rocket': explode(bot ? hp : hp.clone().addScaledVector(n, .15), bot ? null : n, { ...ROCKET_BLAST, direct: bot, owner: q.owner }); removeProj(i); return;
+    case 'rocket': explode(bot ? hp : hp.clone().addScaledVector(n, .15), bot ? null : n, { ...rotBlast(ROCKET_BLAST, q.rot), direct: bot, owner: q.owner }); removeProj(i); return;
     case 'arrow': case 'dagger': case 'bolt':
       if (bot) { hurt(bot, q.dmg * (hb.head ? q.head : 1), q.owner, { head: hb.head, w: q.src, p: hp }); burst(hp, 8, null, 4, 0xffb050, .3); if (q.type === 'dagger') S.stab(); removeProj(i); return; }
       q.g.position.copy(hp).addScaledVector(dir, q.type === 'arrow' ? -.3 : q.type === 'bolt' ? -.15 : -.05); q.g.quaternion.setFromUnitVectors(_z, dir); q.stuck = true; q.life = 5; q.p.copy(hp);
@@ -1293,11 +1261,11 @@ function onImpact(q, i, hp, n, bot, hb, dir) {
       if (bot) { hurt(bot, q.dmg * (hb.head ? q.head : 1) * Math.max(.55, 1 - .06 * q.bounces), q.owner, { head: hb.head, w: q.src, p: hp }); burst(hp, 6, null, 3, 0xc8c0b0, .3); removeProj(i); return; }
       q.bounces++; if (q.bounces > 7) { burst(hp, 6, n, 3, 0xc8c0b0, .3); removeProj(i); return; }
       reflect(q.v, n, .8, .95); q.p.copy(hp).addScaledVector(n, .04); S.bounce(hp); burst(hp, 4, n, 3, 0xd0c8b8, .2); return;
-    case 'molotov': igniteAt(hp, n, q.owner); removeProj(i); return;
+    case 'molotov': igniteAt(hp, n, q.owner, q.rot ? 1.2 : 1); removeProj(i); return;
     case 'c4':
       q.stuck = true; q.p.copy(hp).addScaledVector(n, .03); q.n = n.clone(); q.v.set(0, 0, 0); q.g.position.copy(q.p); q.g.quaternion.setFromUnitVectors(_y, n); S.click(1500, .6, .05, 0, hp); return;
     case 'mine': case 'pad':
-      if (q.type === 'pad' && !bot) { makePad(hp, false, n); removeProj(i); return; }
+      if (q.type === 'pad' && !bot) { makePad(hp, false, n, q.rot ? 1.2 : 1); removeProj(i); return; }
       if (n.y > .6 && !bot) {
         q.rest = true; q.p.copy(hp); q.g.position.copy(hp); q.g.rotation.set(0, rand(0, TAU), 0); q.armT = .9; S.click(1200, .6, .05, 0, hp); return;
       }
@@ -1317,7 +1285,7 @@ function explode(p, n, cfg) {
   burst(p, 70, n, 14, 0xffa040, .8, 12); burst(p, 30, n, 7, 0xff5020, .5, 6);
   if (n) decal(p.clone().addScaledVector(n, -.15), n, n.y > .5 ? 3.2 : 2.4, scMat);
   const owner = cfg.owner || player, mul = owner === player || owner.net ? 1 : DIFF[game.diff].dmg;
-  if (game.mode === 'online' && owner === player && !cfg.remote) netSend({ t: 'boom', p: [p.x, p.y, p.z], n: cfg.name, r: isRotW(WD.find(w => w.name === cfg.name)) ? 1 : 0 });
+  if (game.mode === 'online' && owner === player && !cfg.remote) netSend({ t: 'boom', p: [p.x, p.y, p.z], n: cfg.name, r: cfg.rot ? 1 : 0 });
   // online: each player's own client computes the splash it takes (from the 'boom' message), so no double hits
   if (!cfg.remote && !(game.mode === 'online' && owner === player)) for (const b of enemiesOf(owner)) {
     if (b === player) continue;
@@ -1334,7 +1302,12 @@ function explode(p, n, cfg) {
       if (owner === player) {
         // your own blast = launch pad: strong, predictable flight (rocket / C4 / grenade jumps)
         const kk = .5 + .5 * k;
-        player.vel.addScaledVector(dir, cfg.knock * 2 * kk + 4); player.vel.y += 9 * kk;
+        // the push goes where you are steering (or already moving), so a forward rocket jump really flies forward
+        const F = cfg.knock * 2 * kk + 4, kd = input.keys, fz = (kd.KeyW ? 1 : 0) - (kd.KeyS ? 1 : 0), fx = (kd.KeyD ? 1 : 0) - (kd.KeyA ? 1 : 0), sy = Math.sin(player.yaw), cy = Math.cos(player.yaw), hv = Math.hypot(player.vel.x, player.vel.z);
+        let wx = -sy * fz + cy * fx, wz = -cy * fz - sy * fx, wl = Math.hypot(wx, wz); if (!wl && hv > 3) { wx = player.vel.x; wz = player.vel.z; wl = hv; }
+        if (wl) { wx /= wl; wz /= wl; const keep = Math.max(0, player.vel.x * wx + player.vel.z * wz), H = keep + Math.max(10, F * .72); player.vel.x = wx * H; player.vel.z = wz * H; player.vel.y += F * dir.y; }
+        else player.vel.addScaledVector(dir, F);
+        player.vel.y += 9 * kk;
         player.vel.y = Math.min(player.vel.y, 27); player.airLock = .4;
       } else { player.vel.addScaledVector(dir, cfg.knock * k + 2); player.vel.y += 3 * k; player.airLock = .25; }
       player.onGround = false;
@@ -1343,13 +1316,13 @@ function explode(p, n, cfg) {
     } else if (cfg.direct === player && owner !== player) hurt(player, cfg.dmg * mul, owner, { name: cfg.name, from: p });
   }
 }
-function flashBurst(p, owner = player) {
+function flashBurst(p, owner = player, rk = 1) {
   S.flashbang(p); worldFlash(p, 0xffffff, 250, .3, 30);
   puff(p, new V3(), .4, 7, .35, 1, 0xffffff, true, TX.dot); burst(p, 40, null, 10, 0xffffff, .4);
   for (const b of enemiesOf(owner)) {
     if (b === player) continue;
     const e = new V3(b.pos.x, b.pos.y + 1.55, b.pos.z), d = e.distanceTo(p); if (d > 30) continue;
-    if (!rayMap(p, e.clone().sub(p).normalize(), d)) b.blind = Math.max(b.blind, 4.2 * (1 - d / 36));
+    if (!rayMap(p, e.clone().sub(p).normalize(), d)) b.blind = Math.max(b.blind, 4.2 * rk * (1 - d / 36));
   }
   aimBasis();
   const d = _o.distanceTo(p);
@@ -1358,23 +1331,23 @@ function flashBurst(p, owner = player) {
     if (!rayMap(_o, to, d - .2)) { const k = (to.dot(_f) > .3 ? 1 : .3) * (1 - d / 32); player.flashT = Math.max(player.flashT, 3.2 * k); if (k > .2) S.ring(k); }
   }
 }
-function makeSmoke(p) { S.hiss(p); areas.push({ kind: 'smoke', p: p.clone(), r: 4.6, life: 10, max: 10, t: 0 }); for (let i = 0; i < 10; i++) puff(p.clone().add(new V3(rand(-1, 1), rand(.2, 1), rand(-1, 1))), new V3(rand(-3, 3), rand(.5, 2), rand(-3, 3)), 1, 4.5, 3, .9, 0xdfe2e4); }
-function igniteAt(p, n, owner = player) {
+function makeSmoke(p, rk = 1) { S.hiss(p); areas.push({ kind: 'smoke', p: p.clone(), r: 4.6, life: 10 * rk, max: 10 * rk, t: 0 }); for (let i = 0; i < 10; i++) puff(p.clone().add(new V3(rand(-1, 1), rand(.2, 1), rand(-1, 1))), new V3(rand(-3, 3), rand(.5, 2), rand(-3, 3)), 1, 4.5, 3, .9, 0xdfe2e4); }
+function igniteAt(p, n, owner = player, rk = 1) {
   let gp = p.clone();
   if (!n || n.y < .5) { const o = p.clone().addScaledVector(n || new V3(), .2); const h = rayMap(o, new V3(0, -1, 0), 30); gp = h ? h.p : new V3(p.x, 0, p.z); }
   S.glass(gp); S.ignite(gp); decal(gp.clone(), new V3(0, 1, 0), 5, scMat);
-  areas.push({ kind: 'fire', p: gp, r: 3, life: 6, max: 6, t: 0, tick: 0, snd: 0, owner });
+  areas.push({ kind: 'fire', p: gp, r: 3, life: 6 * rk, max: 6 * rk, t: 0, tick: 0, snd: 0, owner, rk });
   burst(gp, 30, new V3(0, 1, 0), 6, 0xffa040, .6);
 }
 const PAD_R = 1.7;
-function makePad(p, quiet, n = new V3(0, 1, 0)) {
+function makePad(p, quiet, n = new V3(0, 1, 0), rk = 1) {
   n = n.clone().normalize();
-  const g = new THREE.Group(); const inner = thrownModel('pad'); if (!quiet && shop) shop.dressThrown('pad', inner); g.add(inner); g.position.copy(p).addScaledVector(n, .02); scene.add(g);
+  const g = new THREE.Group(); const inner = !quiet && shop ? shop.thrown('pad', () => thrownModel('pad')) : thrownModel('pad'); g.add(inner); g.position.copy(p).addScaledVector(n, .02); scene.add(g);
   g.quaternion.setFromUnitVectors(_y, n);
   const ring = new THREE.Mesh(new THREE.RingGeometry(PAD_R * .82, PAD_R, 40), new THREE.MeshBasicMaterial({ color: 0x6bff7a, transparent: true, opacity: .7, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = .05; g.add(ring);
   inner.scale.setScalar(5.6);
-  pads.push({ g, p: g.position.clone(), n, wall: n.y < .6, ring, cd: 0 }); if (!quiet) { S.click(1400, .6, .05, 0, p); S.mineArm(p); }
+  pads.push({ g, p: g.position.clone(), n, wall: n.y < .6, ring, cd: 0, rk }); if (!quiet) { S.click(1400, .6, .05, 0, p); S.mineArm(p); }
 }
 function smokeBlocks(a, b) {
   for (const s of areas) {
@@ -1400,7 +1373,7 @@ function updateAreas(dt) {
       if (a.tick <= 0) {
         a.tick = .25;
         const own = a.owner || player, inF = e => Math.hypot(e.pos.x - a.p.x, e.pos.z - a.p.z) < a.r && Math.abs(e.pos.y - a.p.y) < 1.5;
-        for (const b of enemiesOf(own)) if (inF(b)) { hurt(b, a.r > 2 ? 6 : 4, own, { name: '화염', p: new V3(b.pos.x, b.pos.y + 1, b.pos.z), quiet: true, from: a.p }); igniteEnt(b, 1.5, own); }
+        for (const b of enemiesOf(own)) if (inF(b)) { hurt(b, (a.r > 2 ? 6 : 4) * (a.rk || 1), own, { name: '화염', p: new V3(b.pos.x, b.pos.y + 1, b.pos.z), quiet: true, from: a.p }); igniteEnt(b, 1.5 * (a.rk || 1), own); if (a.rk > 1) b.rotUntil = now + 5; }
       }
     }
   }
@@ -1415,8 +1388,8 @@ function updateAreas(dt) {
     };
     const fling = e => {
       pd.cd = .35; pd.last = e;
-      if (!pd.wall) e.vel.y = 19;
-      else { const keep = e.vel.clone().addScaledVector(pd.n, -e.vel.dot(pd.n)); e.vel.copy(keep).multiplyScalar(1.1).addScaledVector(pd.n, 22); e.vel.y = Math.max(e.vel.y, 0) + 9; }
+      if (!pd.wall) e.vel.y = 19 * (pd.rk || 1);
+      else { const keep = e.vel.clone().addScaledVector(pd.n, -e.vel.dot(pd.n)); e.vel.copy(keep).multiplyScalar(1.1).addScaledVector(pd.n, 22 * (pd.rk || 1)); e.vel.y = Math.max(e.vel.y, 0) + 9; }
       e.onGround = false; S.boing(pd.p); puff(pd.p.clone(), pd.n.clone().multiplyScalar(2), .6, 3, .4, .6, 0x6bff7a, true, TX.ring);
     };
     if (player.alive && launch(player)) { fling(player); player.airLock = .25; player.airJumped = false; vmImpulse(IMP.land, -1.5); }
@@ -1432,9 +1405,18 @@ const ENEMY_COL = [0xff5a1f, 0xe0386a, 0xf2a531, 0xd94040, 0xff8a3a], ALLY_COL =
 const FFA_COL = [0xff5a1f, 0x3a9bff, 0xf2a531, 0xb46bff, 0x7af7a8, 0xe0386a, 0x46c8ff, 0xffd166, 0xff8ad8];
 const BOT_FLASH_MAT = new THREE.SpriteMaterial({ map: TX.flash, color: 0xffc080, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
 const GUARD_MAT = new THREE.SpriteMaterial({ map: TX.ring || TX.dot, color: 0x9fd8ff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: .55 });
+const SOLDIER = { seed: 1, fit: { armor: 1, top: 0x3a4048, pants: 0x31363c, shoe: 0x15130f, style: 'bald' }, skin: 0xe3bc96 };
+const bodySpec = h => ({ seed: h.seed || 1, z: h.zombie ? 1 : 0, fit: { ...OUTFITS[h.outfit || 'boyUniform'], ...(h.over || {}) }, skin: h.skin, bulk: h.bulk || 1, boss: h.boss || '', torn: h.torn ?? .5, glow: h.glow ? 1 : 0 });
+const ZHUMAN = ['boyUniform', 'girlUniform', 'pe', 'hoodie', 'teacher', 'cardigan', 'cook', 'janitor'].map((outfit, i) => ({ outfit, zombie: true, seed: 21 + i * 7, torn: .35 + (i % 3) * .2, glow: i % 2, skin: [0x9aa48a, 0x8e9886, 0xa3a593, 0x95a08c][i % 4] }));
+const BHUMAN = [{ outfit: 'guard', zombie: true, seed: 91, bulk: 1.35, glow: 1, skin: 0x8e9886 }, { outfit: 'janitor', zombie: true, seed: 97, bulk: 1.38, glow: 1, torn: .6, skin: 0x95a08c, over: { top: 0x2a2f36, stripe: 0xb02020 } }];
+const BOSSH = {
+  coach: { outfit: 'pe', zombie: true, seed: 7, bulk: .95, boss: 'coach', glow: 1, torn: .6, skin: 0x9aa48a, over: { top: 0x1a2a5a, stripe: 0xf2f2f2 } },
+  pe: { outfit: 'pe', zombie: true, seed: 8, bulk: 1.35, boss: 'pe', glow: 1, skin: 0x8e9886, over: { top: 0x8a1a1a, stripe: 0x1a1a1a } },
+  fusion: { outfit: 'janitor', zombie: true, seed: 9, bulk: 1.4, boss: 'fusion', glow: 1, torn: .7, skin: 0x7f8a72 },
+};
+const STUDENT_H = i => ({ outfit: STUDENT_FIT[i], seed: 3 + i, skin: [0xe3bc96, 0xeccaa8, 0xd8ae88, 0xe8c4a0][i] });
 function makeBot(o) {
-  const mesh = o.human ? buildHuman(o.human) : buildBot(o.color, o.accent ?? (o.team === 0 ? 0x2de2c9 : 0xffd166)); scene.add(mesh.g);
-  if (o.dummy) mesh.visor.color.setHex(0xffb000);
+  const mesh = buildSculpt(o.human ? bodySpec(o.human) : SOLDIER, o.dummy ? 0xffb000 : o.color); scene.add(mesh.g);
   const tag = document.createElement('div'); tag.className = 'tag' + (o.team === player.team && !o.dummy ? ' ally' : ''); tag.innerHTML = '<span></span><i><b></b></i>'; $('tags').appendChild(tag);
   const mf = new THREE.Sprite(BOT_FLASH_MAT); mf.visible = false; scene.add(mf);
   const guardFx = new THREE.Sprite(GUARD_MAT); guardFx.visible = false; guardFx.scale.setScalar(1.3); scene.add(guardFx);
@@ -1446,6 +1428,7 @@ function makeBot(o) {
 function resetBotCombat(b) {
   Object.assign(b, { perch: null, coverP: null, coverT: 0, unstuckT: 0, cd: 1, burst: 0, switchT: 0, switchDur: .4, reloadT: 0, reloadDur: 1, swing: -1, swingDur: .5, swingAt: .3, swingHit: false, swingW: null, act: null, utilCd: rand(3, 7), utilN: 0, reflectT: 0, reflCd: rand(1, 4), reflectPend: false, dashT: 0, dashV: 0, dashDir: new V3(), dashCd: 1, dashHit: false, spinK: 0, sawOn: false, sawTick: 0, sawSnd: 0, flameT: 0, flSnd: 0, draw: 0, drawGoal: 1, kick: 0, throwK: 0, lastFire: -9, buffT: 0, thinkT: 0, sprinting: false, lowK: 0, c4: null });
 }
+setTimeout(() => presculpt([SOLDIER, ...[0, 1, 2, 3].map(i => bodySpec(STUDENT_H(i))), ...ZHUMAN.map(bodySpec), ...BHUMAN.map(bodySpec), ...Object.values(BOSSH).map(bodySpec)]), 1500);
 const pickId = a => byId[a[Math.floor(Math.random() * a.length)]];
 // the gun a soldier carries: one fused copy per weapon, shared by everyone holding it
 const HELD = new Map();
@@ -1467,11 +1450,11 @@ function setBotKit(b) {
     root.visible = i === b.slot; b.arms.add(root); return { root, w };
   });
 }
-function removeAllBots() { for (const b of bots) { b.g.traverse(o => { if (o.isMesh && o.geometry.userData.fused && !(b.held || []).some(h => h && h.root === o.parent)) o.geometry.dispose(); }); scene.remove(b.g); scene.remove(b.mf); scene.remove(b.guardFx); b.tag.remove(); } bots.length = 0; }
+function removeAllBots() { dropAvatar(); for (const b of bots) { b.g.traverse(o => { if (o.isMesh && o.geometry.userData.fused && !(b.held || []).some(h => h && h.root === o.parent)) o.geometry.dispose(); }); scene.remove(b.g); scene.remove(b.mf); scene.remove(b.guardFx); b.tag.remove(); } bots.length = 0; }
 function placeEnt(e, p, yaw) { e.safe = e.safeA = null; e.pos.copy(p); e.vel.set(0, 0, 0); e.yaw = yaw; }
 function reviveBot(b) {
   b.hp = 100; b.alive = true; b.deathT = 0; b.see = false; b.seeT = 0; b.hasSeen = false; b.blind = 0; b.burnT = 0; b.target = null; b.targetT = 0;
-  b.g.visible = true; b.g.rotation.set(0, 0, 0); b.hitFlash = 0; b.mats.forEach(m => m.emissive.setHex(0)); b.wanderT = 0; b.tagTxt = '';
+  b.g.visible = true; b.g.rotation.set(0, 0, 0); b.hitFlash = 0; b.mats.forEach(m => m.emissive.setHex(0)); b._em = 0; b.wanderT = 0; b.tagTxt = '';
   resetBotCombat(b);
   b.frozenT = 0; b.warpT = 0; if (b.ice) b.ice.visible = false;
   if (!b.dummy && !b.zombie && !b.student) setBotKit(b);
@@ -1488,8 +1471,8 @@ function ik2(sh, tgt, L1, L2, pole, outE) {
 }
 const BSH_R = new V3(.27, .1, 0), BSH_L = new V3(-.27, .1, 0), BPOLE_R = new V3(.7, -1, .45).normalize(), BPOLE_L = new V3(-.7, -1, .45).normalize();
 const _bE = new V3(), _bR = new V3(), _bL = new V3(), _bq = new THREE.Quaternion(), _beu = new THREE.Euler();
-function botArm(part, sh, hand, pole) {
-  ik2(sh, hand, .3, .3, pole, _bE);
+function botArm(part, sh, hand, pole, len = .3) {
+  sh = part.sh || sh; ik2(sh, hand, len, len, pole, _bE);
   placeArm(part.up, sh, _bE); placeArm(part.fo, _bE, hand);
   part.el.position.copy(_bE); part.pad.position.copy(sh); part.hand.position.copy(hand);
 }
@@ -1548,18 +1531,27 @@ function poseBotArms(b, dt) {
   botArm(b.armR, BSH_R, _bR, BPOLE_R); botArm(b.armL, BSH_L, _bL, BPOLE_L);
   b.armR.hand.quaternion.copy(_bq); b.armL.hand.quaternion.copy(_bq);
 }
+// neck and shoulders follow the torso, whichever way it leans
+function attachTop(b) { _tE.set(b.torso.rotation.x, b.torso.rotation.y, b.torso.rotation.z); b.head.position.set(0, .62, 0).applyEuler(_tE).add(b.torso.position); b.arms.position.set(0, .38, 0).applyEuler(_tE).add(b.torso.position); }
+const _tE = new THREE.Euler();
 function animateBotBody(b, dt) {
   b.g.position.copy(b.pos); b.g.rotation.y = b.yaw;
   const hs = Math.hypot(b.vel.x, b.vel.z); b.walk += hs * dt * 2.2;
   const k = clamp(hs / 6, 0, 1.3), sw = Math.sin(b.walk) * k * .7;
   b.legs[0].rotation.x = sw; b.legs[1].rotation.x = -sw;
-  b.knees[0].rotation.x = Math.max(0, -Math.sin(b.walk)) * 1.1 * k + (b.onGround ? 0 : .6); b.knees[1].rotation.x = Math.max(0, Math.sin(b.walk)) * 1.1 * k + (b.onGround ? 0 : .6);
+  // the leg swinging forward folds at the knee, the planted one stays nearly straight
+  const wc0 = Math.cos(b.walk), kn = b.onGround ? .05 : .7; b.knees[0].rotation.x = -Math.max(0, wc0) * 1.15 * k - kn; b.knees[1].rotation.x = -Math.max(0, -wc0) * 1.15 * k - kn;
+  if (!b.onGround) { b.legs[0].rotation.x = .5; b.legs[1].rotation.x = .1; }
   // lean into strafes and lean forward when sprinting
   const cy = Math.cos(b.yaw), sy = Math.sin(b.yaw), lat = b.vel.x * cy - b.vel.z * sy, fwd = -(b.vel.x * sy + b.vel.z * cy);
   b.lean = damp(b.lean, clamp(-lat * .025, -.15, .15), 8, dt);
-  b.torso.position.y = 1.0 + Math.abs(Math.cos(b.walk)) * .03 * k; b.torso.rotation.x = -.05 * k - (b.sprinting ? .14 : 0) - clamp(fwd * .008, -.05, .05);
+  b.torso.position.y = 1.0; b.g.position.y += Math.abs(Math.sin(b.walk)) * -.03 * k; b.torso.rotation.x = -.05 * k - (b.sprinting ? .14 : 0) - clamp(fwd * .008, -.05, .05);
   b.torso.rotation.z = b.lean; b.torso.rotation.y = Math.sin(b.walk) * .06 * k;
-  b.hitFlash -= dt; const e = b.hitFlash > 0 ? .9 : b.prot > 0 ? .25 + Math.sin(now * 20) * .15 : 0; b.mats.forEach(m => m.emissive.setScalar(e));
+  b.hitFlash -= dt; // students stay their own colour (only during the coach's chase do they shimmer)
+  const calm = b.student && !(BEATS[story.stage] && BEATS[story.stage].type === 'chase' && story.phase === 'fight');
+  const e = calm || b.avatar ? 0 : b.hitFlash > 0 ? .3 : b.prot > 0 ? .12 + Math.sin(now * 20) * .07 : 0; if (b._em !== e) { b._em = e; b.mats[0].emissive.setScalar(e); }
+  attachTop(b);
+  const cd = b.g.position.distanceToSquared(camera.position); b.setLod(cd > 900 ? 2 : cd > 150 ? 1 : 0);
   b.fireFlash -= dt; b.mf.visible = b.fireFlash > 0 && b.alive;
   b.guardFx.visible = b.reflectT > 0 && b.alive;
   if (b.guardFx.visible) { b.guardFx.position.set(b.pos.x - Math.sin(b.yaw) * .55, b.pos.y + 1.25, b.pos.z - Math.cos(b.yaw) * .55); b.guardFx.material.opacity = .35 + Math.sin(now * 18) * .15; }
@@ -1594,7 +1586,7 @@ function computeSpawns() {
   SP.A = []; SP.B = []; SP.F = [];
   if (mapInfo.kind !== 'arena') return;
   if (mapInfo.huge) { // every storey: open spots on a 4 m lattice; teams start in opposite wings
-    for (let l = 0; l < 3; l++) for (let x = -58; x <= 58; x += 4) for (let z = -58; z <= 58; z += 4) { const y = l * 4; if (overlapAny(x, y + .06, z, .7, 1.9)) continue; if (l && !overlapAny(x, y - .1, z, .3, .08)) continue; const p = new V3(x, y, z); SP.F.push(p); if (!l && Math.abs(x) < 26) { if (z > 40) SP.A.push(p); if (z < -40) SP.B.push(p); } }
+    for (let l = 0; l < mapInfo.L; l++) for (let x = -80; x <= 80; x += 5) for (let z = -80; z <= 80; z += 5) { const y = l * mapInfo.H; if (Math.max(Math.abs(x), Math.abs(z)) < mapInfo.A + 2) continue; if (overlapAny(x, y + .06, z, .7, 1.9)) continue; if (l && !overlapAny(x, y - .1, z, .3, .08)) continue; const p = new V3(x, y, z); SP.F.push(p); if (!l && Math.abs(x) < 40) { if (z > 54 && z < 72) SP.A.push(p); if (z < -54 && z > -72) SP.B.push(p); } }
     return;
   }
   const k = mapInfo.scale || 1, E = 31 * k - 3.5;
@@ -1606,6 +1598,12 @@ const ffaLike = () => game.mode === 'ffa' || game.mode === 'gungame' || game.mod
 function pickSpawn(e) {
   const list = ffaLike() ? SP.F : e.team === 0 ? SP.A : SP.B;
   let best = null, bs = -1e9;
+  if (mapInfo.huge && list === SP.F) { // seven storeys: come back on a storey where somebody is, in range but out of sight
+    const E = allEnts().filter(o => o !== e && o.alive && isEnemy(o, e) && o.pos.y > -5), o = E[Math.floor(Math.random() * E.length)];
+    const fy = o ? Math.round(o.pos.y / mapInfo.H) * mapInfo.H : 0, L = list.filter(p => Math.abs(p.y - fy) < 1);
+    for (let i = 0; i < 60 && L.length; i++) { const p = L[Math.floor(Math.random() * L.length)]; let md = 60; for (const u of E) if (Math.abs(u.pos.y - p.y) < 3) md = Math.min(md, Math.hypot(u.pos.x - p.x, u.pos.z - p.z)); const sc = -Math.abs(md - 42) + Math.random() * 6; if (sc > bs) { bs = sc; best = p; } }
+    if (best) return best.clone(); bs = -1e9;
+  }
   for (const p of list) {
     let md = 1e9, blocked = false;
     for (const o of allEnts()) { if (o === e || !o.alive) continue; const d = Math.hypot(o.pos.x - p.x, o.pos.z - p.z); if (d < 1.3) { blocked = true; break; } if (isEnemy(o, e)) md = Math.min(md, d); }
@@ -1621,11 +1619,40 @@ function canSee(b, e) {
   const d = c.clone().sub(a), L = d.length(); if (L < 1e-3) return true; d.multiplyScalar(1 / L);
   return !rayMap(a, d, L) && !smokeBlocks(a, c);
 }
+// AI has eyes in the front of its head: a cone (wider once it is already watching you), plus ears for gunfire, landing
+// shots and somebody sprinting right behind it. Sounds only tell it roughly where to look.
+const VIEW = { easy: .62, normal: .5, hard: .36 };
+function inView(b, e) {
+  const dx = e.pos.x - b.pos.x, dz = e.pos.z - b.pos.z, L = Math.hypot(dx, dz); if (L < .5) return true;
+  return (-Math.sin(b.yaw) * dx - Math.cos(b.yaw) * dz) / L > (b.see && b.target === e ? .12 : VIEW[game.diff]);
+}
+function hears(b, e) {
+  const d = b.pos.distanceTo(e.pos), shot = e === player ? now - wc.lastShot : now - (b.lastFire ? e.lastFire ?? -9 : -9);
+  if (shot < .12 && d < 38) return true;
+  return d < 7 && Math.abs(e.pos.y - b.pos.y) < 2 && !!e.sprinting && Math.hypot(e.vel.x, e.vel.z) > 7;
+}
+function noticeNoise(b, e) { const er = Math.min(5, b.pos.distanceTo(e.pos) * .14); b.lastSeen.set(e.pos.x + rand(-er, er), e.pos.y, e.pos.z + rand(-er, er)); b.lastSeenT = now; b.hasSeen = true; }
+// nobody in sight and nothing heard: search the map. Points ahead come first, and somebody close by who has not been
+// noticed has no pull at all: the search only drifts toward a fight that is far away.
+function huntPoint(b, tgt) {
+  b.huntT = (b.huntT || 0) - 1 / 60;
+  if (!b.hunt || b.huntT <= 0 || Math.hypot(b.hunt.x - b.pos.x, b.hunt.z - b.pos.z) < 2) {
+    b.huntT = rand(6, 11); let bs = 1e9; const L = SP.F.length ? SP.F : null; b.hunt = b.hunt || new V3();
+    if (!L) b.hunt.copy(tgt.pos); else {
+      const far = b.pos.distanceTo(tgt.pos) > 34, fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw);
+      for (let i = 0; i < 9; i++) {
+        const p = L[(Math.random() * L.length) | 0], dx = p.x - b.pos.x, dz = p.z - b.pos.z, d = Math.hypot(dx, dz); if (d < 5) continue;
+        const s = rand(0, 30) + (far ? Math.hypot(p.x - tgt.pos.x, p.z - tgt.pos.z) * .7 + Math.abs(p.y - tgt.pos.y) * 3 : Math.abs(p.y - b.pos.y) * 2) + ((dx * fx + dz * fz) / d < .2 ? 40 : 0);
+        if (s < bs) { bs = s; b.hunt.copy(p); }
+      }
+    }
+  } return b.hunt;
+}
 function pickTarget(b) {
   let best = null, bs = 1e9;
   for (const e of allEnts()) {
     if (e === b || !e.alive || !isEnemy(e, b) || e.dummy || (e === player && ADM.on && ADM.invis)) continue;
-    const d = b.pos.distanceTo(e.pos), vis = canSee(b, e);
+    const d = b.pos.distanceTo(e.pos), vis = inView(b, e) && canSee(b, e);
     const hpK = (e.hp || 100) / (e.maxHp || 100);
     const sc = d * (vis ? 1 : 2.5) + (e === b.target ? -4 : 0) - (1 - hpK) * 8 - (b.hurtBy === e && now - b.hurtT < 3 ? 6 : 0);
     if (sc < bs) { bs = sc; best = e; }
@@ -1642,7 +1669,7 @@ function damageBot(b, dmg, head, w, p, melee, quiet) {
   dmg = Math.max(1, Math.round(dmg));
   if (b.net) { netSend({ t: 'hit', to: b.net, dmg, h: !!head, w: w ? w.name : '', r: isRotW(w) ? 1 : 0 }); b.hitFlash = .1; dmgNumber(p || b.pos, dmg, head); hitmarker(head, false); S.hit(head); return; }
   b.hp -= dmg; b.hitFlash = .1;
-  if (!b.dummy) { b.hasSeen = true; b.lastSeen.copy(player.pos); b.lastSeenT = now; b.seeT = Math.max(b.seeT, DIFF[game.diff].react * .6); if (!b.target || !b.target.alive) b.target = player; }
+  if (!b.dummy) { noticeNoise(b, player); b.seeT = Math.max(b.seeT, DIFF[game.diff].react * .6); if (!b.target || !b.target.alive) b.target = player; }
   else { b.regenT = 2.5; pdmg.push({ t: now, d: dmg }); }
   dmgNumber(p, dmg, head);
   const killed = b.hp <= 0;
@@ -1715,7 +1742,7 @@ const _bv = new V3(), _be = new V3(), _pe = new V3();
 function updateBot(b, dt) {
   if (b.frozenT > 0 && b.alive) {
     b.frozenT -= dt; b.vel.x = b.vel.z = 0; b.vel.y -= 21 * dt; moveEntity(b, dt); b.g.position.copy(b.pos); b.mf.visible = false;
-    b.hitFlash -= dt; b.mats.forEach(m => m.emissive.setScalar(b.hitFlash > 0 ? .9 : 0));
+    b.hitFlash -= dt;
     if (b.frozenT <= 0) { b.ice.visible = false; S.glass(b.pos); burst(new V3(b.pos.x, b.pos.y + 1, b.pos.z), 20, null, 5, 0xdff8ff, .5); }
     return;
   }
@@ -1745,8 +1772,9 @@ function updateBot(b, dt) {
   if (tgt) {
     _be.set(b.pos.x, b.pos.y + 1.55, b.pos.z); _pe.set(tgt.pos.x, tgt.pos.y + (tgt.isPlayer ? tgt.eye : 1.4), tgt.pos.z);
     toP = _pe.clone().sub(_be); dist = toP.length(); toP.multiplyScalar(1 / Math.max(dist, 1e-4));
-    b.see = fight && b.blind <= 0 && !rayMap(_be, toP, dist) && !smokeBlocks(_be, _pe);
+    b.see = fight && b.blind <= 0 && inView(b, tgt) && !rayMap(_be, toP, dist) && !smokeBlocks(_be, _pe);
   } else b.see = false;
+  if (!b.see && fight && tgt && hears(b, tgt)) noticeNoise(b, tgt);
   if (b.see) { b.seeT += dt; b.lastSeen.copy(tgt.pos); b.lastSeenT = now; b.hasSeen = true; } else b.seeT = Math.max(0, b.seeT - dt * 2);
   updateBotWeapon(b, dt, D);
   if (fight) { botThink(b, tgt, dist, D, dt); botUtil(b, tgt, dist, D, dt); }
@@ -1759,7 +1787,7 @@ function updateBot(b, dt) {
     if (b.strafeT <= 0) { b.strafeT = rand(.45, 1.7); const r = Math.random(); b.strafe = r < .18 ? 0 : r < .59 ? -1 : 1; b.fwdBias = rand(-.35, .35); }
     if (b.blind > 0) mv.set(Math.sin(now * 2 + b.pos.x), 0, Math.cos(now * 1.7 + b.pos.z)).multiplyScalar(.6);
     else if (tgt) {
-      const goal = b.see ? tgt.pos : (now - b.lastSeenT < 4 && b.hasSeen) ? b.lastSeen : tgt.pos;
+      const goal = b.see ? tgt.pos : (now - b.lastSeenT < 5 && b.hasSeen) ? b.lastSeen : huntPoint(b, tgt);
       const f = new V3(goal.x - b.pos.x, 0, goal.z - b.pos.z); const fd = f.length(); if (fd > 1e-3) f.multiplyScalar(1 / fd);
       const rgt = new V3(-f.z, 0, f.x);
       b.retreatCd = (b.retreatCd || 0) - dt; b.perchCd = (b.perchCd ?? rand(2, 8)) - dt;
@@ -1860,13 +1888,13 @@ function updateBot(b, dt) {
   const hs = Math.hypot(b.vel.x, b.vel.z);
   if (b.onGround && hs > 1.2) { b.stepD += hs * dt; if (b.stepD > (b.sprinting ? 2.9 : 2.3)) { b.stepD = 0; b.stepAlt = !b.stepAlt; if (b.pos.distanceToSquared(player.pos) < 625) S.step(b.stepAlt, b.pos, b.sprinting, .9); } }
   // ---- look ----
-  const look = b.see ? tgt.pos : b.hasSeen && b.blind <= 0 ? b.lastSeen : null;
+  const look = b.see ? tgt.pos : b.hasSeen && now - b.lastSeenT < 5 && b.blind <= 0 ? b.lastSeen : null;
   const fx = look ? look.x - b.pos.x : b.vel.x, fz = look ? look.z - b.pos.z : b.vel.z;
-  if (Math.abs(fx) + Math.abs(fz) > .01) { const ty = Math.atan2(-fx, -fz); let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-9 * dt)); }
+  // turning takes time, and while searching the head keeps sweeping from side to side
+  if (Math.abs(fx) + Math.abs(fz) > .01) { const ty = Math.atan2(-fx, -fz) + (look ? 0 : Math.sin(now * 1.1 + b.seed * 9) * .5), mx = (game.diff === 'easy' ? 3.4 : game.diff === 'hard' ? 7 : 5) * (b.see ? 1.8 : look ? 1 : .5) * dt; let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += clamp(dy * (1 - Math.exp(-9 * dt)), -mx, mx); }
   if (b.c4) botC4(b);
   if (fight) botAttack(b, tgt, dist, D, dt);
   const pitch = b.see ? Math.asin(clamp(toP.y, -1, 1)) : 0; b.aimPitch = damp(b.aimPitch, pitch, 10, dt); b.head.rotation.x = b.aimPitch * .6;
-  b.visor.color.setHex(b.blind > 0 ? 0xffffff : 0x7ff9ff);
   animateBotBody(b, dt);
 }
 // ---------- bot weapon handling ----------
@@ -2134,7 +2162,7 @@ function hurtPlayer(dmg, from, self, srcName, attacker) {
   dmg *= SHOP_DEF();
   if (attacker && !self) { const o = player.hitOrder || (player.hitOrder = []); if (!o.includes(attacker)) o.push(attacker); }
   player.hp -= dmg; S.hurt(); vigT = .35; shake = Math.max(shake, .06);
-  if (game.mode === 'story') { story.lastHit = now; if (attacker && attacker.zombie) story.inf = Math.min(100, story.inf + attacker.zk.inf * (story.infK ?? 1)); }
+  if (game.mode === 'story') { story.lastHit = now; if (attacker && attacker.zombie) story.inf = Math.min(100, story.inf + 9); }
   if (from && !self) showIndicator(from);
   if (player.hp <= 0) {
     player.hp = 0; player.alive = false; player.deathT = 0; stopSaw(); stopFlame(); stopSpin(); player.sprinting = false;
@@ -2282,7 +2310,7 @@ function updateScoreUI() {
     const L = leader(), gg = m === 'gungame';
     $('tL').textContent = '나'; $('sY').textContent = gg ? `${Math.min(player.gg + 1, LADDER.length)}` : player.kills;
     $('tR').textContent = L === player ? '1위 (나)' : `1위 ${L ? L.name : ''}`; $('sB').textContent = L ? (gg ? Math.min(L.gg + 1, LADDER.length) : L.kills) : 0;
-    $('rnd').textContent = gg ? `건게임 · ${byId[LADDER[Math.min(player.gg, LADDER.length - 1)]].name}` : m === 'online' ? `온라인 · 방 ${net.room} · ${bots.length + 1}명` : `개인전 · 목표 ${game.target}킬`;
+    $('rnd').textContent = gg ? `건게임 · ${byId[LADDER[Math.min(player.gg, LADDER.length - 1)]].name}` : m === 'online' ? `${1 + clamp(Math.floor((player.pos.y + .3) / mapInfo.H), 0, 6)}층 · ${bots.length + 1}명` : `개인전 · 목표 ${game.target}킬`;
   }
   $('pips').innerHTML = h;
 }
@@ -2317,7 +2345,7 @@ function resetPlayerState() {
 function setHudMode() {
   const free = isFree();
   $('top').hidden = free; $('area').hidden = !free; $('dps').hidden = !free;
-  $('area').innerHTML = '<b>본부</b> · 바닥의 색 선을 따라가세요 · <span style="color:#2de2c9">무기고</span> <span style="color:#ffd166">상점</span> <span style="color:#ff5a1f">매치</span> <span style="color:#b46bff">온라인</span> · <kbd>Tab</kbd> 메뉴';
+  $('area').innerHTML = '<b>본부</b> · <span style="color:#2de2c9">무기고</span> <span style="color:#ffd166">상점</span> <span style="color:#ff5a1f">매치</span> <span style="color:#b46bff">온라인</span> · <kbd>Tab</kbd> 메뉴';
 }
 function loadMap(i, scale = 1) { mapInfo = maps.build(i, scale); rebuildEnv(); computeSpawns(); buildNav(); if (NAV.on && mapInfo.huge) for (const k of ['A', 'B', 'F']) SP[k] = SP[k].filter(p => { const q = navNode(p.x, p.y, p.z); return q >= 0 && NAV.ok[q]; }); SMP.surface = mapInfo.surface || 'concrete'; }
 // ---- bot navigation: every walkable surface on a 1 m grid (several storeys per cell), linked by steps, hops and drops,
@@ -2326,11 +2354,11 @@ const NAV = { on: false, fields: new Map(), budget: 0, bt: -1 };
 const NB8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 function buildNav() {
   NAV.on = false; NAV.fields.clear();
-  if (!mapInfo || mapInfo.kind !== 'arena') return;
+  if (!mapInfo || mapInfo.kind !== 'arena' || (mapInfo.huge && game.mode === 'online')) return; // no bots in the online building
   const bd = mapInfo.bounds, X0 = Math.floor(bd[0]) - 1, Z0 = Math.floor(bd[2]) - 1, NX = Math.ceil(bd[1]) - X0 + 1, NZ = Math.ceil(bd[3]) - Z0 + 1, n = NX * NZ;
-  const cellS = new Array(n), near1 = new Array(n), r = .34, R = .85;
+  const cellS = new Array(n), near1 = new Array(n), r = .34, R = .85, TOP = mapInfo.huge ? 38.5 : 10.2;
   for (const sb of maps.solids) {
-    if (sb.min.y > 11) continue;
+    if (sb.min.y > TOP + .8) continue;
     for (let z = Math.max(0, Math.floor(sb.min.z - R - Z0)); z <= Math.min(NZ - 1, Math.floor(sb.max.z + R - Z0)); z++)
       for (let x = Math.max(0, Math.floor(sb.min.x - R - X0)); x <= Math.min(NX - 1, Math.floor(sb.max.x + R - X0)); x++) {
         const cx = X0 + x + .5, cz = Z0 + z + .5, k = x + z * NX; if (cx < sb.min.x - R || cx > sb.max.x + R || cz < sb.min.z - R || cz > sb.max.z + R) continue;
@@ -2340,7 +2368,7 @@ function buildNav() {
   // surfaces: tops of boxes (or the ground) with head room above
   const start = new Int32Array(n + 1), ys = [], cs = [];
   for (let k = 0; k < n; k++) {
-    start[k] = ys.length; const L = cellS[k], cand = [0], cx = X0 + k % NX + .5, cz = Z0 + Math.floor(k / NX) + .5; if (L) for (const b of L) if (b.max.y < 10.2 && Math.min(b.max.x - b.min.x, b.max.z - b.min.z) >= .5 && cx > b.min.x - .06 && cx < b.max.x + .06 && cz > b.min.z - .06 && cz < b.max.z + .06) cand.push(b.max.y);
+    start[k] = ys.length; const L = cellS[k], cand = [0], cx = X0 + k % NX + .5, cz = Z0 + Math.floor(k / NX) + .5; if (L) for (const b of L) if (b.max.y < TOP && Math.min(b.max.x - b.min.x, b.max.z - b.min.z) >= .5 && cx > b.min.x - .06 && cx < b.max.x + .06 && cz > b.min.z - .06 && cz < b.max.z + .06) cand.push(b.max.y);
     cand.sort((a, b) => a - b); let prev = -9;
     for (const h of cand) { if (h - prev < .02) continue; if (L && L.some(b => b.min.y < h + 1.75 && (b.max.y > h + .57 || (b.max.y > h + .03 && cx > b.min.x - .06 && cx < b.max.x + .06 && cz > b.min.z - .06 && cz < b.max.z + .06)))) continue; prev = h; ys.push(h); cs.push(k); }
   }
@@ -2373,14 +2401,24 @@ function navNear(x, y, z) { // reachable surface closest to a point, looking up 
   for (let r = 0; r <= 2 && b < 0; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue; const k = navCell(X + dx + .5, Z + dz + .5); if (k < 0) continue; for (let q = NAV.start[k]; q < NAV.start[k + 1]; q++) { const h = Math.abs(NAV.H[q] - y); if (!NAV.ok[q] || h > 1.3) continue; const d = h * 2 + Math.hypot(X + dx + .5 - x, Z + dz + .5 - z); if (d < bd) { bd = d; b = q; } } }
   if (b >= 0) return b; const g = navNode(x, y, z); return g >= 0 && NAV.ok[g] ? g : -1;
 }
+// small maps: a field is worked out at once, a few per frame. The big building has far too many cells for that, so its
+// fields grow a slice at a time (callers keep following their previous field until the new one is ready).
+let navJob = null; const NAV_MS = 2;
+function navRun(J, until) {
+  const { rs, rv, rc } = NAV, { f, buckets } = J;
+  for (; J.d < buckets.length; J.d++, J.i = 0) { const B = buckets[J.d], d = J.d; if (!B) continue;
+    for (; J.i < B.length; J.i++) { if (until && !(J.i & 255) && performance.now() > until) return false; const u = B[J.i]; if (f[u] !== d) continue; for (let q = rs[u], e = rs[u + 1]; q < e; q++) { const v = rv[q], nd = d + rc[q]; if (nd >= f[v] || nd > 65000) continue; f[v] = nd; (buckets[nd] || (buckets[nd] = [])).push(v); } } buckets[d] = null; }
+  return true;
+}
+function navKeep(gk, f) { NAV.fields.set(gk, f); if (NAV.fields.size > (NAV.m > 60000 ? 24 : NAV.m > 9000 ? 48 : 96)) NAV.fields.delete(NAV.fields.keys().next().value); return f; }
+const navNew = gk => { const f = new Uint16Array(NAV.m).fill(65535); f[gk] = 0; return { gk, f, buckets: [[gk]], d: 0, i: 0, of: NAV.H }; };
 function navField(gk) {
   let f = NAV.fields.get(gk); if (f) { NAV.fields.delete(gk); NAV.fields.set(gk, f); return f; }
-  if (NAV.bt !== now) { NAV.bt = now; NAV.budget = NAV.m > 9000 ? 1 : 3; } if (NAV.budget-- <= 0) return null; // spread the work over frames
-  const { rs, rv, rc } = NAV; f = new Uint16Array(NAV.m).fill(65535); const buckets = [[gk]]; f[gk] = 0;
-  for (let d = 0; d < buckets.length; d++) { const B = buckets[d]; if (!B) continue;
-    for (let i = 0; i < B.length; i++) { const u = B[i]; if (f[u] !== d) continue; for (let q = rs[u], e = rs[u + 1]; q < e; q++) { const v = rv[q], nd = d + rc[q]; if (nd >= f[v] || nd > 65000) continue; f[v] = nd; (buckets[nd] || (buckets[nd] = [])).push(v); } } }
-  NAV.fields.set(gk, f); if (NAV.fields.size > (NAV.m > 9000 ? 48 : 96)) NAV.fields.delete(NAV.fields.keys().next().value);
-  return f;
+  const big = NAV.m > 30000;
+  if (NAV.bt !== now) { NAV.bt = now; NAV.budget = NAV.m > 9000 ? 1 : 3; if (big && navJob && navJob.of === NAV.H) { if (navRun(navJob, performance.now() + NAV_MS)) { navKeep(navJob.gk, navJob.f); navJob = null; } } }
+  if (big) { if (!navJob || navJob.of !== NAV.H) navJob = navNew(gk); return null; }
+  if (NAV.budget-- <= 0) return null; // spread the work over frames
+  const J = navNew(gk); navRun(J, 0); return navKeep(gk, J.f);
 }
 const _nv = new V3(), _nv2 = new V3(), _bd2 = new V3();
 const navX = q => NAV.X0 + (NAV.C[q] % NAV.NX) + .5, navZ = q => NAV.Z0 + Math.floor(NAV.C[q] / NAV.NX) + .5;
@@ -2436,7 +2474,7 @@ function enterFree(kind) {
   equip(0, true); updateHP();
   $('hud').hidden = false; $('pause').hidden = true; $('end').hidden = true; $('between').hidden = true; $('board').hidden = true;
   setHudMode(); updateAmmoUI(true);
-  message(kind === 'lobby' ? '로비' : '연습장', kind === 'lobby' ? '발판을 밟거나 Tab으로 메뉴 열기' : '거리별 표적 · 이동 표적 · 백스탭 더미 · 점프 코스', 2);
+  message(kind === 'lobby' ? '로비' : '연습장', kind === 'lobby' ? 'Tab 메뉴' : '', 2);
 }
 function startMatch() {
   audioInit();
@@ -2585,7 +2623,7 @@ function updatePlayer(dt) {
   player.sprinting = canMove && !!(k.ShiftLeft || k.ShiftRight) && len > 0 && fz <= 0 && wc.state !== 'reload' && wc.swing < 0 && !wc.drawing && !wc.flameOn && !wc.sawOn && wc.spinK <= 0 && player.slideT <= 0 && player.dashT <= 0 && !(input.R && !w.noAds);
   if (player.sprinting && !wasSprint) { S.sprint(); wc.burstLeft = 0; }
   wc.sprintK = damp(wc.sprintK, player.sprinting ? 1 : 0, player.sprinting ? 9 : 12, dt); if (wc.sprintK < .002) wc.sprintK = 0;
-  let speed = 8.2 * w.speed * SB('speed') * (ADM.on ? ADM.speed : 1) * (player.buffT > 0 ? 1.35 : 1) * (player.sprinting ? 1.38 : 1) * rotSlow(player);
+  let speed = 8.2 * w.speed * SB('speed') * (ADM.on ? ADM.speed : 1) * (player.buffT > 0 ? player.buffK || 1.35 : 1) * (player.sprinting ? 1.38 : 1) * rotSlow(player);
   if (wc.ads > .5) speed *= w.type === 'bolt' ? .55 : .72;
   if (w.type === 'bow' && wc.drawing) speed *= .75;
   // heavy weapons drag you down, more so while firing; a running chainsaw pulls you forward
@@ -2689,7 +2727,7 @@ function zoneTrigger(z) {
   else if (z.kind === 'loadout') openMenu('load');
   else if (z.kind === 'shop') openMenu('shop');
   else if (z.kind === 'shopkeeper') openNpc();
-  else if (z.kind === 'online') openMenu('online');
+  else if (z.kind === 'online') { S.whoosh(null, .8); netJoin(); }
   else if (z.kind === 'practice') { S.whoosh(null, .8); enterFree('practice'); }
   else if (z.kind === 'lobby') { S.whoosh(null, .8); enterFree('lobby'); }
 }
@@ -2703,15 +2741,26 @@ function magReload(m, P, p, keysPose, lhKeys, magKeys, hideA, hideB) {
   m.P.mag.visible = !(p > hideA && p < hideB);
   const lv = kf(p, lhKeys); _lh.set(lv[0], lv[1], lv[2]);
 }
-// AR-style reload: tilt, mag drop, new mag in with a firm seat-and-tap, charging handle with a crisp snap back
+// AR-style reload. The gun is thrown up and rolled so the magwell faces you, the empty magazine is ripped out and tossed
+// (a real one falls away, see dropMag), a fresh one swings up from the belt, is slammed home and slapped, then on an
+// empty chamber the arm sweeps up, hauls the handle back and lets it fly before the gun whips back into the shoulder.
 function rifleMagReload(m, P, p, pullCh) {
-  const lr = m.lhRest, mb = m.magBottom, ch = pullCh ? (m.ch || mb) : new V3(lr.x, lr.y - .03, lr.z + .05);
+  const lr = m.lhRest, mb = m.magBottom, ch = pullCh ? (m.ch || mb) : new V3(lr.x, lr.y - .03, lr.z + .05), e = pullCh ? 0 : 1;
   magReload(m, P, p,
-    [[0, 0, 0, 0, 0, 0, 0], [.1, -.015, -.02, .005, .06, .03, -.2], [.16, -.02, -.035, .01, .2, .06, -.55], [.45, -.02, -.04, .02, .22, .06, -.55], [.58, -.02, -.025, .01, .2, .06, -.52], [.62, -.02, -.04, .0, .28, .06, -.5], [.68, .005, -.02, .02, .1, .02, -.28], [.74, .01, -.015, .035, .12, .02, -.22], [.8, .01, -.02, .035, .1, .02, -.2], [.86, .01, -.022, .0, .07, .0, -.14], [1, 0, 0, 0, 0, 0, 0]],
-    [[0, lr.x, lr.y, lr.z], [.1, mb.x - .01, mb.y, mb.z], [.12, mb.x - .01, mb.y, mb.z], [.3, mb.x - .03, mb.y - .32, mb.z + .05], [.42, mb.x - .08, mb.y - .45, mb.z + .1], [.5, mb.x - .02, mb.y - .32, mb.z + .02], [.6, mb.x, mb.y - .02, mb.z], [.62, mb.x, mb.y + .01, mb.z], [.66, mb.x, mb.y - .01, mb.z], [.74, ch.x, ch.y, ch.z], [.78, ch.x, ch.y, ch.z + .07], [.8, ch.x, ch.y, ch.z + .07], [.9, lr.x, lr.y - .02, lr.z + .04], [1, lr.x, lr.y, lr.z]],
-    [[0, 0, 0, 0], [.12, 0, 0, 0], [.28, -.32, .03, .4], [.44, -.4, .06, .5], [.5, -.3, 0, .2], [.6, -.012, 0, 0], [.62, .004, 0, 0], [.64, 0, 0, 0], [1, 0, 0, 0]], .3, .46);
-  if (pullCh && m.P.ch) { const pull = Math.max(0, Math.min(seg(p, .74, .78), 1 - seg(p, .8, .84))); m.P.ch.position.z = m.P.chRest + .07 * pull; }
+    [[0, 0, 0, 0, 0, 0, 0], [.07, -.02, -.03, .02, -.12, .04, .1], [.15, -.075, .055, .05, .34, .16, -.62], [.175, -.07, .045, .05, .28, .17, -.64], [.21, -.05, .085, .03, .46, .1, -.44], [.3, -.075, .05, .05, .36, .18, -.66], [.46, -.08, .045, .055, .38, .2, -.7], [.53, -.07, .02, .05, .3, .16, -.62], [.575, -.07, .105, .03, .56, .08, -.42], [.62, -.07, .04, .05, .32, .15, -.6], [.655, -.065, .075, .04, .46, .1, -.48],
+      ...(e ? [[.78, -.03, .02, .02, .12, .05, -.2]] : [[.73, -.05, .02, .06, .14, -.1, .24], [.775, -.045, .015, .06, .12, -.1, .26], [.81, -.055, -.01, .125, .24, -.16, .36], [.845, -.05, .02, .03, .02, -.04, .1]]), [.92, .012, -.028, -.03, -.13, -.03, .07], [1, 0, 0, 0, 0, 0, 0]],
+    [[0, lr.x, lr.y, lr.z], [.07, lr.x - .03, lr.y - .06, lr.z + .02], [.14, mb.x - .01, mb.y - .01, mb.z], [.175, mb.x - .01, mb.y - .005, mb.z], [.21, mb.x - .1, mb.y - .2, mb.z + .06], [.3, mb.x - .2, mb.y - .5, mb.z + .16], [.38, mb.x - .16, mb.y - .5, mb.z + .14], [.49, mb.x - .035, mb.y - .14, mb.z + .03], [.53, mb.x - .015, mb.y - .1, mb.z + .01], [.575, mb.x, mb.y + .012, mb.z], [.61, mb.x - .03, mb.y - .1, mb.z + .02], [.65, mb.x, mb.y + .004, mb.z], [.675, mb.x, mb.y - .02, mb.z],
+      ...(e ? [[.8, lr.x - .04, lr.y - .06, lr.z + .04]] : [[.745, ch.x - .01, ch.y + .035, ch.z - .03], [.775, ch.x, ch.y, ch.z], [.81, ch.x - .01, ch.y + .005, ch.z + .085], [.845, ch.x - .06, ch.y + .03, ch.z + .13]]), [.93, lr.x - .01, lr.y - .03, lr.z + .02], [.96, lr.x, lr.y + .004, lr.z], [1, lr.x, lr.y, lr.z]],
+    [[0, 0, 0, 0], [.175, 0, 0, 0], [.21, -.19, .05, .5], [.38, -.5, .12, .7], [.49, -.13, .03, .22], [.53, -.095, .008, .06], [.575, .008, 0, 0], [.6, 0, 0, 0], [1, 0, 0, 0]], .21, .36);
+  if (pullCh && m.P.ch) { const pull = Math.max(0, Math.min(seg(p, .775, .81), 1 - seg(p, .825, .842))); m.P.ch.position.z = m.P.chRest + .085 * pull; }
 }
+// the empty magazine leaves the gun for good: a copy tumbles away under gravity
+const dropped = [];
+function dropMag(src, v = new V3(-.55, -.35, .1)) {
+  if (!src || !vmRoot.visible) return; src.updateWorldMatrix(true, true); const g = src.clone(true); src.matrixWorld.decompose(g.position, g.quaternion, g.scale); g.visible = true; g.traverse(o => { o.frustumCulled = false; }); vmScene.add(g);
+  dropped.push({ g, v: v.clone().add(new V3(rand(-.1, .1), rand(-.1, .1), rand(-.1, .1))), a: new V3(rand(3, 7), rand(-2, 2), rand(4, 9)), t: 0 }); if (dropped.length > 6) vmScene.remove(dropped.shift().g);
+}
+function updateDropped(dt) { for (let i = dropped.length - 1; i >= 0; i--) { const d = dropped[i]; d.t += dt; d.v.y -= 6.5 * dt; d.g.position.addScaledVector(d.v, dt); d.g.rotation.x += d.a.x * dt; d.g.rotation.z += d.a.z * dt; if (d.t > .8 || story.cut) { vmScene.remove(d.g); dropped.splice(i, 1); } } }
 const THROW_KEYS = [[0, 0, 0, 0, 0, 0, 0], [.25, .05, .1, .14, .7, 0, -.2], [.42, -.04, .03, -.2, -.6, 0, .15], [.6, 0, -.22, -.05, -.9, 0, 0], [.8, 0, -.3, 0, -.5, 0, 0], [1, 0, 0, 0, 0, 0, 0]];
 const MED_KEYS = [[0, 0, 0, 0, 0, 0, 0], [.25, -.14, .08, .12, .3, .5, .3], [.75, -.14, .08, .12, .3, .5, .3], [1, 0, 0, 0, 0, 0, 0]];
 const HORN_KEYS = [[0, 0, 0, 0, 0, 0, 0], [.3, -.16, .13, .24, .6, .35, 0], [.85, -.16, .13, .24, .6, .35, 0], [1, 0, 0, 0, 0, 0, 0]];
@@ -2741,9 +2790,9 @@ function animate(w, P) {
       const R = m.P.R, Lp = m.P.L, last = (w._shots || 0) & 1;
       for (const [g, side] of [[R, 0], [Lp, 1]]) { const k = since < .07 && last === side ? .032 * (1 - since / .07) : 0; g.sl.position.z = g.slRest + (w.ammo === 0 && !reloading ? .03 : k); g.g.position.z = last === side && since < .08 ? .02 * (1 - since / .08) : 0; }
       if (reloading) {
-        applyKeys(P, [[0, 0, 0, 0, 0, 0, 0], [.15, 0, -.04, .02, .55, 0, 0], [.75, 0, -.04, .02, .58, 0, 0], [.85, 0, .01, 0, -.08, 0, 0], [1, 0, 0, 0, 0, 0, 0]], p);
+        applyKeys(P, [[0, 0, 0, 0, 0, 0, 0], [.08, 0, -.03, 0, -.15, 0, 0], [.17, 0, .1, .03, .85, 0, 0], [.3, 0, -.12, .06, .3, 0, 0], [.46, 0, -.1, .06, .25, 0, 0], [.55, 0, -.2, .02, -.1, 0, 0], [.62, 0, -.06, .03, .3, 0, 0], [.76, 0, .02, .05, .4, 0, 0], [.84, 0, .06, -.02, -.2, 0, 0], [1, 0, 0, 0, 0, 0, 0]], p);
         const mo = kf(p, [[0, 0, 0], [.18, 0, 0], [.3, -.3, 0], [.45, -.3, 0], [.55, 0, 0], [1, 0, 0]]);
-        for (const g of [R, Lp]) { g.mag.position.set(g.magRest.x, g.magRest.y + mo[0], g.magRest.z); g.mag.visible = !(p > .28 && p < .46); g.sl.position.z = g.slRest + (p < .84 ? .03 : 0); }
+        for (const g of [R, Lp]) { g.mag.position.set(g.magRest.x, g.magRest.y + mo[0], g.magRest.z); g.mag.visible = !(p > .18 && p < .4); g.sl.position.z = g.slRest + (p < .84 ? .03 : 0); }
         R.g.rotation.z = -.08 - .5 * Math.sin(Math.PI * clamp(p, 0, 1)); Lp.g.rotation.z = .08 + .5 * Math.sin(Math.PI * clamp(p, 0, 1));
       } else { for (const g of [R, Lp]) { g.mag.position.copy(g.magRest); g.mag.visible = true; } R.g.rotation.z = -.08; Lp.g.rotation.z = .08; }
       break;
@@ -2753,10 +2802,10 @@ function animate(w, P) {
       if (reloading) {
         const lr = m.lhRest, mb = m.magBottom, ch = m.ch;
         magReload(m, P, p,
-          [[0, 0, 0, 0, 0, 0, 0], [.15, -.03, .02, .02, .3, .1, -.45], [.6, -.03, .02, .02, .32, .1, -.45], [.64, -.03, .0, .02, .38, .1, -.45], [.76, -.01, .02, .0, .2, .05, -.2], [1, 0, 0, 0, 0, 0, 0]],
-          [[0, lr.x, lr.y, lr.z], [.12, mb.x, mb.y, mb.z], [.3, mb.x - .04, mb.y - .3, mb.z + .05], [.45, mb.x - .05, mb.y - .35, mb.z], [.58, mb.x, mb.y, mb.z], [.7, ch.x, ch.y, ch.z], [.78, ch.x, ch.y, ch.z + .04], [.85, lr.x, lr.y, lr.z], [1, lr.x, lr.y, lr.z]],
-          [[0, 0, 0, 0], [.12, 0, 0, 0], [.28, -.25, .02, .2], [.45, -.3, 0, .2], [.58, 0, 0, 0], [1, 0, 0, 0]], .3, .46);
-        back = p < .78 && !wc.tac ? .035 : 0;
+          [[0, 0, 0, 0, 0, 0, 0], [.06, .01, -.02, 0, -.1, 0, .08], [.12, -.05, .07, .04, .5, .12, .34], [.16, -.045, .1, .02, .62, .08, .5], [.24, -.05, .05, .05, .36, .16, -.4], [.46, -.055, .045, .055, .4, .18, -.5], [.55, -.045, .11, .03, .6, .08, -.34], [.6, -.05, .05, .05, .36, .14, -.46], [.645, -.05, .08, .04, .48, .1, -.4], [.74, -.03, .05, .05, .16, .25, .3], [.8, -.035, .045, .1, .22, .3, .38], [.84, -.03, .05, .02, -.02, .1, .1], [.92, .008, -.02, -.02, -.12, 0, .04], [1, 0, 0, 0, 0, 0, 0]],
+          [[0, lr.x, lr.y, lr.z], [.1, lr.x - .06, lr.y - .1, lr.z + .02], [.22, mb.x - .16, mb.y - .42, mb.z + .12], [.34, mb.x - .14, mb.y - .42, mb.z + .1], [.46, mb.x - .03, mb.y - .13, mb.z + .02], [.51, mb.x - .01, mb.y - .09, mb.z], [.55, mb.x, mb.y + .01, mb.z], [.6, mb.x - .02, mb.y - .08, mb.z], [.645, mb.x, mb.y, mb.z], [.74, ch.x, ch.y + .01, ch.z], [.8, ch.x, ch.y, ch.z + .05], [.84, ch.x - .05, ch.y + .02, ch.z + .1], [.93, lr.x, lr.y, lr.z], [1, lr.x, lr.y, lr.z]],
+          [[0, 0, 0, 0], [.13, 0, 0, 0], [.2, -.22, .03, .3], [.34, -.4, .06, .4], [.46, -.12, .02, .12], [.51, -.08, 0, .04], [.55, .006, 0, 0], [.58, 0, 0, 0], [1, 0, 0, 0]], .14, .33);
+        back = p < .84 && !wc.tac ? .035 : 0;
       } else { m.P.mag.position.copy(m.P.magRest); m.P.mag.rotation.x = 0; m.P.mag.visible = true; }
       m.P.slide.position.z = m.P.slideRest + back;
       break;
@@ -2767,9 +2816,9 @@ function animate(w, P) {
       m.P.ham.rotation.x = since < .06 ? 0 : .6 * Math.min(1, (since - .06) / Math.max(.05, w.rate - .1));
       cyl.position.copy(m.P.cylRest);
       if (reloading) {
-        applyKeys(P, [[0, 0, 0, 0, 0, 0, 0], [.12, -.04, .03, .02, .35, .2, .55], [.3, -.03, .06, .03, .7, .2, .4], [.4, -.05, .0, .02, .25, .2, .6], [.75, -.05, .0, .02, .25, .2, .6], [.88, 0, 0, 0, .05, 0, .1], [1, 0, 0, 0, 0, 0, 0]], p);
+        applyKeys(P, [[0, 0, 0, 0, 0, 0, 0], [.06, .01, -.02, 0, -.1, 0, -.12], [.12, -.05, .05, .03, .4, .22, .7], [.22, -.03, .08, .03, .6, .2, .5], [.28, -.02, .15, .02, 1.05, .15, .35], [.38, -.05, .02, .04, .3, .22, .66], [.54, -.05, .02, .04, .3, .22, .66], [.6, -.05, -.02, .03, .12, .2, .6], [.68, -.05, .03, .04, .32, .22, .66], [.77, -.06, .04, .04, .35, .24, .8], [.83, .0, .03, -.01, .1, -.04, -.35], [.92, 0, -.01, -.01, -.06, 0, .05], [1, 0, 0, 0, 0, 0, 0]], p);
         const out = es(p, .08, .16) * (1 - es(p, .8, .86));
-        cyl.position.x = m.P.cylRest.x - .05 * out; cyl.rotation.z += p * 4;
+        cyl.position.x = m.P.cylRest.x - .05 * out; cyl.rotation.z += p * 4 + 14 * es(p, .8, 1);
         const lv = kf(p, [[0, m.lhRest.x, m.lhRest.y, m.lhRest.z], [.1, -.06, .0, .0], [.4, -.06, -.02, .0], [.48, -.08, -.3, .05], [.6, -.07, .0, .0], [.82, -.06, .0, .0], [.95, m.lhRest.x, m.lhRest.y, m.lhRest.z]]); _lh.set(lv[0], lv[1], lv[2]);
       }
       break;
@@ -2777,7 +2826,7 @@ function animate(w, P) {
     case 'shorty': case 'flare': {
       const brl = m.P.brl; brl.rotation.x = 0; m.P.shells.visible = false;
       if (reloading) {
-        applyKeys(P, [[0, 0, 0, 0, 0, 0, 0], [.12, -.03, .03, .02, .35, .1, -.3], [.8, -.03, .03, .02, .35, .1, -.3], [.86, -.02, .05, 0, .55, 0, -.1], [1, 0, 0, 0, 0, 0, 0]], p);
+        applyKeys(P, [[0, 0, 0, 0, 0, 0, 0], [.07, 0, -.03, 0, -.14, 0, .06], [.15, -.04, .03, .03, .2, .12, -.4], [.26, -.03, .12, .06, .85, .1, -.25], [.36, -.045, .03, .04, .36, .14, -.45], [.5, -.045, .03, .04, .36, .14, -.45], [.53, -.045, .015, .035, .28, .13, -.42], [.58, -.045, .03, .04, .36, .14, -.45], [.62, -.045, .015, .035, .28, .13, -.42], [.72, -.05, -.02, .05, .1, .16, -.55], [.82, -.01, .1, -.01, .62, -.02, .06], [.91, 0, -.02, -.01, -.1, 0, .03], [1, 0, 0, 0, 0, 0, 0]], p);
         brl.rotation.x = -.75 * es(p, .1, .2) * (1 - es(p, .78, .84));
         const lv = kf(p, [[0, m.lhRest.x, m.lhRest.y, m.lhRest.z], [.12, 0, -.02, -.1], [.3, -.03, -.3, .05], [.4, -.02, -.28, .05], [.55, 0, .02, -.02], [.66, 0, .03, -.02], [.74, 0, -.02, -.12], [1, m.lhRest.x, m.lhRest.y, m.lhRest.z]]); _lh.set(lv[0], lv[1], lv[2]);
         if (p > .34 && p < .64) { m.P.shells.visible = true; m.P.shells.position.set(_lh.x, _lh.y + .04, _lh.z - .02); m.P.shells.rotation.x = -.6; }
@@ -2823,7 +2872,7 @@ function animate(w, P) {
       const bolt = m.P.bolt; let q = wc.boltP < 1 ? wc.boltP : -1;
       if (reloading) {
         magReload(m, P, Math.min(p / .58, 1),
-          [[0, 0, 0, 0, 0, 0, 0], [.15, -.02, -.03, .02, .14, .04, -.45], [.8, -.02, -.03, .02, .16, .04, -.45], [1, -.01, -.02, 0, .1, .02, -.2]],
+          [[0, 0, 0, 0, 0, 0, 0], [.1, -.01, -.03, .01, -.08, .02, .08], [.2, -.05, .03, .05, .26, .1, -.58], [.28, -.045, .05, .04, .34, .08, -.48], [.55, -.055, .03, .06, .28, .12, -.62], [.68, -.05, .015, .05, .22, .1, -.58], [.75, -.04, .075, .03, .4, .06, -.42], [.85, -.04, .02, .04, .22, .08, -.5], [1, -.01, -.02, 0, .1, .02, -.2]],
           [[0, m.lhRest.x, m.lhRest.y, m.lhRest.z], [.12, 0, -.11, -.06], [.32, -.03, -.45, -.02], [.55, -.03, -.42, -.06], [.75, 0, -.11, -.06], [.85, 0, -.11, -.06], [1, m.lhRest.x, m.lhRest.y, m.lhRest.z]],
           [[0, 0, 0, 0], [.12, 0, 0, 0], [.3, -.3, .02, .3], [.55, -.3, 0, .3], [.75, 0, 0, 0], [1, 0, 0, 0]], .28, .56);
         if (p > .58) q = seg(p, .58, 1);
@@ -2967,7 +3016,7 @@ function updateViewmodel(dt) {
     vs.rv.addScaledVector(vs.r, -K * sdt).multiplyScalar(Math.max(0, 1 - C * sdt)); vs.r.addScaledVector(vs.rv, sdt);
     vs.p.clampLength(0, .1); vs.r.clampLength(0, .75); }
   const air = player.onGround ? 0 : clamp(player.vel.y * -.004, -.03, .03);
-  animate(w, pose);
+  animate(w, pose); updateDropped(dt);
   pose.x += vs.p.x; pose.y += vs.p.y; pose.z += vs.p.z; pose.rx += vs.r.x; pose.ry += vs.r.y; pose.rz += vs.r.z;
   // sprint: weapon held up and across the chest
   if (sk > 0) { pose.rx += .95 * sk; pose.ry += -.3 * sk; pose.rz += -.4 * sk; pose.x += .03 * sk; pose.y += -.09 * sk; pose.z += .04 * sk; }
@@ -2985,7 +3034,7 @@ function updateViewmodel(dt) {
   const swk = 1 - .75 * a;
   vmRoot.position.set(bx + pose.x - wc.slideK * .03 + wc.swX * .09 * swk, by + pose.y + air - player.landDip * .6 - wc.slideK * .02 + wc.swY * .06 * swk, bz + pose.z + wc.kz * (1 - .5 * a));
   vmRoot.rotation.set(pose.rx + hr[0] * (1 - a) + wc.kr * (1 - .4 * a) + wc.swY * .6 * swk, pose.ry + hr[1] * (1 - a) + wc.swX * .7 * swk, pose.rz + hr[2] * (1 - a) + wc.slideK * .25 + wc.roll + wc.swX * .5 * swk);
-  if (isRotW(w)) { rotTick(m.root, dt, clamp(-wc.swX * 3, -.5, .5)); if ((rotIdleT -= dt) <= 0) { rotIdleT = rand(4, 9); S.rotIdle(); } if (Math.random() < dt * 5) { m.muzzle.getWorldPosition(_tmp2); spark(vmToWorld(_tmp2), new V3(rand(-.1, .1), 0, rand(-.1, .1)), 0x9aff2a, .5, 4); } }
+  if (isRotW(w) && !story.cut && player.alive) { rotTick(m.root, dt, clamp(-wc.swX * 3, -.5, .5)); if ((rotIdleT -= dt) <= 0) { rotIdleT = rand(4, 9); S.rotIdle(); } if (Math.random() < dt * 5) { m.muzzle.getWorldPosition(_tmp2); spark(vmToWorld(_tmp2), new V3(rand(-.1, .1), 0, rand(-.1, .1)), 0x9aff2a, .5, 4); } }
   mf.children[0].material.color.set(isRotW(w) ? 0x9aff2a : 0xffffff);
   vmRoot.updateMatrixWorld(true);
   // viewmodel key light follows the map's sun so highlights match the world
@@ -3055,11 +3104,11 @@ addEventListener('keydown', e => {
   }
   if (game.state === 'loadout' && e.code === 'Enter') { e.preventDefault(); readyUp(false); return; }
   if (!inPlay()) return;
-  if (['Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft'].includes(e.code)) e.preventDefault();
+  if (['Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'CapsLock'].includes(e.code)) e.preventDefault();
   const k = input.keys, wasDown = k[e.code]; k[e.code] = true;
   if (e.repeat || wasDown) return;
   if (e.code === 'Space') player.jumpBuf = .15;
-  if (e.code === 'KeyV' || e.code === 'KeyC' || e.code === 'ControlLeft') input.slidePress = true;
+  if (e.code === 'CapsLock') { input.slidePress = true; delete k.CapsLock; capsT = performance.now(); }
   if (e.code === 'KeyR') startReload();
   if (ADM.aim && /^(Digit[1-4]|Key[QEFGR])$/.test(e.code)) { if (ADM.aimFire) { ADM.aimFire = false; input.L = false; } ADM.holdT = now + .35; }
   if (/^Digit[1-4]$/.test(e.code)) equip(+e.code.slice(5) - 1);
@@ -3069,7 +3118,9 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyG' && game.state === 'lobby' && mapInfo && mapInfo.portal && $('useP').classList.contains('on')) { portalGo = true; return; }
   if (e.code === 'KeyF' || e.code === 'KeyG') equip(kit.length - 1);
 });
-addEventListener('keyup', e => { input.keys[e.code] = false; if (e.code === 'Tab' && boardOpen) { boardOpen = false; $('board').hidden = true; } });
+// a Mac reports Caps Lock as down when it turns on and up when it turns off: both presses should slide
+let capsT = 0; const isMac = /Mac/.test(navigator.platform || '');
+addEventListener('keyup', e => { if (e.code === 'CapsLock' && isMac && inPlay() && performance.now() - capsT > 60) input.slidePress = true; input.keys[e.code] = false; if (e.code === 'Tab' && boardOpen) { boardOpen = false; $('board').hidden = true; } });
 addEventListener('blur', () => { input.keys = {}; input.L = input.R = false; stopSaw(); stopFlame(); if (boardOpen) { boardOpen = false; $('board').hidden = true; } });
 canvas.addEventListener('mousedown', e => {
   audioInit();
@@ -3118,7 +3169,7 @@ function renderModes() {
 }
 $('modes').addEventListener('click', e => { const b = e.target.closest('.modec'); if (!b) return; game.modeSel = b.dataset.v; save(); renderModes(); });
 function renderMaps() {
-  const opts = [{ v: -1, name: '랜덤', desc: '매치마다 무작위', color: '#9aa3b2' }, ...MAP_INFO.map((m, i) => ({ v: i, ...m }))];
+  const opts = [{ v: -1, name: '랜덤', desc: '', color: '#9aa3b2' }, ...MAP_INFO.map((m, i) => ({ v: i, ...m }))];
   $('maps').innerHTML = opts.map(o => `<button class="mapc${o.v === game.mapSel ? ' on' : ''}" data-v="${o.v}"><i style="background:${o.color}"></i><b>${esc(o.name)}</b><span>${esc(o.desc)}</span></button>`).join('');
 }
 $('maps').addEventListener('click', e => { const b = e.target.closest('.mapc'); if (!b) return; game.mapSel = +b.dataset.v; save(); renderMaps(); });
@@ -3184,8 +3235,8 @@ function makeThumbs(list) {
       const box = new THREE.Box3().setFromObject(r);
       if (!box.isEmpty()) {
         const ctr = box.getCenter(new V3()), sz = box.getSize(new V3());
-        const span = Math.max(sz.z / cam.aspect, sz.y, sz.x / cam.aspect) * 1.2;
-        const dist = Math.max(.2, span / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
+        const span = Math.max(sz.z / cam.aspect, sz.y) * 1.2;
+        const dist = Math.max(.2, span / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) + sz.x / 2;
         cam.position.set(ctr.x + dist * .97, ctr.y + dist * .18, ctr.z + dist * .12); cam.lookAt(ctr);
         renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H); renderer.setScissorTest(true);
         renderer.clear(); renderer.render(ts, cam);
@@ -3226,7 +3277,7 @@ function frame(t) {
   autoQuality(dt);
   audioTick(Math.min(dt, .1));
   if (!(dt > 0)) dt = 0; dt = Math.min(dt, 1 / 20);
-  try { step(dt); if (shop) shop.updateFx(dt); caseTick(dt); npcLook(dt); if (net.on) { netTick(dt); roomFlush(); } } catch (e) { console.error(e); }
+  try { step(dt); if (shop) shop.updateFx(dt); caseTick(dt); npcLook(dt); tutTick(dt); if (net.on) { netTick(dt); roomFlush(); } } catch (e) { console.error(e); }
   render();
 }
 function hideVM() { vmRoot.visible = false; placeFPArm(ARM.R, FSH_R, FPOLE_R, false); placeFPArm(ARM.L, FSH_L, FPOLE_L, false); mf.visible = false; }
@@ -3261,44 +3312,51 @@ function step(dt) {
 }
 let frameN = 0, shadowOf = null;
 function render() {
-  if (window.__bd && __bd.dev.noRender) return; // test hook
+  if (window.__bd && __bd.dev.noRender && !snapping) return; // test hook
   sky.position.copy(camera.position);
   // shadows move with every frame (even pacing, no stutter); inside the base nothing that casts one moves, so they are drawn once
-  frameN++; if (sun.castShadow && (game.state !== 'lobby' || player.pos.z < -40 || shadowOf !== mapInfo)) { renderer.shadowMap.needsUpdate = true; shadowOf = mapInfo; }
+  frameN++; const huge = mapInfo && mapInfo.huge;
+  const still = huge || qual.still;
+  if (still && sun.castShadow && (shadowOf !== mapInfo || qual.redraw)) { // a map that never moves (or a slow machine): shadows are drawn once, without the players
+    const hid = bots.filter(b => b.g.visible); hid.forEach(b => b.g.visible = false); if (huge) mapInfo.floors.forEach(f => f.visible = true); renderer.shadowMap.needsUpdate = true; shadowOf = mapInfo; qual.redraw = false; renderer.render(scene, camera); hid.forEach(b => b.g.visible = true);
+  }
+  if (!still && sun.castShadow && (game.state !== 'lobby' || player.pos.z < -40 || shadowOf !== mapInfo)) { renderer.shadowMap.needsUpdate = true; shadowOf = mapInfo; }
   renderer.clear();
   const sc = window.__bd && __bd.dev.shotCam; if (sc) { camera.position.set(...sc[0]); camera.lookAt(...sc[1]); camera.updateMatrixWorld(); } // test hook: fixed camera
+  if (huge) mapInfo.cull(camera.position);
   renderer.render(scene, camera);
   if (PLAY_STATES.has(game.state) || isFree()) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
+let snapping = false; const snap = () => { snapping = true; render(); snapping = false; return canvas.toDataURL('image/jpeg', .85); }; // test hook: one frame as a picture
 onResize();
 // ================= SECRET STORY: 해오름고 탈출 (zombie school) =================
 // The shop's left bookshelf opens onto a rift. Escape the school with the students (melee only), stage by stage:
 // classroom → corridor → gym → schoolyard → front gate. HP comes back on its own; zombie hits raise infection, which
 // fades again after a while without being hit. Clearing it unlocks the hidden weapons and every rot wrap.
 const ZK = {
-  walker: { name: '좀비', hp: 95, spd: 3.9, dmg: 8, inf: 9, reach: 1.55, cd: 1.15, scale: 1 },
-  runner: { name: '러너', hp: 60, spd: 6.2, dmg: 6, inf: 7, reach: 1.45, cd: .9, scale: .93 },
-  brute: { name: '거구', hp: 420, spd: 3.3, dmg: 18, inf: 16, reach: 2.05, cd: 1.6, scale: 1.38 },
-  coach: { name: '김 선생', hp: 1e6, spd: 13.2, dmg: 20, inf: 12, reach: 1.8, cd: 1.1, scale: 1.06 },
-  pe: { name: '체육선생님', hp: 2600, spd: 3.1, dmg: 28, inf: 14, reach: 2.5, cd: 1.6, scale: 1.6 },
-  fusion: { name: '융합체', hp: 4200, spd: 7.6, dmg: 22, inf: 14, reach: 2.9, cd: 1.1, scale: 2.2 },
+  walker: { name: '좀비', hp: 150, spd: 4.7, dmg: 13, inf: 9, reach: 1.55, cd: 1.15, scale: 1 },
+  runner: { name: '러너', hp: 95, spd: 7.4, dmg: 10, inf: 9, reach: 1.45, cd: .9, scale: .93 },
+  brute: { name: '거구', hp: 850, spd: 3.9, dmg: 30, inf: 9, reach: 2.05, cd: 1.6, scale: 1.38 },
+  coach: { name: '김 선생', hp: 1e6, spd: 13.2, dmg: 28, inf: 9, reach: 1.8, cd: 1.1, scale: 1.06 },
+  pe: { name: '체육선생님', hp: 4600, spd: 3.9, dmg: 36, inf: 9, reach: 2.5, cd: 1.6, scale: 1.6 },
+  fusion: { name: '융합체', hp: 9000, spd: 8, dmg: 30, inf: 9, reach: 2.9, cd: 1.1, scale: 2.2 },
 };
 // the escape, beat by beat. Every beat is a checkpoint. y of points: the floor (F1..RF) they are on.
 const FY = [0, 4.5, 9, 13.5, 18];
 const ROOF_EDGE = [[-100.5, 92], [-100.5, 104], [-100.5, 118], [-100.5, 128], [-39.5, 92], [-39.5, 104], [-39.5, 118], [-39.5, 128], [-88, 130.5], [-72, 130.5], [-56, 130.5], [-82, 85.5], [-48, 85.5]];
 const BEATS = [
-  { name: '1. 3학년 A반', obj: '문이 부서진다 — 들어오는 감염자를 막아라', type: 'quota', quota: 14, max: 6, run: .2, ck: [0, 0, 12.5, 0], f: 0, sp: [[-6, 1], [6, 1], [-14, 1], [14, 1], [-3, 2.5], [3, 2.5]], breach: true, next: '옆반(3-B)에 생존자가 있는지 확인하자', zone: [25, 2.6] },
-  { name: '2. 3학년 B반', obj: '옆반을 가득 메운 감염자를 정리하라', type: 'quota', quota: 24, max: 11, run: .3, pre: 10, brute: [14], ck: [20, 0, 1.5, -Math.PI / 2], f: 0, sp: [[18, 8], [32, 8], [18, 18], [32, 18], [25, 13], [40, 1], [-36, 1]], open: 'B', chaseNext: true },
-  { name: '3. 김 선생', obj: '도망쳐! 2층 계단까지 달려라', type: 'chase', max: 5, ck: [26, 0, 1.5, -Math.PI / 2], f: 0, sp: [[41, -40], [41, -64], [20, -73], [-10, -73]], open: 'B' },
-  { name: '4. 2층 복도', obj: '몰려드는 감염자 떼를 쓸어버려라', type: 'quota', quota: 46, max: 13, run: .4, brute: [14, 32], ck: [-56, 1, -73, Math.PI / 2], f: 1, sp: [[-128, -72], [-126, -70], [-128, -74.5], [-114, -70], [-95, -74], [-82, -70]], next: '강당으로', zone: [-101, -59], openDone: 'aud' },
-  { name: '5. 강당', obj: '무대 뒤 비상문이 열릴 때까지 버텨라', type: 'survive', survive: 45, max: 14, run: .45, brute: [14, 30], ck: [-101, 1, -42, Math.PI], f: 1, sp: [[-101, -66], [-99, -64], [-103, -62], [-120, -72], [-90, -72]], cut: 'aud', next: '무대 뒤 계단으로 — 3층!', zone: [-81, 2.5], zoneF: 2, openDone: 'back' },
-  { name: '6. 체육실', obj: '다목적 체육실의 체육선생님을 쓰러뜨려라', type: 'boss', boss: 'pe', max: 4, run: .3, ck: [-81, 2, 4, Math.PI], f: 2, sp: [[-58, 9], [-136, 9], [-68, 15]], lock: 'stairB', bossAt: [-68, 34] },
-  { name: '7. 3층 복도', obj: '복도의 감염자를 정리하라', type: 'quota', quota: 26, max: 10, run: .4, brute: [12], ck: [-68, 2, 10, Math.PI / 2], f: 2, sp: [[-58, 9], [-136, 9], [-113, 22], [-68, 30], [-92, 10]], next: '급식실에서 식량과 물을 챙기자', zone: [-113, 14.5] },
-  { name: '8. 급식실', obj: '식량과 물을 챙겨라', type: 'collect', max: 3, run: .3, every: 3.2, ck: [-113, 2, 15.5, Math.PI], f: 2, sp: [[-126, 16], [-126, 39], [-99, 39], [-99, 15]], next: '4층으로', zone: [-135, 40], zoneF: 3, openDone: 'stairC' },
-  { name: '9. 4층', obj: '건물에서 가장 큰 무리 — 길을 뚫어라', type: 'quota', quota: 64, max: 15, run: .5, brute: [10, 28, 46], ck: [-135, 3, 42, Math.PI], f: 3, sp: [[-136, 64], [-120, 64], [-100, 49], [-80, 64], [-62, 50], [-62, 62], [-110, 49]], next: '옥상 계단으로', zone: [-63, 63] },
-  { name: '10. 옥상 계단', obj: '계단을 밀고 내려오는 감염자를 막아라', type: 'quota', quota: 22, max: 8, run: .5, ck: [-63, 3, 60, Math.PI], f: 4, sp: [[-64, 82], [-62, 84], [-63, 80]], next: '옥상으로!', zone: [-63, 90], zoneF: 4, openDone: 'roof' },
-  { name: '11. 옥상', obj: '융합체를 쓰러뜨려라 — 숨 고를 때 드러나는 핵을 노려라', type: 'boss', boss: 'fusion', max: 0, run: .7, cut: 'fusion', ck: [-63, 4, 93, Math.PI], f: 4, sp: ROOF_EDGE, bossAt: [-44, 112] },
-  { name: '12. 탈출', obj: '헬기가 내려올 때까지 버텨라', type: 'heli', survive: 45, max: 16, run: .62, brute: [12, 26], ck: [-70, 4, 100, Math.PI], f: 4, sp: ROOF_EDGE },
+  { name: '1. 3학년 A반', obj: '문을 지켜라', type: 'quota', quota: 20, max: 9, run: .3, ck: [0, 0, 12.5, 0], f: 0, sp: [[-6, 1], [6, 1], [-14, 1], [14, 1], [-3, 2.5], [3, 2.5]], breach: true, next: '3-B로', zone: [25, 2.6] },
+  { name: '2. 3학년 B반', obj: '감염자를 정리하라', type: 'quota', quota: 34, max: 14, run: .4, pre: 12, brute: [10, 30], ck: [20, 0, 1.5, -Math.PI / 2], f: 0, sp: [[18, 8], [32, 8], [18, 18], [32, 18], [25, 13], [40, 1], [-36, 1]], open: 'B', chaseNext: true },
+  { name: '3. 김 선생', obj: '2층으로 도망쳐라', type: 'chase', max: 5, ck: [26, 0, 1.5, -Math.PI / 2], f: 0, sp: [[41, -40], [41, -64], [20, -73], [-10, -73]], open: 'B' },
+  { name: '4. 2층 복도', obj: '복도를 뚫어라', type: 'quota', quota: 64, max: 17, run: .5, brute: [8, 24, 44], ck: [-56, 1, -73, Math.PI / 2], f: 1, sp: [[-128, -72], [-126, -70], [-128, -74.5], [-114, -70], [-95, -74], [-82, -70]], next: '강당으로', zone: [-101, -59], openDone: 'aud' },
+  { name: '5. 강당', obj: '버텨라', type: 'survive', survive: 55, max: 17, run: .55, brute: [8, 22, 38], ck: [-101, 1, -42, Math.PI], f: 1, sp: [[-101, -66], [-99, -64], [-103, -62], [-120, -72], [-90, -72]], cut: 'aud', next: '3층으로', zone: [-81, 2.5], zoneF: 2, openDone: 'back' },
+  { name: '6. 체육실', obj: '체육선생님을 쓰러뜨려라', type: 'boss', boss: 'pe', max: 7, run: .5, ck: [-81, 2, 4, Math.PI], f: 2, sp: [[-58, 9], [-136, 9], [-68, 15]], lock: 'stairB', bossAt: [-68, 34] },
+  { name: '7. 3층 복도', obj: '감염자를 정리하라', type: 'quota', quota: 38, max: 14, run: .5, brute: [6, 22], ck: [-68, 2, 10, Math.PI / 2], f: 2, sp: [[-58, 9], [-136, 9], [-113, 22], [-68, 30], [-92, 10]], next: '급식실로', zone: [-113, 14.5] },
+  { name: '8. 급식실', obj: '식량과 물을 챙겨라', type: 'collect', max: 7, run: .4, every: 2, ck: [-113, 2, 15.5, Math.PI], f: 2, sp: [[-126, 16], [-126, 39], [-99, 39], [-99, 15]], next: '4층으로', zone: [-135, 40], zoneF: 3, openDone: 'stairC' },
+  { name: '9. 4층', obj: '길을 뚫어라', type: 'quota', quota: 88, max: 19, run: .6, brute: [6, 20, 36, 54], ck: [-135, 3, 42, Math.PI], f: 3, sp: [[-136, 64], [-120, 64], [-100, 49], [-80, 64], [-62, 50], [-62, 62], [-110, 49]], next: '옥상 계단으로', zone: [-63, 63] },
+  { name: '10. 옥상 계단', obj: '계단을 막아라', type: 'quota', quota: 32, max: 12, run: .6, brute: [8], ck: [-63, 3, 60, Math.PI], f: 4, sp: [[-64, 82], [-62, 84], [-63, 80]], next: '옥상으로!', zone: [-63, 90], zoneF: 4, openDone: 'roof' },
+  { name: '11. 옥상', obj: '융합체를 쓰러뜨려라', type: 'boss', boss: 'fusion', max: 0, run: .7, cut: 'fusion', ck: [-63, 4, 93, Math.PI], f: 4, sp: ROOF_EDGE, bossAt: [-44, 112] },
+  { name: '12. 탈출', obj: '헬기가 내려올 때까지 버텨라', type: 'heli', survive: 60, max: 20, run: .7, brute: [8, 22, 38], ck: [-70, 4, 100, Math.PI], f: 4, sp: ROOF_EDGE },
 ];
 const STUDENT_NAMES = ['민준', '서연', '지호', '하린'], STUDENT_W = ['bat', 'knife', 'hammer', 'fists'], STUDENT_FIT = ['boyUniform', 'girlUniform', 'hoodie', 'cardigan'];
 const story = { on: false, stage: 0, phase: 'intro', t: 0, kills: 0, spawned: 0, spawnT: 0, prog: 0, inf: 0, lastHit: -99, brutes: 0, failT: 0, studentsAlive: 4, FF: null, ffT: 0, pool: [], students: [], cut: null, boss: null, items: [], acid: [] };
@@ -3307,12 +3365,9 @@ function storyInfo() { return mapInfo && mapInfo.story; }
 const bp = (b, a) => new V3(a[0], FY[b.f] ?? 0, a[1]);
 // ---- story script ----
 const PROLOGUE = [
-  ['h', '차원문 너머 · 사립 해오름고등학교 · 오후 3시 42분'],
-  ['', '6교시가 끝나기 직전, 급식실 쪽에서 첫 비명이 들렸다.'],
-  ['', '10분 만에 교내 방송이 끊겼다. 복도로 나간 선생님들은 돌아오지 않았다.'],
-  ['', '3학년 A반. 학생 넷 — 민준, 서연, 지호, 하린 — 이 책상으로 문을 막고 숨을 죽이고 있다.'],
-  ['', '문 너머에서 무언가가 문을 긁는다. 그때, 교실 뒤 사물함 사이로 보라색 빛이 갈라졌다.'],
-  ['', '너는 이 세계 사람이 아니다. 하지만 지금 총을 든 사람은 너뿐이다.'],
+  ['h', '해오름고등학교 · 오후 3시 42분'],
+  ['', '10분 만에 학교가 무너졌다.'],
+  ['', '살아남은 학생은 넷. 총을 든 사람은 너뿐이다.'],
 ];
 const SCRIPT = [
   { intro: [['민준', '…누, 누구세요? 방금 어디서 나온 거예요?'], ['지호', '쉿— 문 잠가놨어. 책상도 쌓았고…'], ['하린', '근데… 소리가 점점 커져.'], ['교내 방송', '치직— 전교생은… 교실 문을… 잠그고… 치지직—']],
@@ -3335,7 +3390,7 @@ const SCRIPT = [
     mid: [['서연', '끝이 없어… 그래도 줄고 있어!']], move: [['하린', '옥상 계단! 저쪽이야!']] },
   { intro: [['지호', '위에서 내려온다! 계단에서 막아!']], mid: [['민준', '좁은 데라 한 번에 못 와. 버틸 수 있어!']], move: [['서연', '옥상 문 열렸어! 나가자!']] },
   { intro: [['서연', '가슴 쪽! 빛나는 거 보이지? 숨 고를 때 그걸 쏴!']], mid: [['민준', '거의 다 됐어! 한 번만 더!']], move: [['하린', '…끝났어? 진짜로?']] },
-  { intro: [['무전', '치직— 헬기 접근 중. 45초. 착륙장 확보하라.'], ['지호', '애들이 벽을 타고 올라온다!']],
+  { intro: [['무전', '치직— 헬기 접근 중. 60초.'], ['지호', '애들이 벽을 타고 올라온다!']],
     mid: [['무전', '치직— 시야에 들어왔다. 버텨라!']], move: [['민준', '헬기 내렸어! 타! 다들 타!!']] },
 ];
 const SPK_COL = { '민준': '#7ab8ff', '서연': '#ff9ab0', '지호': '#9be37a', '하린': '#ffcf6a' };
@@ -3371,8 +3426,8 @@ addEventListener('keydown', e => {
 }, true);
 addEventListener('mousedown', e => { if (proOn) { e.stopPropagation(); endPro(); } }, true);
 // ---- in-engine cutscenes: camera shots with dialogue; the world holds still around them ----
-function playCut(shots, onEnd) {
-  story.cut = { shots, i: -1, t: 0, onEnd }; nextShot();
+function playCut(shots, onEnd, opt = {}) {
+  story.cut = { shots, i: -1, t: 0, onEnd }; if (!opt.noBody) showAvatar(); if (opt.face) story.cut.face = opt.face; nextShot();
   $('cutBars').classList.add('on'); $('hud').style.opacity = 0; input.keys = {}; input.L = input.R = false; stopSaw(); stopFlame(); stopSpin();
 }
 function nextShot() {
@@ -3381,7 +3436,16 @@ function nextShot() {
   const s = c.shots[c.i]; if (s.fn) s.fn(); if (s.say) { sayQ.length = 0; sayT = 0; storySay(s.say); }
 }
 function skipCut() { const c = story.cut; if (!c) return; for (let i = c.i + 1; i < c.shots.length; i++) if (c.shots[i].fn) c.shots[i].fn(); c.i = c.shots.length; endCut(); }
-function endCut() { const c = story.cut; story.cut = null; $('cutBars').classList.remove('on'); $('hud').style.opacity = ''; sayQ.length = 0; sayT = 0; $('stSub').classList.remove('on'); if (c && c.onEnd) c.onEnd(); }
+function endCut() { const c = story.cut; story.cut = null; dropAvatar(); $('cutBars').classList.remove('on'); $('hud').style.opacity = ''; sayQ.length = 0; sayT = 0; $('stSub').classList.remove('on'); if (c && c.onEnd) c.onEnd(); }
+// your own character, standing where you stand, holding exactly what you hold
+let avatar = null;
+function showAvatar() {
+  dropAvatar(); const w = cur(), c = shop && shop.char(), n = bots.length;
+  avatar = makeBot({ team: 0, name: '', color: c ? c.col : 0x2de2c9, pos: player.pos.clone(), yaw: player.yaw }); bots.length = n; avatar.avatar = true; avatar.tag.style.display = 'none';
+  for (const h of avatar.held) if (h) avatar.arms.remove(h.root);
+  const root = w.m.root.clone(true); root.visible = true; root.traverse(o => { o.frustumCulled = true; }); avatar.arms.add(root); avatar.kit = [w, null, null, null]; avatar.held = [{ root, w }, null, null, null]; avatar.slot = 0;
+}
+function dropAvatar() { if (!avatar) return; const a = avatar; avatar = null; scene.remove(a.g); scene.remove(a.mf); scene.remove(a.guardFx); a.tag.remove(); }
 const _cp = new V3(), _cl = new V3();
 function cutCam(dt) {
   const c = story.cut; if (!c) return;
@@ -3390,8 +3454,9 @@ function cutCam(dt) {
   _cp.set(...s.p).lerp(_cl.set(...(s.p2 || s.p)), e); camera.position.copy(_cp);
   if (s.shake) camera.position.add(new V3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(s.shake));
   const L = s.look ? (typeof s.look === 'function' ? s.look() : _cl.set(...s.look).lerp(new V3(...(s.look2 || s.look)), e)) : player.pos;
-  camera.lookAt(L); if (camera.fov !== BASE_FOV) { camera.fov = BASE_FOV; camera.updateProjectionMatrix(); }
+  camera.lookAt(L); { const fv = s.fov || 50; if (camera.fov !== fv) { camera.fov = fv; camera.updateProjectionMatrix(); } }
   hideVM();
+  if (avatar) { avatar.pos.copy(player.pos); avatar.vel.set(0, 0, 0); avatar.onGround = true; if (c.face) { const f = c.face(); avatar.yaw = Math.atan2(-(f.x - avatar.pos.x), -(f.z - avatar.pos.z)); } else avatar.yaw = player.yaw; animateBotBody(avatar, dt); }
   if (c.t >= s.d) nextShot();
 }
 // ---- story HUD bits ----
@@ -3413,21 +3478,17 @@ function enterStory() {
   Object.assign(story, { on: true, stage: 0, inf: 0, pool: [], students: [], bruteSaid: false, cut: null, boss: null, items: [], acid: [], bosses: {} });
   const si = storyInfo();
   // zombies come from a fixed pool (built once, reused) so there is no hitch when a wave spawns
-  const ZFITS = ['boyUniform', 'girlUniform', 'pe', 'hoodie', 'teacher', 'cardigan', 'boyUniform', 'cook', 'girlUniform', 'janitor', 'pe', 'boyUniform', 'girlUniform', 'hoodie', 'teacher', 'boyUniform', 'cardigan', 'girlUniform', 'cook', 'boyUniform'];
-  const ZSKIN = [0x9aa48a, 0x8e9886, 0xa3a593, 0x95a08c];
   for (let i = 0; i < 24; i++) {
     const brute = i >= 20;
-    const b = makeBot({ team: 1, name: '좀비', pos: new V3(0, -50, 0), human: { outfit: brute ? ['guard', 'pe', 'janitor', 'guard'][i - 20] : ZFITS[i], zombie: true, torn: Math.random() < .5, skin: ZSKIN[i % 4], over: brute && i === 21 ? { top: 0x1a1a1a, stripe: 0xb02020 } : null } });
+    const b = makeBot({ team: 1, name: '좀비', pos: new V3(0, -50, 0), human: brute ? BHUMAN[i % 2] : ZHUMAN[i % 8] });
     b.zombie = true; b.bruteModel = brute; stripKit(b); b.alive = false; b.g.visible = false; b.pooled = true; b.groanT = rand(1, 5); b.atk = 0; b.atkCd = 0; b.losT = 0;
     story.pool.push(b);
   }
   // the three named infected
   const mk = (kind, human) => { const b = makeBot({ team: 1, name: ZK[kind].name, pos: new V3(0, -50, 0), human }); b.zombie = true; b.bossKind = kind; stripKit(b); b.alive = false; b.g.visible = false; b.pooled = true; b.atk = 0; b.atkCd = 0; b.losT = 0; b.groanT = 2; story.bosses[kind] = b; return b; };
-  mk('coach', { outfit: 'pe', zombie: true, torn: true, skin: 0x9aa48a, over: { top: 0x1a2a5a, stripe: 0xf2f2f2 } });
-  mk('pe', { outfit: 'pe', zombie: true, torn: true, skin: 0x8e9886, over: { top: 0x8a1a1a, stripe: 0x1a1a1a } });
-  buildFusion(mk('fusion', { outfit: 'janitor', zombie: true, torn: true, skin: 0x7f8a72 }));
+  mk('coach', BOSSH.coach); mk('pe', BOSSH.pe); buildFusion(mk('fusion', BOSSH.fusion));
   si.students.forEach((p, i) => {
-    const b = makeBot({ team: 0, name: '학생 · ' + STUDENT_NAMES[i], pos: p, yaw: 0, human: { outfit: STUDENT_FIT[i], skin: [0xe3bc96, 0xeccaa8, 0xd8ae88, 0xe8c4a0][i] } });
+    const b = makeBot({ team: 0, name: '학생 · ' + STUDENT_NAMES[i], pos: p, yaw: 0, human: STUDENT_H(i) });
     b.student = true; b.idx = i; b.maxHp = 100; b.hp = 100;
     b.kit = [null, null, byId[STUDENT_W[i]], null]; b.slot = 2; b.ammo = [0, 0, 0, 0];
     for (const h of b.held) if (h) b.arms.remove(h.root);
@@ -3451,18 +3512,21 @@ function enterStory() {
 }
 // the fusion: a hulking body with more bodies grown into it, and a glowing core behind a cage of ribs
 function buildFusion(b) {
-  const flesh = new THREE.MeshStandardMaterial({ color: 0x6a3a3a, roughness: .55, metalness: 0, emissive: 0x1a0505 }), dark = new THREE.MeshStandardMaterial({ color: 0x3a2424, roughness: .8 }), skin = new THREE.MeshStandardMaterial({ color: 0x8a947a, roughness: .8 });
-  const root = new THREE.Group(); b.g.add(root); b.fx = { root };
-  const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(.62, 2), flesh); { const p = blob.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const v = new V3().fromBufferAttribute(p, i), k = 1 + Math.sin(v.x * 9) * .08 + Math.cos(v.y * 7 + v.z * 5) * .1; p.setXYZ(i, v.x * k, v.y * k * 1.1, v.z * k); } blob.geometry.computeVertexNormals(); }
-  blob.position.set(0, 1.05, .12); root.add(blob);
-  for (const [x, y, z, s, r] of [[.36, 1.55, .05, .17, .6], [-.4, 1.35, .15, .15, -.8], [.1, .7, .38, .14, 2.4]]) { const h = new THREE.Mesh(new THREE.SphereGeometry(s, 10, 8), skin); h.position.set(x, y, z); h.scale.set(1, 1.15, 1); root.add(h); const e = new THREE.Mesh(new THREE.SphereGeometry(s * .18, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff4020 })); e.position.set(x + s * .35, y + s * .1, z - s * .85); root.add(e); const e2 = e.clone(); e2.position.x = x - s * .35; root.add(e2); }
-  const arms = []; for (const [x, y, z, rz, rx] of [[.55, 1.3, .1, -1.1, .4], [-.55, 1.2, .05, 1.2, .3], [.45, .85, .2, -2.2, .6], [-.5, .9, .25, 2.1, .7]]) { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rx, 0, rz); const a = new THREE.Mesh(new THREE.CylinderGeometry(.06, .08, .7, 8), skin); a.position.y = .35; g.add(a); const hnd = new THREE.Mesh(new THREE.SphereGeometry(.08, 8, 6), skin); hnd.position.y = .72; g.add(hnd); root.add(g); arms.push(g); }
-  // the core + ribs (ribs swing open while it rests)
-  const coreM = new THREE.MeshStandardMaterial({ color: 0xff3a2a, emissive: 0xff2a10, emissiveIntensity: 1.2, roughness: .3 });
-  const core = new THREE.Mesh(new THREE.SphereGeometry(.17, 16, 12), coreM); core.position.set(0, 1.12, -.36); root.add(core);
+  const root = new THREE.Group(); b.g.add(root); b.fx = { root }; const G = b.G, bone = new THREE.MeshStandardMaterial({ color: 0xb8a67c, roughness: .55 });
+  // more arms, torn from the others, still grabbing
+  const arms = []; for (const [x, y, z, rz, rx, L] of [[.42, 1.42, .06, -.9, -.9, 'R'], [-.42, 1.34, .02, .9, -.8, 'L'], [.4, .92, .02, -1.7, -1.1, 'R'], [-.42, .9, .06, 1.7, -1, 'L'], [.12, 1.5, .28, -.2, .9, 'R']]) {
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rx, 0, rz); const f = new THREE.Group(); f.position.y = .28; f.rotation.x = -.7;
+    const up = new THREE.Mesh(G['up' + L], b.mat), fo = new THREE.Mesh(G['fo' + L], b.mat), h = new THREE.Mesh(G['hand' + L], b.mat); up.scale.set(.8, .28, .8); fo.scale.set(.8, .28, .8); h.position.y = .28; h.rotation.x = Math.PI / 2; h.scale.setScalar(.85); f.add(fo, h); g.add(up, f); for (const m of [up, fo, h]) m.castShadow = true; root.add(g); arms.push({ g, f, rx });
+  }
+  // the heart, in a cavity behind a cage of ribs that swings open while it rests
+  const coreM = new THREE.MeshStandardMaterial({ color: 0x8a1410, emissive: 0xff2a10, emissiveIntensity: 1.2, roughness: .22 }), hg = new THREE.IcosahedronGeometry(.13, 4), p = hg.attributes.position;
+  for (let i = 0; i < p.count; i++) { const v = new V3().fromBufferAttribute(p, i), k = 1 + Math.sin(v.x * 40 + v.y * 22) * .07 + Math.sin(v.z * 52 - v.y * 30) * .05; p.setXYZ(i, v.x * k * (1 + v.y), v.y * k * 1.2, v.z * k); } hg.computeVertexNormals();
+  const core = new THREE.Mesh(hg, coreM); core.position.set(0, 1.12, -.25); root.add(core); core.rotation.z = .3;
+  for (const [x, y, r] of [[.03, .14, .03], [-.05, .13, .022], [.07, .09, .018]]) { const t = new THREE.Mesh(new THREE.CapsuleGeometry(r, .09, 4, 8), coreM); t.position.set(x, y, 0); t.rotation.z = -x * 6; core.add(t); }
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.dot, color: 0xff4020, transparent: true, opacity: .6, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.setScalar(.8); core.add(glow);
-  const ribs = []; for (let i = 0; i < 6; i++) { const side = i < 3 ? 1 : -1, y = 1.0 + (i % 3) * .1; const g = new THREE.Group(); g.position.set(side * .2, y, -.3); const r = new THREE.Mesh(new THREE.TorusGeometry(.2, .025, 6, 10, Math.PI * .8), dark); r.rotation.set(0, side > 0 ? Math.PI : 0, Math.PI / 2); g.add(r); root.add(g); ribs.push({ g, side }); }
-  Object.assign(b.fx, { core, coreM, glow, ribs, arms, blob });
+  const ribs = []; for (let i = 0; i < 8; i++) { const side = i < 4 ? 1 : -1, g = new THREE.Group(); g.position.set(side * .2, 1.0 + (i % 4) * .085, -.2); const c = new THREE.CatmullRomCurve3([new V3(0, .03, .05), new V3(side * .02, .03, -.08), new V3(-side * .07, .01, -.18), new V3(-side * .17, -.02, -.2)]), r = new THREE.Mesh(new THREE.TubeGeometry(c, 14, .015, 7), bone); r.castShadow = true; g.add(r); const tip = new THREE.Mesh(new THREE.ConeGeometry(.015, .05, 7), bone); tip.position.set(-side * .19, -.025, -.2); tip.rotation.z = side * 1.7; g.add(tip); root.add(g); ribs.push({ g, side }); }
+  for (const l of b.legs) l.scale.set(1.5, 1, 1.5); b.head.scale.setScalar(1.3);
+  Object.assign(b.fx, { core, coreM, glow, ribs, arms, blob: b.mass });
 }
 function stripKit(b) { for (const h of b.held || []) if (h) b.arms.remove(h.root); b.kit = [null, null, null, null]; b.held = [null, null, null, null]; b.slot = 0; b.ammo = [0, 0, 0, 0]; }
 function parkZombie(b) { b.alive = false; b.g.visible = false; b.pooled = true; b.tag.style.display = 'none'; b.pos.set(0, -50, 0); b.vel.set(0, 0, 0); b.frozenT = 0; if (b.ice) b.ice.visible = false; b.burnT = 0; }
@@ -3495,8 +3559,7 @@ function startStage(i, first) {
   sayQ.length = 0; sayT = 0; $('stSub').classList.remove('on'); story.midSaid = false; story.lowSaid = false; story.infSaid = false;
   if (first) {
     story.phase = 'prologue'; S.music(null);
-    showPro(PROLOGUE, () => { if (!story.on) return; beginBeat(); lock();
-      setTimeout(() => story.on && story.stage === 0 && hint('체력은 저절로 차오르고, 감염도는 한동안 안 맞으면 내려가요 · 학생이 모두 쓰러지면 실패'), 7000); });
+    showPro(PROLOGUE, () => { if (!story.on) return; beginBeat(); lock(); });
   } else { beginBeat(true); bark(['…다시. 이번엔 침착하게.', '괜찮아, 아직 끝난 거 아니야.', '숨 쉬어. 할 수 있어.'][(Math.random() * 3) | 0]); }
 }
 // what a beat does when it begins (fresh start, retry or walking in)
@@ -3541,14 +3604,15 @@ function fusionCut(retry) {
   const Y = FY[4], st = BEATS[10];
   S.music(null);
   for (const z of story.pool) if (z.alive) parkZombie(z);
-  const b = spawnBoss('fusion', new V3(-38.5, Y - 4, 112)); b.cutRise = 1; b.yaw = Math.PI / 2;
-  const go = () => { if (!story.on) return; b.cutRise = 0; placeEnt(b, bp(st, st.bossAt), Math.PI / 2); story.phase = 'intro'; story.t = 0; S.music('boss'); S.roar(b.pos, 2); storySay(SCRIPT[10].intro); };
+  const b = spawnBoss('fusion', new V3(CLIMB.x0, Y - 7, 112)); b.cutRise = 1; b.yaw = Math.PI / 2; b.climbT = null;
+  const go = () => { if (!story.on) return; b.cutRise = 0; placeEnt(b, bp(st, st.bossAt), Math.PI / 2); story.phase = 'intro'; story.t = 0; S.music('boss'); storySay(SCRIPT[10].intro); };
   if (retry) { go(); return; }
   playCut([
-    { p: [-63, Y + 1.7, 94], p2: [-60, Y + 1.8, 99], look: [-41, Y + 1, 112], d: 3.5, say: [['지호', '…무슨 소리야? 벽 쪽에서—']], fn: () => S.groan(new V3(-40, Y, 112), 2) },
-    { p: [-52, Y + 2, 106], p2: [-50, Y + 1.6, 108], look: () => new V3(b.pos.x, b.pos.y + 3, b.pos.z), d: 4, fn: () => { b.cutRise = 2; S.roar(new V3(-40, Y, 112), 2); }, shake: .04, say: [['하린', '저게… 사람이었던 거야?']] },
-    { p: [-50, Y + 1.2, 104], p2: [-49, Y + 1.1, 106], look: () => new V3(b.pos.x, b.pos.y + 2.4, b.pos.z), d: 4.5, say: [['민준', '몇 명이… 붙어 있는 거야…'], ['서연', '가슴 쪽! 빛나는 거 보여? 저게 심장이야!']] },
-  ], go);
+    { p: [-64.5, Y + 2.1, 90.5], p2: [-63.6, Y + 2, 91.5], look: [-50, Y + 1.3, 106], d: 2.6, say: [['지호', '…벽 쪽에서 무슨 소리야?']], fn: () => S.groan(new V3(-40, Y, 112), 2) },
+    { p: [-42.6, Y + 2.35, 110.2], p2: [-42.2, Y + 2.3, 110.8], look: [-39.5, Y + 1.7, 111.6], look2: [-39.5, Y + 1.7, 112.1], d: 2.35, fov: 46, fn: () => { b.cutRise = 2; b.climbT = 0; b.climbZ = 112; } },
+    { p: [-44, Y + 1.35, 110.4], p2: [-44.6, Y + 1.3, 110.2], look: [-39.5, Y + 2.2, 112], look2: [-39.6, Y + 3.3, 112], d: 3.05, fov: 50, say: [['하린', '저게… 사람이었던 거야?']] },
+    { p: [-49.4, Y + .7, 109.6], p2: [-48.2, Y + .8, 110.4], look: () => new V3(b.pos.x, Math.max(Y, b.pos.y) + 2.5, b.pos.z), d: 3.6, fov: 48, say: [['서연', '가슴 쪽! 저게 심장이야!']] },
+  ], go, { face: () => new V3(-39.5, Y, 112) });
 }
 function zombieSpawnPoint() {
   const st = BEATS[story.stage], list = st.sp; let best = null, bs = -1;
@@ -3646,13 +3710,13 @@ function updateZombie(b, dt) {
   const fx = t ? t.pos.x - b.pos.x : b.vel.x, fz = t ? t.pos.z - b.pos.z : b.vel.z;
   if (Math.abs(fx) + Math.abs(fz) > .01) { const ty = Math.atan2(-fx, -fz); let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-7 * dt)); }
   b.groanT -= dt; if (b.groanT <= 0) { b.groanT = rand(6, 13); const dq = b.pos.distanceToSquared(player.pos); if (dq < 600) { S.groan(b.pos, Z.scale); } }
-  b.aimPitch = 0; b.head.rotation.x = .25 + Math.sin(now * 3 + b.seed * 9) * .08; b.head.rotation.z = Math.sin(now * 1.7 + b.seed * 5) * .18;
+  b.aimPitch = 0; b.head.rotation.x = -.05 + Math.sin(now * 3 + b.seed * 9) * .08; b.head.rotation.z = Math.sin(now * 1.7 + b.seed * 5) * .2 + (b.seed - .5) * .3;
   animateBotBody(b, dt);
   // hunched shamble, arms reaching out (and lunging on an attack)
-  b.torso.rotation.x += .38 + Math.sin(now * 2 + b.seed) * .05;
+  b.torso.rotation.x -= .3 + b.seed * .22 + Math.sin(now * 2 + b.seed) * .05; b.torso.rotation.z += Math.sin(b.walk) * .07; attachTop(b);
   const lg = b.atk > 0 ? Math.sin(Math.PI * clamp(1 - b.atk / (b.zkind === 'brute' ? .55 : .36), 0, 1)) : 0, sw = Math.sin(b.walk * .5) * .06;
-  b.arms.rotation.x = -.15 - lg * .4;
-  botArm(b.armR, BSH_R, _bR.set(.2 + sw, -.05 + lg * .1, -.5 - lg * .25), BPOLE_R); botArm(b.armL, BSH_L, _bL.set(-.2 - sw, -.08 + lg * .1, -.48 - lg * .25), BPOLE_L);
+  b.arms.rotation.x = -lg * .3;
+  botArm(b.armR, BSH_R, _bR.set(.18 + sw, -.02 - b.seed * .16 + lg * .12, -.44 - lg * .16), BPOLE_R); botArm(b.armL, BSH_L, _bL.set(-.16 - sw, -.2 + b.seed * .2 + lg * .12, -.42 - lg * .18), BPOLE_L);
 }
 // followers keep behind the player (two by two), out of the line of fire
 function studentSlot(i, yaw) { const back = i < 2 ? 2.2 : 3.6, side = i % 2 ? 1.3 : -1.3, fx = -Math.sin(yaw), fz = -Math.cos(yaw); return { x: -fx * back + -fz * side, z: -fz * back + fx * side }; }
@@ -3749,7 +3813,7 @@ function zWalk(b, dt, t, spd, field) {
 }
 function zPose(b, dt, lunge, hunch = .38) {
   b.aimPitch = 0; animateBotBody(b, dt);
-  b.torso.rotation.x += hunch + Math.sin(now * 2 + b.seed) * .05;
+  b.torso.rotation.x -= hunch + Math.sin(now * 2 + b.seed) * .05; attachTop(b);
   const sw = Math.sin(b.walk * .5) * .06;
   b.arms.rotation.x = -.15 - lunge * .5;
   botArm(b.armR, BSH_R, _bR.set(.2 + sw, -.05 + lunge * .15, -.5 - lunge * .3), BPOLE_R); botArm(b.armL, BSH_L, _bL.set(-.2 - sw, -.08 + lunge * .15, -.48 - lunge * .3), BPOLE_L);
@@ -3777,16 +3841,16 @@ function updateAcid(dt) {
     const a = story.acid[i]; a.t += dt; a.v.y -= 12 * dt; a.m.position.addScaledVector(a.v, dt);
     if (Math.random() < .6) spark(a.m.position, new V3(rand(-.5, .5), rand(-.5, .5), rand(-.5, .5)), 0x9aff2a, .3, 2);
     const p = a.m.position; let hit = false;
-    for (const e of [player, ...story.students]) if (e.alive && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 1.1 && p.y - e.pos.y < 2 && p.y - e.pos.y > -.4) { story.infK = .6; hurt(e, 13, a.b, { name: '산성 체액', p: botChest(e) }); story.infK = 1; hit = true; break; }
+    for (const e of [player, ...story.students]) if (e.alive && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 1.1 && p.y - e.pos.y < 2 && p.y - e.pos.y > -.4) { hurt(e, 13, a.b, { name: '산성 체액', p: botChest(e) }); hit = true; break; }
     if (hit || p.y < FY[4] + .05 || a.t > 3) { burst(p, 26, new V3(0, 1, 0), 5, 0x9aff2a, .6); puff(p, new V3(0, .6, 0), .4, 1.6, .9, .45, 0x5a8a2a); S.squelch(p); scene.remove(a.m); story.acid.splice(i, 1); }
   }
 }
 const coreW = new V3();
 function bossDmg(b, dmg, p, byPlayer) {
-  if (b.zkind === 'coach') { b.slowT = Math.max(b.slowT, .18); if (byPlayer && Math.random() < .08) hint('총으로는 못 멈춘다 — 도망쳐!', 1.4); return 0; }
+  if (b.zkind === 'coach') { b.slowT = Math.max(b.slowT, .18); if (byPlayer && Math.random() < .08) hint('도망쳐!', 1.4); return 0; }
   if (b.zkind === 'pe') { if (Math.random() < .5) { const q = p || botChest(b); spark(q, new V3(rand(-3, 3), rand(1, 4), rand(-3, 3)), 0xfff0a0, .25, 6); burst(q, 6, null, 6, 0xfff0a0, .2); if (byPlayer) { S.ricochet(q); dmgNumber(q, '튕김', false); } return 0; } return dmg; }
   if (b.zkind === 'fusion') {
-    if (b.ph === 'rest' && !b.coreHit && p) { b.fx.core.getWorldPosition(coreW); if (p.distanceTo(coreW) < .75) { b.coreHit = true; const d = b.maxHp * .3; worldFlash(coreW, 0xff4020, 14, .4, 18); burst(coreW, 60, null, 9, 0xff4020, .8); S.roar(b.pos, 2.4); shake = Math.max(shake, .3); message('핵 적중!', '융합체 체력 −30%', 1.4); b.phT = Math.min(b.phT, .6); return d; } }
+    if (b.ph === 'rest' && !b.coreHit && p) { b.fx.core.getWorldPosition(coreW); if (p.distanceTo(coreW) < .75) { b.coreHit = true; const d = b.maxHp * .2; worldFlash(coreW, 0xff4020, 14, .4, 18); burst(coreW, 60, null, 9, 0xff4020, .8); S.roar(b.pos, 2.4); shake = Math.max(shake, .3); message('핵 적중!', '−20%', 1.4); b.phT = Math.min(b.phT, .6); return d; } }
     if (Math.random() < .5) { if (byPlayer) dmgNumber(p || botChest(b), '무효', false); return 0; }
     return dmg;
   }
@@ -3839,15 +3903,14 @@ function updateBossZ(b, dt) {
     const fx = b.fx, Yr = FY[4];
     if (b.cutRise) { // climbing over the parapet in the intro
       b.vel.set(0, 0, 0);
-      if (b.cutRise === 2) { b.pos.y = Math.min(Yr + 1.6, b.pos.y + dt * 3.2); if (b.pos.y >= Yr + 1.6) b.pos.x = Math.max(-41.5, b.pos.x - dt * 2); }
-      b.g.position.copy(b.pos); b.g.rotation.y = b.yaw; b.walk += dt * 6; zPose(b, dt, .6 + Math.sin(now * 6) * .3, .5); fusionAnim(b, dt, 0); return;
+      fusionClimb(b, dt); fusionAnim(b, dt, 0); return;
     }
     const fight = game.state === 'fight' && story.phase === 'fight';
     if (!fight) { b.vel.x = damp(b.vel.x, 0, 8, dt); b.vel.z = damp(b.vel.z, 0, 8, dt); b.vel.y -= 21 * dt; moveEntity(b, dt); zPose(b, dt, .3, .4); fusionAnim(b, dt, 0); return; }
     const CYC = ['chase', 'charge', 'chase', 'slam', 'chase', 'spit', 'chase', 'summon', 'rest'], DUR = { chase: 2.2, charge: 1.9, slam: 1.6, spit: 2.1, summon: 1.4, rest: 5 };
     b.phT -= dt; const ph = b.ph;
     const next = () => { b.cyc = (b.cyc + 1) % CYC.length; b.ph = CYC[b.cyc]; b.phT = DUR[b.ph]; b.did = 0; b.coreHit = false;
-      if (b.ph === 'charge') { S.roar(b.pos, 2); b.chDir = null; } if (b.ph === 'slam') { S.roar(b.pos, 1.8); } if (b.ph === 'summon') { S.roar(b.pos, 2.6); } if (b.ph === 'rest') { S.groan(b.pos, 2.4); hint('숨을 고른다 — 지금 가슴의 핵을 쏴라!', 2.5); } };
+      if (b.ph === 'charge') { S.roar(b.pos, 2); b.chDir = null; } if (b.ph === 'slam') { S.roar(b.pos, 1.8); } if (b.ph === 'summon') { S.roar(b.pos, 2.6); } if (b.ph === 'rest') { S.groan(b.pos, 2.4); hint('핵을 쏴라!', 2.5); } };
     let rest = 0, mvSpd = 0;
     if (ph === 'chase') { mvSpd = Z.spd; if (b.phT <= 0) next(); }
     else if (ph === 'charge') {
@@ -3883,18 +3946,42 @@ function updateBossZ(b, dt) {
       else if (t && dist < Z.reach && b.atkCd <= 0) { b.atk = .45; b.atkCd = Z.cd; }
     }
     if (t && ph !== 'charge' && !rest) zFace(b, t.pos.x, t.pos.z, dt, 6);
-    zPose(b, dt, lunge, rest ? .9 : .45); if (rest) { b.torso.rotation.x += Math.sin(now * 3) * .05; }
+    zPose(b, dt, lunge, rest ? .9 : .45); 
     fusionAnim(b, dt, rest);
     b.groanT -= dt; if (b.groanT <= 0) { b.groanT = rand(1.5, 3); S.groan(b.pos, 2.2); }
     if (b.pos.y < Yr - 6) placeEnt(b, bp(BEATS[10], BEATS[10].bossAt), 0);
   }
 }
+// one hand over the parapet, then the other; it hauls itself up in heaves, swings over and drops onto the roof
+const CLIMB = { x0: -38.35, top: 1.8, hx: -39.5 };
+function climbHand(b, part, side, k, T) {
+  const top = _bm.set(CLIMB.hx, FY[4] + CLIMB.top, b.climbZ + side * 1.05), low = _bg.set(-38.1, FY[4] - 2.6, b.climbZ + side * 1.3); low.lerp(top, k); low.y += Math.sin(Math.PI * k) * 1.1; low.x += Math.sin(Math.PI * k) * .3;
+  b.arms.worldToLocal(low); if (T) low.lerp(T, T.k || 0); const L = low.distanceTo(part.sh); botArm(part, part.sh, low, side > 0 ? BPOLE_R : BPOLE_L, Math.max(.3, L * .505)); part.hand.rotation.set(-b.arms.rotation.x * .5 + (1 - k) * 1.2, 0, 0);
+}
+function fusionClimb(b, dt) {
+  const Y = FY[4], cue = (t, f) => { if (b.climbT >= t && b.climbT - dt < t) f(); };
+  if (b.cutRise !== 2) { b.pos.y = Y - 7; b.g.position.copy(b.pos); return; }
+  if (b.climbT == null) { b.climbT = 0; b.climbZ = b.pos.z; } b.climbT += dt; const t = b.climbT;
+  const slap = s => { const p = new V3(CLIMB.hx, Y + CLIMB.top, b.climbZ + s * 1.05); shake = Math.max(shake, .3); S.doorBreak(p); burst(p, 34, new V3(-.3, 1, 0), 6, 0xb8b0a0, .8); for (let i = 0; i < 7; i++) puff(p, new V3(rand(-2, 1), rand(.3, 1.4), rand(-1.5, 1.5)), .3, 1.7, rand(.6, 1.1), .5, 0x9a948a); };
+  cue(.85, () => slap(-1)); cue(1.95, () => slap(1)); cue(2.7, () => S.groan(b.pos, 2.4)); cue(3.7, () => { S.groan(b.pos, 2.6); shake = Math.max(shake, .12); }); cue(4.7, () => S.roar(b.pos, 2));
+  const up = es(t, 2.3, 3.1) * .42 + es(t, 3.5, 4.3) * .58, over = es(t, 4.5, 5.5), fall = clamp((t - 5.5) / .42, 0, 1);
+  b.pos.set(lerp(lerp(CLIMB.x0, -39.7, over), -42.9, fall), lerp(lerp(Y - 3.9, Y - .55, up), Y + 1.75, over) + (fall > 0 ? Math.sin(fall * Math.PI) * .5 - 1.75 * fall * fall : 0), b.climbZ);
+  cue(5.92, () => { shockwave(new V3(b.pos.x, Y, b.pos.z), 5, 0, b, 0xff6040); shake = .55; }); cue(6.5, () => { S.roar(b.pos, 2.6); shake = Math.max(shake, .35); });
+  const land = clamp((t - 5.92) / .5, 0, 1), roar = es(t, 6.35, 6.7) * (1 - es(t, 8.2, 8.8));
+  b.vel.set(0, 0, 0); b.onGround = true; b.walk = 0; b.aimPitch = 0; animateBotBody(b, dt); b.g.position.copy(b.pos);
+  b.torso.rotation.set(-.2 - .3 * up * (1 - fall) - .5 * Math.sin(Math.PI * land) + .45 * roar, 0, Math.sin(t * 5) * .06 * (1 - over)); attachTop(b); b.arms.rotation.x = 0;
+  b.head.rotation.x = .25 * (1 - over) + .4 * roar; b.head.rotation.z = Math.sin(t * 3) * .15;
+  const kick = (1 - fall) * up; for (const s of [0, 1]) { const w = Math.max(0, Math.sin(t * 5 + s * Math.PI)); b.legs[s].rotation.x = kick * (.3 + w * .9) + .7 * Math.sin(Math.PI * land); b.knees[s].rotation.x = -kick * (.3 + w * .8) - 1.3 * Math.sin(Math.PI * land); }
+  b.g.updateMatrixWorld(true);
+  const rest = s => { const v = new V3(s * (.2 + .5 * roar), -.12 + .32 * roar, -.42 + .4 * roar); v.k = es(t, 5.35, 5.75); return v; };
+  climbHand(b, b.armR, 1, easeSlam(seg(t, .3, .87)), rest(1)); climbHand(b, b.armL, -1, easeSlam(seg(t, 1.4, 1.97)), rest(-1));
+}
 function fusionAnim(b, dt, rest) {
   const fx = b.fx; if (!fx) return; b.coreK = damp(b.coreK || 0, rest, 6, dt); const k = b.coreK;
-  for (const r of fx.ribs) r.g.rotation.y = r.side * k * 1.3;
+  for (const r of fx.ribs) r.g.rotation.y = -r.side * k * 1.25;
   fx.core.scale.setScalar(1 + k * .6 + Math.sin(now * (rest ? 14 : 5)) * .08); fx.coreM.emissiveIntensity = .6 + k * 2.4 + Math.sin(now * 14) * .3 * k; fx.glow.material.opacity = .3 + k * .7; fx.glow.scale.setScalar(.6 + k * 1.2);
   fx.blob.scale.set(1 + Math.sin(now * 3) * .04, 1 + Math.sin(now * 3 + 1) * .05, 1);
-  fx.arms.forEach((a, i) => { a.rotation.x = .4 + Math.sin(now * 4 + i * 1.7) * .4 + (1 - k) * .2; });
+  fx.arms.forEach((a, i) => { a.g.rotation.x = a.rx + Math.sin(now * 3.1 + i * 1.7) * .3; a.f.rotation.x = -.8 + Math.sin(now * 4.3 + i * 2.3) * .45; });
 }
 // ---- the beat runner ----
 function storyTick(dt) {
@@ -3912,8 +3999,8 @@ function storyTick(dt) {
   // health regen + infection
   if (player.alive) {
     const since = now - story.lastHit;
-    if (since > 2.8 && player.hp < admMaxHp()) { player.hp = Math.min(admMaxHp(), player.hp + 10 * dt); updateHP(); }
-    if (story.inf < 100 && since > 3 && story.inf > 0) story.inf = Math.max(0, story.inf - 7 * dt);
+    if (since > 4.5 && player.hp < admMaxHp()) { player.hp = Math.min(admMaxHp(), player.hp + 7 * dt); updateHP(); }
+    if (story.inf < 100 && since > 7 && story.inf > 0) story.inf = Math.max(0, story.inf - 2.5 * dt);
     if (story.inf >= 100) { story.inf = 100; player.hp = 0; player.alive = false; player.deathT = 0; stopSaw(); stopFlame(); stopSpin(); updateHP(); message('감염됐다…', '정신이 흐려진다', 2.5); S.groan(null, 1.2); }
     if (player.pos.y < -15) { player.hp = 0; player.alive = false; updateHP(); }
   }
@@ -3960,8 +4047,8 @@ function storyTick(dt) {
       story.prog = story.items.filter(x => x.got).length / story.items.length; pr = story.prog; done = story.prog >= 1;
     }
     story.spawnT -= dt;
-    if (more && st.max && alive < st.max && story.spawnT <= 0) { story.spawnT = st.every ? rand(st.every * .7, st.every * 1.3) : rand(.6, 1.4) * (st.type === 'heli' ? .45 : 1); spawnZombie(Math.random() < st.run ? 'runner' : 'walker'); }
-    if (st.brute && story.brutes < st.brute.length && story.t >= st.brute[story.brutes]) { if (spawnZombie('brute')) { story.brutes++; message('거구가 나타났다!', '', 1.4); S.groan(null, 1.5); if (!story.bruteSaid) { story.bruteSaid = true; storySay([['민준', '저 덩치… 경비 아저씨야. 총 맞아도 안 쓰러져, 계속 쏴요!']], true); } } }
+    if (more && st.max && alive < st.max && story.spawnT <= 0) { story.spawnT = st.every ? rand(st.every * .7, st.every * 1.3) : rand(.35, .95) * (st.type === 'heli' ? .45 : 1); spawnZombie(Math.random() < st.run ? 'runner' : 'walker'); }
+    if (st.brute && story.brutes < st.brute.length && story.t >= st.brute[story.brutes]) { if (spawnZombie('brute')) { story.brutes++; S.groan(null, 1.5); shake = Math.max(shake, .12); } }
     if (!story.midSaid && pr >= .5) { story.midSaid = true; storySay(SCRIPT[story.stage].mid); }
     if (done) {
       storySay(SCRIPT[story.stage].move); story.phase = 'move'; story.t = 0; if (st.type !== 'chase' && st.type !== 'heli') thinOut();
@@ -4053,7 +4140,7 @@ function storyClear() {
     story.escapeT = 0;
     const epi = [['h', '해오름고 상공 · 오후 6시 02분'], ['', '헬기가 옥상을 벗어나자, 매달렸던 감염자들이 하나둘 어둠 속으로 떨어졌다.'], ['', '하린이 창밖의 운동장을 내려다봤다. 아무도 말하지 않았다.'], ['', '서연이 동생의 가방끈을 꼭 쥐고 있었다.'], ['', '민준이 뒤돌아봤다. "…고마워요. 이름이라도 알려—"'], ['', '대답하기도 전에, 헬기 안에서 보라색 빛이 다시 갈라졌다.'], ['', `해오름고 생존자 기록, 3학년 ${nAlive}명. 총을 든 낯선 사람에 대한 기록은 어디에도 없다.`]];
     showPro(epi, () => storyReward(r, nAlive));
-  });
+  }, { noBody: true });
   story.cut.live = true;
 }
 function storyReward(r, nAlive) {
@@ -4186,29 +4273,30 @@ function netSend(m) { if (net.pp) p2pSend(m); else if (net.rm) roomSend(m); else
 const P2P_APP = 'blitz-duel-fps-v1';
 const ppLabel = id => id === RM_ME ? net.pp.me : ([...net.pp.ids].find(([, i]) => i === id) || [null])[0];
 const ppId = lab => (lab && lab === net.pp.me) ? RM_ME : (lab && net.pp.ids.get(lab)) || 0;
-function p2pStatus() { const P = net.pp; if (P) netStatus(`방 "${net.room}" · ${net.peers.size + 1}명 접속 중 — 친구가 같은 방 코드로 들어오면 자동으로 연결돼요`); }
+function p2pStatus() { const P = net.pp; if (P) netStatus(`${net.peers.size + 1}명 접속 중`); }
 function p2pSend(m) {
   const P = net.pp; if (!P || !P.send) return;
   const x = { ...m }; if ('to' in x) x.to = ppLabel(x.to); if ('by' in x) x.by = ppLabel(x.by);
   if (m.t === 'hit') { if (x.to) P.send(x, x.to); } else P.send(x);
 }
 async function p2pJoin(name, code) {
-  const P = net.pp = { room: null, me: '', ids: new Map(), next: 0, send: null };
-  netStatus('온라인 연결 준비 중…');
-  let mod; try { mod = await import('./p2p.js'); } catch (e) { if (net.pp === P) net.pp = null; netStatus('온라인 기능을 불러오지 못했어요. 인터넷 연결을 확인하세요.'); return; }
+  const P = net.pp = { room: null, me: '', ids: new Map(), next: 0, send: null, t0: Date.now() };
+  netStatus('연결 중…');
+  let mod; try { mod = await import('./p2p.js'); } catch (e) { if (net.pp === P) net.pp = null; netStatus('인터넷 연결을 확인하세요'); return; }
   if (net.pp !== P) return;
-  let room; try { room = mod.joinRoom({ appId: P2P_APP }, roomName(code)); } catch (e) { net.pp = null; netStatus('방 참가 실패: ' + (e && e.message || e)); return; }
+  let room; try { room = mod.joinRoom({ appId: P2P_APP }, roomName(code)); } catch (e) { net.pp = null; netStatus('연결 실패: ' + (e && e.message || e)); return; }
   P.room = room;
   const act = room.makeAction('g');
   P.send = (m, target) => act.send(m, target ? { target } : undefined).catch(() => { });
   room.getSelf().then(s => { if (s) P.me = s.peerId; }).catch(() => { });
   room.onError && room.onError(e => console.warn('p2p', e && e.code, e && e.message));
-  room.onPeerJoin(({ peerId }) => { if (net.pp === P) P.send({ t: 'hello', nm: player.name }, peerId); });
+  room.onPeerJoin(({ peerId }) => { if (net.pp === P) P.send({ t: 'hello', nm: player.name, t0: P.t0 }, peerId); });
   room.onPeerLeave(({ peerId }) => { if (net.pp !== P) return; const id = P.ids.get(peerId); if (id) { P.ids.delete(peerId); netOn({ t: 'left', id }); } p2pStatus(); });
   act.onMessage((m, ctx) => {
     if (net.pp !== P || !m || typeof m !== 'object' || !ctx) return;
     const peerId = ctx.peerId; let id = P.ids.get(peerId);
-    if (m.t === 'hello') { if (!id) { if (net.peers.size >= 9) return; id = ++P.next; P.ids.set(peerId, id); netOn({ t: 'join', id, name: String(m.nm || '플레이어').slice(0, 12) }); P.send({ t: 'hello', nm: player.name }, peerId); } p2pStatus(); return; }
+    if (m.t === 'full') { if (!P.ids.size || Date.now() - P.t0 < 15000) netHop(name, code); return; }
+    if (m.t === 'hello') { if (!id) { if (net.peers.size >= 9) { if (!(+m.t0 < P.t0)) P.send({ t: 'full' }, peerId); return; } id = ++P.next; P.ids.set(peerId, id); netOn({ t: 'join', id, name: String(m.nm || '플레이어').slice(0, 12) }); P.send({ t: 'hello', nm: player.name, t0: P.t0 }, peerId); } p2pStatus(); return; }
     if (!id || !['st', 'fire', 'boom', 'hit', 'died', 'chat'].includes(m.t)) return;
     const x = { ...m, id }; if ('to' in m) x.to = ppId(m.to); if ('by' in m) x.by = ppId(m.by);
     try { netOn(x); } catch (err) { console.error(err); }
@@ -4243,7 +4331,7 @@ function roomPeer(pe) {
   const R = net.rm; if (pe.sameTab || pe.kind !== 'viewer') return;
   const pr = pe.presence || {}; if (pr.g !== 'bd') return;
   let id = R.ids.get(pe.peer);
-  if (!id) { if (net.peers.size >= 9) return; id = ++R.next; R.ids.set(pe.peer, id); R.last.set(pe.peer, Math.max(0, ...[...(Array.isArray(pr.ev) ? pr.ev : []), ...(Array.isArray(pr.fx) ? pr.fx : [])].map(e => e && Number.isFinite(e.n) ? e.n : 0))); netOn({ t: 'join', id, name: String(pr.nm || '플레이어').slice(0, 12) }); }
+  if (!id) { if (net.peers.size >= 9) { if (Date.now() - R.t0 < 3000) netHop(player.name, net.room); return; } id = ++R.next; R.ids.set(pe.peer, id); R.last.set(pe.peer, Math.max(0, ...[...(Array.isArray(pr.ev) ? pr.ev : []), ...(Array.isArray(pr.fx) ? pr.fx : [])].map(e => e && Number.isFinite(e.n) ? e.n : 0))); netOn({ t: 'join', id, name: String(pr.nm || '플레이어').slice(0, 12) }); }
   if (pr.st && typeof pr.st === 'object') netOn({ ...pr.st, t: 'st', id });
   let last = R.last.get(pe.peer) || 0; const evs = [...(Array.isArray(pr.ev) ? pr.ev : []), ...(Array.isArray(pr.fx) ? pr.fx : [])].filter(e => e && typeof e === 'object' && Number.isFinite(e.n)).sort((a, b) => a.n - b.n);
   for (const e of evs) { if (e.n <= last) continue; last = e.n; if (!['fire', 'boom', 'hit', 'died', 'chat'].includes(e.t)) continue; const m = { ...e, id }; if ('to' in e) m.to = rmId(e.to); if ('by' in e) m.by = rmId(e.by); try { netOn(m); } catch (err) { console.error(err); } }
@@ -4251,46 +4339,47 @@ function roomPeer(pe) {
 }
 async function roomJoin(name, code) {
   net.rm = { room: null, me: null, ids: new Map(), last: new Map(), next: 0, seq: 0, ev: [], fx: [], st: null, dirty: false, unsub: [] };
-  const R = net.rm; netStatus('웹사이트 온라인 방에 연결 중…');
+  const R = net.rm; netStatus('연결 중…');
   let lobby = null; try { lobby = await window.claude.use('room'); } catch (e) { }
   if (net.rm !== R) return;
-  if (!lobby) { net.rm = null; netStatus('이 화면에서는 실시간 방을 쓸 수 없어요. Claude에 로그인한 상태로, 공유받은 링크로 열어 주세요. (또는 아래 \'서버 주소\'에 직접 띄운 서버를 넣으세요)'); return; }
-  let room; try { room = await lobby.join(roomName(code)); } catch (e) { if (net.rm === R) net.rm = null; netStatus('방 참가 실패: ' + (e && e.code || e)); return; }
+  if (!lobby) { net.rm = null; netStatus('여기서는 온라인이 안 돼요. 웹사이트 링크로 열어 주세요'); return; }
+  let room; try { room = await lobby.join(roomName(code)); } catch (e) { if (net.rm === R) net.rm = null; netStatus('연결 실패: ' + (e && e.code || e)); return; }
   if (net.rm !== R) { room.leave(); return; }
-  R.room = room; player.name = name; net.room = code; net.id = RM_ME; net.on = true; $('netLeave').hidden = false; $('netJoin').hidden = true;
+  R.room = room; R.t0 = Date.now(); player.name = name; net.room = code; net.id = RM_ME; net.on = true; $('netLeave').hidden = false; $('netJoin').hidden = true;
   enterOnline(roomMap(code)); R.dirty = true; roomFlush();
   R.unsub.push(room.onPeers(ch => {
     if (net.rm !== R) return;
     for (const pe of ch.peers) if (pe.sameTab) R.me = pe.peer;
     for (const pe of ch.left) { const id = R.ids.get(pe.peer); if (id) { R.ids.delete(pe.peer); netOn({ t: 'left', id }); } }
     for (const pe of [...ch.joined, ...ch.updated]) roomPeer(pe);
-    netStatus(`방 "${code}" · ${net.peers.size + 1}명 접속 중 (같은 방 코드를 입력한 친구와 함께 플레이)`);
+    netStatus(`${net.peers.size + 1}명 접속 중`);
   }, e => { if (net.rm === R) { netStatus('방 연결이 끊겼어요: ' + e.code); netClose(true); if (game.mode === 'online') enterFree('lobby'); } }));
-  netStatus(`방 "${code}" 참가 완료 · 친구를 기다리는 중…`);
+  netStatus('접속 완료');
 }
-function netStatus(t) { const e = $('netStatus'); if (e) e.textContent = t; }
+function netStatus(t) { const e = $('netStatus'); if (e) e.textContent = t; if (!net.on && t && isFree() && !game.menuOpen) hint(t, 3); }
 function netDefaultUrl() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host; }
+// a room holds ten; when it is full the next one is tried: public, public2, public3 …
+function netHop(name, code) { const k = (+(/\d+$/.exec(code) || [1])[0]) + 1; netClose(true); if (k < 30) netConnect(name, 'public' + k); }
+const netNick = () => ($('netName').value || '').trim().slice(0, 12) || (ACC.currentAccount() || '') || '플레이어' + (10 + Math.floor(Math.random() * 90));
 function netJoin() {
   if (net.ws || net.rm || net.pp) return;
-  const name = ($('netName').value || '').trim().slice(0, 12) || '플레이어', room = ($('netRoom').value || '').trim().slice(0, 10) || 'public';
-  try { localStorage.setItem('blitzduel_net', JSON.stringify({ url: $('netUrl').value, name, room })); } catch (e) { }
-  if (!($('netUrl').value || '').trim()) {
-    if (window.claude && typeof window.claude.use === 'function') { roomJoin(name, room); return; }
-    // our own Node server answers /health: use its WebSocket relay; any other host (static site, file) goes peer-to-peer
-    if (location.protocol === 'file:') { p2pJoin(name, room); return; }
-    net.pp = { probing: true }; netStatus('연결 방식 확인 중…');
-    fetch('/health', { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '').then(h => { net.pp = null; if (String(h).trim() === 'ok') wsJoin(name, room, netDefaultUrl()); else p2pJoin(name, room); });
-    return;
-  }
-  wsJoin(name, room, ($('netUrl').value || '').trim());
+  const name = netNick(); $('netName').value = name;
+  try { localStorage.setItem('blitzduel_net', JSON.stringify({ name })); } catch (e) { }
+  netConnect(name, 'public');
+}
+function netConnect(name, room) {
+  if (window.claude && typeof window.claude.use === 'function') { roomJoin(name, room); return; }
+  // our own Node server answers /health: use its WebSocket relay; any other host (static site, file) goes peer-to-peer
+  if (location.protocol === 'file:') { p2pJoin(name, room); return; }
+  net.pp = { probing: true }; netStatus('연결 중…');
+  fetch('/health', { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '').then(h => { if (!net.pp || !net.pp.probing) return; net.pp = null; if (String(h).trim() === 'ok') wsJoin(name, room, netDefaultUrl()); else p2pJoin(name, room); });
 }
 function wsJoin(name, room, url) {
-  if (!/^wss?:\/\//.test(url) || /^wss?:\/\/(null)?$/.test(url)) { netStatus('서버 주소가 올바르지 않아요 (예: wss://my-server.onrender.com)'); return; }
-  netStatus('연결 중… ' + url);
+  netStatus('연결 중…');
   let ws; try { ws = new WebSocket(url); } catch (e) { netStatus('연결 실패: ' + e.message); return; }
-  net.ws = ws; player.name = name;
-  ws.onopen = () => { netStatus('연결됨 · 방 참가 중…'); netSend({ t: 'join', room, name }); };
-  ws.onerror = () => netStatus('서버에 연결할 수 없어요. 서버 주소와 서버 실행 여부를 확인하세요.');
+  net.ws = ws; net.want = [name, room]; player.name = name;
+  ws.onopen = () => { netSend({ t: 'join', room, name }); };
+  ws.onerror = () => netStatus('서버에 연결할 수 없어요');
   ws.onclose = () => { const was = net.on; net.ws = null; net.on = false; for (const b of [...bots]) if (b.net) removeNetPeer(b.net); net.peers.clear(); $('netLeave').hidden = true; $('netJoin').hidden = false; if (was && game.mode === 'online') { message('연결 끊김', '로비로 돌아갑니다', 2); enterFree('lobby'); } };
   ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } try { netOn(m); } catch (e) { console.error(e); } };
 }
@@ -4306,7 +4395,7 @@ function removeNetPeer(id) {
   scene.remove(b.g); scene.remove(b.mf); scene.remove(b.guardFx); b.tag.remove(); const i = bots.indexOf(b); if (i >= 0) bots.splice(i, 1);
   renderNetPlayers();
 }
-function renderNetPlayers() { const e = $('netPlayers'); if (!e) return; e.innerHTML = net.on ? [`<span>● ${esc(player.name)} (나)</span>`, ...[...net.peers.values()].map(b => `<span>${esc(b.name)} · ${b.kills}킬</span>`)].join('') : ''; }
+function renderNetPlayers() { const e = $('netPlayers'); if (!e) return; if (net.on) netStatus(`${net.peers.size + 1}명 접속 중`); e.innerHTML = net.on ? [`<span>● ${esc(player.name)} (나)</span>`, ...[...net.peers.values()].map(b => `<span>${esc(b.name)} · ${b.kills}킬</span>`)].join('') : ''; }
 function setNetWeapon(b, id) {
   const w = byId[id]; if (!w || b.netW === id) return; b.netW = id;
   for (const h of b.held) if (h) b.arms.remove(h.root);
@@ -4321,18 +4410,18 @@ function enterOnline(mapIdx) {
   mapIdx = ONLINE_MAP; game.mode = 'online'; game.map = mapIdx; loadMap(mapIdx, arenaScale('online'));
   for (const p of mapInfo.pads || []) makePad(p, true);
   player.kills = 0; player.deaths = 0; game.target = 1e9; game.clock = 1e9; game.matchOver = false; game.winner = null; game.score = [0, 0]; game.teamKills = [0, 0];
-  game.state = 'fight'; warmShaders(); respawnPlayer();
-  message('온라인', `방 ${net.room} · ${MAP_INFO[mapIdx] ? MAP_INFO[mapIdx].name : ''}`, 2.2); lock();
+  game.state = 'fight'; setHudMode(); updateScoreUI(); warmShaders(); respawnPlayer();
+  message('온라인', '친구를 기다리는 중', 2.2); lock();
 }
 function netOn(m) {
   if (m.t === 'welcome') {
     net.id = m.id; net.room = m.room; net.on = true; $('netLeave').hidden = false; $('netJoin').hidden = true;
-    netStatus(`방 "${m.room}" 참가 완료 · ${m.players.length + 1}명`);
+    netStatus(`${m.players.length + 1}명 접속 중`);
     enterOnline(m.map | 0);
     for (const p of m.players) addNetPeer(p.id, p.name);
     renderNetPlayers(); return;
   }
-  if (m.t === 'full') { netStatus('방이 가득 찼어요 (최대 10명)'); netClose(true); return; }
+  if (m.t === 'full') { netHop(...net.want); return; }
   if (!net.on) return;
   if (m.t === 'join') { addNetPeer(m.id, m.name); return; }
   if (m.t === 'left') { const b = net.peers.get(m.id); if (b) addFeed(`<b>${esc(b.name)}</b><em>퇴장</em>`); removeNetPeer(m.id); return; }
@@ -4376,14 +4465,46 @@ function updateNetBot(b, dt) {
   animateBotBody(b, dt);
 }
 function netTick(dt) {
-  net.sendT -= dt; if (net.sendT > 0) return; net.sendT = 1 / 20;
+  net.sendT -= dt; if (net.sendT > 0) return; net.sendT = 1 / 20; if ((net.uiN = (net.uiN | 0) + 1) % 10 === 0) updateScoreUI();
   const w = cur();
   netSend({ t: 'st', p: [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2)], v: [+player.vel.x.toFixed(1), +player.vel.y.toFixed(1), +player.vel.z.toFixed(1)], y: +player.yaw.toFixed(3), pi: +player.pitch.toFixed(3), w: w ? w.id : '', hp: Math.round(player.hp), a: player.alive, iv: ADM.on && ADM.invis ? 1 : 0 });
 }
-if (!window.claude) netStatus('같은 방 코드를 입력한 친구들과 FFA로 싸워요 (최대 10명). 서버 주소는 비워 두세요.');
-{ try { const s = JSON.parse(localStorage.getItem('blitzduel_net')); if (s) { $('netUrl').value = s.url || ''; $('netName').value = s.name || ''; $('netRoom').value = s.room || ''; } } catch (e) { } }
+{ try { const s = JSON.parse(localStorage.getItem('blitzduel_net')); if (s) $('netName').value = s.name || ''; } catch (e) { } }
 $('netJoin').addEventListener('click', netJoin);
 $('netLeave').addEventListener('click', () => { netClose(); enterFree('lobby'); openMenu('online'); });
+
+// ================= TUTORIAL =================
+// one short line at a time in the practice range; every step ends the moment the player has done it
+const tut = { on: false, i: 0, k: 0, a: null, done: 0 };
+const TUT = [
+  { t: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동', n: 6, f: dt => Math.hypot(player.vel.x, player.vel.z) * dt },
+  { t: '<kbd>Shift</kbd> 달리기', n: 1, f: dt => player.sprinting ? dt : 0 },
+  { t: '<kbd>Space</kbd> 점프', n: 2, f: () => edge('air', !player.onGround && player.vel.y > 2) },
+  { t: '달리다가 <kbd>CapsLock</kbd> 슬라이딩', n: 1, f: () => edge('slide', player.slideT > 0) },
+  { t: '<kbd>좌클릭</kbd> 표적 맞히기', n: 3, f: () => { const d = pdmg.length; const r = d > (tut.a.d ?? d) ? 1 : 0; tut.a.d = d; return r; }, in: () => equip(0, true) },
+  { t: '<kbd>우클릭</kbd> 정조준', n: 1, f: dt => wc.ads > .8 ? dt : 0 },
+  { t: '<kbd>R</kbd> 장전', n: 1, f: () => edge('rl', wc.state === 'reload'), in: () => { const w = kit[0]; if (w && w.ammo >= w.mag) w.ammo = Math.max(1, w.mag - 5); updateAmmoUI(true); } },
+  { t: '<kbd>2</kbd> 보조무기', n: 1, f: () => wc.slot === 1 ? 1 : 0 },
+  { t: '<kbd>Q</kbd> 근접 공격', n: 1, f: () => edge('me', wc.swing >= 0 || wc.slot === 2) },
+  { t: '<kbd>E</kbd> 유틸리티', n: 1, f: () => edge('ut', wc.slot === kit.length - 1), in: () => { player.hp = Math.min(player.hp, 60); updateHP(); } },
+];
+function edge(k, v) { const was = tut.a[k]; tut.a[k] = v; return v && was === false ? 1 : 0; }
+function tutShow() {
+  const e = $('tut'), s = TUT[tut.i]; e.hidden = !tut.on; if (!tut.on) return;
+  e.innerHTML = s ? `<small>${tut.i + 1}/${TUT.length}</small><b>${s.t}</b><i><s></s></i><em>Enter 건너뛰기</em>` : '<b>준비 끝!</b>';
+}
+function tutStart() { audioInit(); closeMenuQuiet(); enterFree('practice'); lock(); Object.assign(tut, { on: true, i: 0, k: 0, a: {}, done: 0 }); hud.msg.style.opacity = 0; try { localStorage.setItem('blitzduel_tut', '1'); } catch (e) { } $('tutAsk').hidden = true; tutShow(); }
+function tutNext() { tut.i++; tut.k = 0; tut.a = {}; S.click(1800, .4, .05); const s = TUT[tut.i]; if (s && s.in) s.in(); if (!s) tut.done = 2.2; tutShow(); }
+function tutTick(dt) {
+  if (!tut.on) { if (tut.ask && game.state !== 'lobby') { tut.ask = false; $('tutAsk').hidden = true; } return; } if (game.state !== 'practice') { tut.on = false; tutShow(); return; }
+  if (tut.done > 0) { tut.done -= dt; if (tut.done <= 0) { tut.on = false; tutShow(); } return; }
+  const s = TUT[tut.i]; tut.k += s.f(dt); const b = $('tut').querySelector('s'); if (b) b.style.width = Math.min(100, tut.k / s.n * 100) + '%';
+  if (tut.k >= s.n) tutNext();
+}
+addEventListener('keydown', e => { if (tut.on && e.key === 'Enter' && inPlay() && !tut.done) { e.preventDefault(); e.stopImmediatePropagation(); tutNext(); } }, true);
+$('goTut').addEventListener('click', tutStart); $('tutYes').addEventListener('click', tutStart);
+$('tutNo').addEventListener('click', () => { $('tutAsk').hidden = true; try { localStorage.setItem('blitzduel_tut', '1'); } catch (e) { } });
+try { if (!localStorage.getItem('blitzduel_tut')) { $('tutAsk').hidden = false; tut.ask = true; } } catch (e) { }
 
 // ================= CHAT + ADMIN COMMANDS =================
 let chatOpen = false;
@@ -4649,12 +4770,12 @@ $('accP').addEventListener('keydown', e => { if (e.key === 'Enter') $('accLogin'
 renderAcc();
 if (ACC.currentAccount()) $('netName').value = ACC.currentAccount();
 
-shop = createShop({ onOpenCase: k => openCaseFx(k), key: ACC.shopKey(), WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel: setWeaponModel, thumb: k => thumbFor(k), metreUV });
+shop = createShop({ camera, onOpenCase: k => openCaseFx(k), key: ACC.shopKey(), WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel: setWeaponModel, thumb: k => thumbFor(k), metreUV });
 loadMap(LOBBY_MAP);
 thumbs = makeThumbs();
 setQualMode(qual.mode);
 enterFree('lobby');
 warmViewmodels(); warmShaders();
 openMenu('match');
-window.__bd = { dev: { SKINS, thumbFor, get thumbs() { return thumbs; }, scene, vmScene, bfs, flowNext, dbg: p => { const c = navNode(p.x, p.y, p.z); if (c < 0 || !p._f) return { x: -9, y: 0, z: 0 }; const nx = [0, 1, 2, 3, 4, 5, 6, 7].map(e => NAV.fw[c * 8 + e]).filter(q => q >= 0).sort((a, b) => p._f[a] - p._f[b])[0]; return { x: NAV.H[c], y: p._f[c], z: nx == null ? -1 : NAV.H[nx] }; }, keepIn, rayMap, overlapAny, NAV, navDir, SP, renderer, solids, moveEntity, isRotW, ARM, SMP, blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM, story, enterStory, damageBot, A, BEATS, FY, startStage, startStageKeep, skipCut, freezeEnt, closeNpc, get mapInfo() { return mapInfo; } };
+window.__bd = { dev: { snap, navNode, navField, sim(n, dt = 1 / 30) { for (let i = 0; i < n; i++) { step(dt); if (shop) shop.updateFx(dt); } }, SKINS, thumbFor, get thumbs() { return thumbs; }, scene, vmScene, bfs, flowNext, dbg: p => { const c = navNode(p.x, p.y, p.z); if (c < 0 || !p._f) return { x: -9, y: 0, z: 0 }; const nx = [0, 1, 2, 3, 4, 5, 6, 7].map(e => NAV.fw[c * 8 + e]).filter(q => q >= 0).sort((a, b) => p._f[a] - p._f[b])[0]; return { x: NAV.H[c], y: p._f[c], z: nx == null ? -1 : NAV.H[nx] }; }, keepIn, rayMap, overlapAny, NAV, navDir, SP, renderer, solids, moveEntity, isRotW, ARM, SMP, blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM, story, enterStory, damageBot, A, BEATS, FY, startStage, startStageKeep, skipCut, freezeEnt, closeNpc, get mapInfo() { return mapInfo; } };
 requestAnimationFrame(frame);
