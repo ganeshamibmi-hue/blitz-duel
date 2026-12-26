@@ -42,6 +42,7 @@ const _v = new V3(), _n = new V3();
 // swell a part: subdivide boxes, push vertices out along smooth normals with noise that is continuous across the weapon
 function swell(o, inv, amt) {
   let g = o.geometry; const p = g.parameters;
+  if (g.type === 'BufferGeometry') return swellMesh(g, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), amt);
   if (g.type === 'BoxGeometry') { const s = d => Math.max(1, Math.min(9, Math.round(d / .022))); g = new THREE.BoxGeometry(p.width, p.height, p.depth, s(p.width), s(p.height), s(p.depth)); } else g = g.clone();
   g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new V3()), h = bb.getSize(new V3()).multiplyScalar(.5), box = p && p.width != null;
   const small = Math.min(h.x, h.y, h.z), k = amt * Math.min(1, .35 + small / .025);
@@ -55,6 +56,29 @@ function swell(o, inv, amt) {
     if (uv) uv.setXY(i, w.z * 3.1 + w.x * 1.7, w.y * 4.3 + w.x * 2.9);
   }
   g.computeVertexNormals(); return g;
+}
+// the same for a merged mesh: split every edge longer than a couple of centimetres (each edge decides alone, so
+// neighbours always agree and no cracks open), then weld by position and push out along the shared normal
+function swellMesh(g0, m, amt) {
+  const s = g0.index ? g0.toNonIndexed() : g0, P = s.attributes.position; let max = .03, out;
+  for (;;) {
+    const mm = max * max, st = []; out = []; for (let i = P.count - 3; i >= 0; i -= 3) st.push([P.getX(i), P.getY(i), P.getZ(i), P.getX(i + 1), P.getY(i + 1), P.getZ(i + 1), P.getX(i + 2), P.getY(i + 2), P.getZ(i + 2)]);
+    while (st.length && out.length < 45000) {
+      const t = st.pop(), d = (a, b) => (t[a] - t[b]) ** 2 + (t[a + 1] - t[b + 1]) ** 2 + (t[a + 2] - t[b + 2]) ** 2, A = d(0, 3), B = d(3, 6), C = d(6, 0), M = Math.max(A, B, C);
+      if (M <= mm) { out.push(t); continue; }
+      const [i, j, k] = M === A ? [0, 3, 6] : M === B ? [3, 6, 0] : [6, 0, 3], h = [(t[i] + t[j]) / 2, (t[i + 1] + t[j + 1]) / 2, (t[i + 2] + t[j + 2]) / 2], c = q => [t[q], t[q + 1], t[q + 2]];
+      st.push([...c(i), ...h, ...c(k)], [...h, ...c(j), ...c(k)]);
+    }
+    if (!st.length) break; max *= 1.6; // too dense: coarser
+  }
+  const pos = new Float32Array(out.length * 9), uv = new Float32Array(out.length * 6), id = new Uint32Array(out.length * 3), key = new Map(), N = []; out.forEach((t, i) => pos.set(t, i * 9));
+  for (let i = 0; i < id.length; i++) { const k = Math.round(pos[i * 3] * 5e3) + ',' + Math.round(pos[i * 3 + 1] * 5e3) + ',' + Math.round(pos[i * 3 + 2] * 5e3); let q = key.get(k); if (q === undefined) { q = N.length; key.set(k, q); N.push([0, 0, 0]); } id[i] = q; }
+  const shared = () => { for (const n of N) n[0] = n[1] = n[2] = 0; for (let i = 0; i < id.length; i += 3) { const a = i * 3, ux = pos[a + 3] - pos[a], uy = pos[a + 4] - pos[a + 1], uz = pos[a + 5] - pos[a + 2], vx = pos[a + 6] - pos[a], vy = pos[a + 7] - pos[a + 1], vz = pos[a + 8] - pos[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (let k = 0; k < 3; k++) { const n = N[id[i + k]]; n[0] += x; n[1] += y; n[2] += z; } } for (const n of N) { const l = Math.hypot(...n) || 1; n[0] /= l; n[1] /= l; n[2] /= l; } };
+  shared(); const D = new Float32Array(N.length), seen = new Uint8Array(N.length), nor = new Float32Array(pos.length);
+  for (let i = 0; i < id.length; i++) { const q = id[i]; _v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).applyMatrix4(m); if (!seen[q]) { seen[q] = 1; D[q] = amt * .85 * (.55 + n3(_v.x, _v.y, _v.z)); } uv[i * 2] = _v.z * 3.1 + _v.x * 1.7; uv[i * 2 + 1] = _v.y * 4.3 + _v.x * 2.9; }
+  for (let i = 0; i < id.length; i++) { const n = N[id[i]], d = D[id[i]]; for (let k = 0; k < 3; k++) pos[i * 3 + k] += n[k] * d; }
+  shared(); for (let i = 0; i < id.length; i++) nor.set(N[id[i]], i * 3);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
 }
 function tube(pts, r, m, seg = 28, rs = 7) {
   const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, rs), pos = g.attributes.position, ce = new THREE.CatmullRomCurve3(pts);

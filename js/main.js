@@ -1,8 +1,9 @@
 import * as THREE from '../three.module.js';
 import { A, SMP, audioInit, setVol, S, updateListener, stopLoops, audioTick } from './audio.js';
-import { M, TX, placeSeg, mergeStatic, fuse, BUILD, VARIANTS, buildBot, buildHuman, rocketModel, thrownModel, arrowModel } from './models.js';
+import { M, TX, placeSeg, mergeStatic, fuse, buildBot, buildHuman, rocketModel, thrownModel, arrowModel } from './models.js';
+import { BUILD, VARIANTS, pack, metreUV } from './guns.js';
 import { createMaps, MAP_INFO, LOBBY_MAP, PRACTICE_MAP, STORY_MAP, ONLINE_MAP } from './maps.js';
-import { createShop } from './shop.js';
+import { SKINS, createShop } from './shop.js';
 import { rotTick, rotKick } from './rot.js';
 import * as ACC from './account.js';
 
@@ -453,7 +454,7 @@ for (const w of WD) {
   w.hip ??= [.2, -.2, -.38]; w.mag ??= 0; w.recoil ??= 0; w.recoilYaw ??= 0; w.kick ??= 0; w.kickR ??= 0;
   w.hip = w.hip.map((v, i) => v + HIP_OFF[i]);
   if (['melee', 'saw', 'util', 'throw', 'flame'].includes(w.type)) w.noAds = true;
-  const prep = m => { m.root.visible = false; vmRoot.add(m.root); if (!m.rhRest) m.rhRest = m.rh.position.clone(); m.root.traverse(o => { if (o.isMesh || o.isSprite) o.frustumCulled = false; }); return m; };
+  const prep = m => { pack(m); m.root.visible = false; vmRoot.add(m.root); if (!m.rhRest) m.rhRest = m.rh.position.clone(); m.root.traverse(o => { if (o.isMesh || o.isSprite) o.frustumCulled = false; }); return m; };
   w.m = w.mBase = prep(BUILD[w.id]());
   // weapon skins = other guns of the same class, built up front and swapped in place of the stock model
   w.vars = {}; for (const [vid, fn] of Object.entries(VARIANTS[w.id] || {})) w.vars[vid] = prep(fn());
@@ -635,7 +636,8 @@ function hurt(t, dmg, att, o = {}) {
   if (!t || !t.alive || dmg <= 0) return;
   const name = o.name || (o.w && o.w.name) || '';
   if (t === player) { hurtPlayer(Math.round(dmg), o.from || (att && att !== player ? att.pos : o.p), att === player, name, att === player ? null : att); return; }
-  if (att === player) { damageBot(t, dmg, !!o.head, o.w || { name }, o.p || new V3(t.pos.x, t.pos.y + 1.1, t.pos.z), o.melee, o.quiet); return; }
+  if (att === player) { damageBot(t, dmg, !!o.head, o.w || WD.find(w => w.name === name) || { name }, o.p || new V3(t.pos.x, t.pos.y + 1.1, t.pos.z), o.melee, o.quiet); return; }
+  if (t.student) dmg *= story.phase === 'move' ? .3 : t.flee ? .3 : .5;
   damageByBot(t, Math.max(1, Math.round(dmg)), att, name);
 }
 const BULLET = new Set(['auto', 'semi', 'burst', 'pump', 'bolt', 'gunblade']);
@@ -1227,6 +1229,7 @@ function spawnProj(type, p, v, extra = {}) {
   else if (type === 'bolt') { g = new THREE.Group(); const a = arrowModel(g); a.scale.setScalar(.6); a.position.z = .22; }
   else if (type === 'flare') g = flareModel();
   else g = thrownModel(type === 'dagger' ? 'dagger' : type);
+  if (shop && !(extra && extra.owner && extra.owner !== player)) shop.dressThrown(type === 'dagger' ? 'daggers' : type, g);
   g.position.copy(p); scene.add(g);
   const q = Object.assign({ type, g, p: p.clone(), v: v.clone(), life: 8, age: 0, bounces: 0, stuck: false, rest: false, n: null, trail: 0, armT: 0, beep: 0, owner: player }, extra);
   if (q.owner === player && ROT_P.has(type) && isRotW(cur())) { q.rot = true; S.rotFire(null, .9); rotKick(cur().m.root); }
@@ -1314,7 +1317,7 @@ function explode(p, n, cfg) {
   burst(p, 70, n, 14, 0xffa040, .8, 12); burst(p, 30, n, 7, 0xff5020, .5, 6);
   if (n) decal(p.clone().addScaledVector(n, -.15), n, n.y > .5 ? 3.2 : 2.4, scMat);
   const owner = cfg.owner || player, mul = owner === player || owner.net ? 1 : DIFF[game.diff].dmg;
-  if (game.mode === 'online' && owner === player && !cfg.remote) netSend({ t: 'boom', p: [p.x, p.y, p.z], n: cfg.name });
+  if (game.mode === 'online' && owner === player && !cfg.remote) netSend({ t: 'boom', p: [p.x, p.y, p.z], n: cfg.name, r: isRotW(WD.find(w => w.name === cfg.name)) ? 1 : 0 });
   // online: each player's own client computes the splash it takes (from the 'boom' message), so no double hits
   if (!cfg.remote && !(game.mode === 'online' && owner === player)) for (const b of enemiesOf(owner)) {
     if (b === player) continue;
@@ -1366,7 +1369,7 @@ function igniteAt(p, n, owner = player) {
 const PAD_R = 1.7;
 function makePad(p, quiet, n = new V3(0, 1, 0)) {
   n = n.clone().normalize();
-  const g = new THREE.Group(); const inner = thrownModel('pad'); g.add(inner); g.position.copy(p).addScaledVector(n, .02); scene.add(g);
+  const g = new THREE.Group(); const inner = thrownModel('pad'); if (!quiet && shop) shop.dressThrown('pad', inner); g.add(inner); g.position.copy(p).addScaledVector(n, .02); scene.add(g);
   g.quaternion.setFromUnitVectors(_y, n);
   const ring = new THREE.Mesh(new THREE.RingGeometry(PAD_R * .82, PAD_R, 40), new THREE.MeshBasicMaterial({ color: 0x6bff7a, transparent: true, opacity: .7, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = .05; g.add(ring);
@@ -1637,7 +1640,7 @@ function damageBot(b, dmg, head, w, p, melee, quiet) {
   if (isRotW(w)) { dmg *= 1.2; b.rotUntil = now + 5; burst(p || new V3(b.pos.x, b.pos.y + 1, b.pos.z), 6, null, 3, 0x9aff2a, .45); if (Math.random() < .3) S.squelch(p || b.pos); }
   if (ADM.on && ADM.dmg != null) dmg = ADM.dmg;
   dmg = Math.max(1, Math.round(dmg));
-  if (b.net) { netSend({ t: 'hit', to: b.net, dmg, h: !!head, w: w ? w.name : '' }); b.hitFlash = .1; dmgNumber(p || b.pos, dmg, head); hitmarker(head, false); S.hit(head); return; }
+  if (b.net) { netSend({ t: 'hit', to: b.net, dmg, h: !!head, w: w ? w.name : '', r: isRotW(w) ? 1 : 0 }); b.hitFlash = .1; dmgNumber(p || b.pos, dmg, head); hitmarker(head, false); S.hit(head); return; }
   b.hp -= dmg; b.hitFlash = .1;
   if (!b.dummy) { b.hasSeen = true; b.lastSeen.copy(player.pos); b.lastSeenT = now; b.seeT = Math.max(b.seeT, DIFF[game.diff].react * .6); if (!b.target || !b.target.alive) b.target = player; }
   else { b.regenT = 2.5; pdmg.push({ t: now, d: dmg }); }
@@ -2582,7 +2585,7 @@ function updatePlayer(dt) {
   player.sprinting = canMove && !!(k.ShiftLeft || k.ShiftRight) && len > 0 && fz <= 0 && wc.state !== 'reload' && wc.swing < 0 && !wc.drawing && !wc.flameOn && !wc.sawOn && wc.spinK <= 0 && player.slideT <= 0 && player.dashT <= 0 && !(input.R && !w.noAds);
   if (player.sprinting && !wasSprint) { S.sprint(); wc.burstLeft = 0; }
   wc.sprintK = damp(wc.sprintK, player.sprinting ? 1 : 0, player.sprinting ? 9 : 12, dt); if (wc.sprintK < .002) wc.sprintK = 0;
-  let speed = 8.2 * w.speed * SB('speed') * (ADM.on ? ADM.speed : 1) * (player.buffT > 0 ? 1.35 : 1) * (player.sprinting ? 1.38 : 1);
+  let speed = 8.2 * w.speed * SB('speed') * (ADM.on ? ADM.speed : 1) * (player.buffT > 0 ? 1.35 : 1) * (player.sprinting ? 1.38 : 1) * rotSlow(player);
   if (wc.ads > .5) speed *= w.type === 'bolt' ? .55 : .72;
   if (w.type === 'bow' && wc.drawing) speed *= .75;
   // heavy weapons drag you down, more so while firing; a running chainsaw pulls you forward
@@ -2761,7 +2764,7 @@ function animate(w, P) {
     case 'revolver': {
       const cyl = m.P.cyl;
       cyl.rotation.z = ((w._shots || 0) % 6) * TAU / 6;
-      m.P.ham.rotation.x = since < .06 ? 0 : -.6 * Math.min(1, (since - .06) / Math.max(.05, w.rate - .1));
+      m.P.ham.rotation.x = since < .06 ? 0 : .6 * Math.min(1, (since - .06) / Math.max(.05, w.rate - .1));
       cyl.position.copy(m.P.cylRest);
       if (reloading) {
         applyKeys(P, [[0, 0, 0, 0, 0, 0, 0], [.12, -.04, .03, .02, .35, .2, .55], [.3, -.03, .06, .03, .7, .2, .4], [.4, -.05, .0, .02, .25, .2, .6], [.75, -.05, .0, .02, .25, .2, .6], [.88, 0, 0, 0, .05, 0, .1], [1, 0, 0, 0, 0, 0, 0]], p);
@@ -3158,24 +3161,26 @@ $('again').addEventListener('click', startMatch);
 $('toMenu').addEventListener('click', toLobby);
 $('ready').addEventListener('click', () => readyUp(false));
 $('bLobby').addEventListener('click', toLobby);
-const thumbOf = w => (w.m !== w.mBase && thumbs[w.id + ':' + Object.keys(w.vars).find(k => w.vars[k] === w.m)]) || thumbs[w.id];
-function makeThumbs() {
+const thumbOf = w => (shop && thumbFor(shop.keyOf(w))) || thumbs[w.id];
+// skins are photographed the first time a screen asks for them
+function thumbFor(k) { if (!(k in thumbs)) { const d = shop && k.includes(':') && shop.dressed(k); Object.assign(thumbs, { [k]: null }, d ? makeThumbs([[k, d.w, { root: d.root, P: {}, x: d.m }]]) : {}); } return thumbs[k]; }
+function makeThumbs(list) {
   const out = {};
   try {
     const ts = new THREE.Scene(); ts.environment = scene.environment;
-    ts.add(new THREE.HemisphereLight(0xe0ecff, 0x5a4a3c, 1.2)); const kl = new THREE.DirectionalLight(0xffffff, 2.4); kl.position.set(1, 1.5, .5); ts.add(kl);
-    const rl = new THREE.DirectionalLight(0x8fc8ff, 1.1); rl.position.set(-1, .5, -1); ts.add(rl);
+    ts.add(new THREE.HemisphereLight(0xe8f0ff, 0x7a6a58, 2.6)); const kl = new THREE.DirectionalLight(0xffffff, 4.2); kl.position.set(1.2, 1.1, .7); ts.add(kl);
+    const rl = new THREE.DirectionalLight(0x9fd0ff, 2.6); rl.position.set(.5, .7, -1.4); ts.add(rl);
     const W = 360, H = 170, pr = renderer.getPixelRatio();
     if (canvas.height < H * pr || canvas.width < W * pr) return out;
     const cam = new THREE.PerspectiveCamera(28, W / H, .01, 20);
     const c2 = document.createElement('canvas'); c2.width = W * 2; c2.height = H * 2; const g2 = c2.getContext('2d');
-    renderer.setClearColor(0x11141b, 1);
-    for (const [key, w, m] of WD.flatMap(w => [[w.id, w, w.mBase], ...Object.entries(w.vars).map(([v, m]) => [w.id + ':' + v, w, m])])) {
+    renderer.setClearColor(0x262d38, 1);
+    for (const [key, w, m] of list || WD.map(w => [w.id, w, w.mBase])) {
       const r = m.root, parent = r.parent, vis = r.visible;
       ts.add(r); r.visible = true; r.position.set(0, 0, 0); r.rotation.set(0, 0, 0);
       if (m.P.det) m.P.det.visible = false;
       if (w.type === 'util') r.rotation.set(-.3, .6, 0);
-      if (w.id === 'xb') placeStrings(m, new V3(0, .045, m.P.nockDrawn));
+      if (w.id === 'xb' && m.P.s1) placeStrings(m, new V3(0, .045, m.P.nockDrawn));
       const box = new THREE.Box3().setFromObject(r);
       if (!box.isEmpty()) {
         const ctr = box.getCenter(new V3()), sz = box.getSize(new V3());
@@ -3188,7 +3193,7 @@ function makeThumbs() {
         g2.drawImage(canvas, 0, canvas.height - H * pr, W * pr, H * pr, 0, 0, c2.width, c2.height);
         out[key] = c2.toDataURL('image/png');
       }
-      r.rotation.set(0, 0, 0); parent.add(r); r.visible = vis;
+      r.rotation.set(0, 0, 0); if (parent) parent.add(r); else ts.remove(r); r.visible = vis;
     }
   } catch (e) { console.warn('thumb', e); }
   renderer.setScissorTest(false); renderer.setViewport(0, 0, canvas.width / renderer.getPixelRatio(), canvas.height / renderer.getPixelRatio()); renderer.setClearColor(0x000000, 1);
@@ -3423,7 +3428,7 @@ function enterStory() {
   buildFusion(mk('fusion', { outfit: 'janitor', zombie: true, torn: true, skin: 0x7f8a72 }));
   si.students.forEach((p, i) => {
     const b = makeBot({ team: 0, name: '학생 · ' + STUDENT_NAMES[i], pos: p, yaw: 0, human: { outfit: STUDENT_FIT[i], skin: [0xe3bc96, 0xeccaa8, 0xd8ae88, 0xe8c4a0][i] } });
-    b.student = true; b.idx = i; b.maxHp = 120; b.hp = 120;
+    b.student = true; b.idx = i; b.maxHp = 100; b.hp = 100;
     b.kit = [null, null, byId[STUDENT_W[i]], null]; b.slot = 2; b.ammo = [0, 0, 0, 0];
     for (const h of b.held) if (h) b.arms.remove(h.root);
     const root = heldGun(byId[STUDENT_W[i]]); b.arms.add(root);
@@ -3482,7 +3487,7 @@ function startStage(i, first) {
   const ck = st.ck, cp = new V3(ck[0], FY[ck[1]] + .02, ck[2]);
   placeEnt(player, cp, ck[3]); player.yaw = ck[3]; player.pitch = 0; equip(0, true);
   story.students.forEach((b, k) => {
-    reviveBot(b); b.maxHp = 120; b.hp = 120; b.kit = [null, null, byId[STUDENT_W[k]], null]; b.slot = 2; b.tag.style.display = '';
+    reviveBot(b); b.maxHp = 100; b.hp = 100; b.kit = [null, null, byId[STUDENT_W[k]], null]; b.slot = 2; b.tag.style.display = '';
     const o = studentSlot(k, ck[3]); placeEnt(b, new V3(cp.x + o.x, cp.y, cp.z + o.z), ck[3]);
   });
   story.studentsAlive = story.students.length;
@@ -3586,7 +3591,7 @@ function flowNext(pos, F, out) {
 function zTarget(b) {
   let best = null, bs = 1e9;
   const cand = [player, ...story.students];
-  for (const e of cand) { if (!e.alive || (e === player && ADM.on && ADM.invis)) continue; const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) * (e === player ? 1 : .85) + (e === b.target ? -2 : 0); if (d < bs) { bs = d; best = e; } }
+  for (const e of cand) { if (!e.alive || (e === player && ADM.on && ADM.invis)) continue; const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) * (e === player ? 1 : 1.1) + (e === b.target ? -1.5 : 0) + (e.flee ? 8 : 0); if (d < bs) { bs = d; best = e; } }
   return best;
 }
 const _zm = new V3(), _zg = new V3(), _zs = new V3();
@@ -3651,6 +3656,20 @@ function updateZombie(b, dt) {
 }
 // followers keep behind the player (two by two), out of the line of fire
 function studentSlot(i, yaw) { const back = i < 2 ? 2.2 : 3.6, side = i % 2 ? 1.3 : -1.3, fx = -Math.sin(yaw), fz = -Math.cos(yaw); return { x: -fx * back + -fz * side, z: -fz * back + fx * side }; }
+// where a hurt student runs: the open spot around them that is farthest from every infected, without losing the player
+function fleeSpot(b, out, dt) {
+  b.fleeT = (b.fleeT || 0) - dt;
+  if (b.fleeT <= 0 || !b.fleeP) {
+    b.fleeT = .3; b.fleeP = b.fleeP || new V3(); const G = mapInfo.grid; let bs = -1e9; b.fleeP.copy(b.pos);
+    for (let i = 0; i <= 32; i++) {
+      const a = (i % 16) / 16 * TAU, r = i === 32 ? 0 : i < 16 ? 3 : 6.5, x = b.pos.x + Math.sin(a) * r, z = b.pos.z + Math.cos(a) * r;
+      if (r) { let ok = true; for (let q = 1; q <= r && ok; q += .9) { const cx = Math.floor(b.pos.x + Math.sin(a) * q) - G.X0, cz = Math.floor(b.pos.z + Math.cos(a) * q) - G.Z0; ok = cx > 0 && cz > 0 && cx < G.NX - 1 && cz < G.NZ - 1 && G.cell[cx + cz * G.NX] === 1; } if (!ok) continue; }
+      let sc = 0; for (const o of [...story.pool, story.boss]) { if (!o || !o.alive || Math.abs(o.pos.y - b.pos.y) > 2.5) continue; const d = Math.hypot(o.pos.x - x, o.pos.z - z), m = Math.hypot(o.pos.x - (b.pos.x + x) / 2, o.pos.z - (b.pos.z + z) / 2); sc -= 10 / (d * d + .6) + 5 / (m * m + .6); }
+      const dp = Math.hypot(player.pos.x - x, player.pos.z - z); sc -= Math.max(0, dp - 9) * .35; if (sc > bs) { bs = sc; b.fleeP.set(x, 0, z); }
+    }
+  }
+  return out.copy(b.fleeP);
+}
 function updateStudent(b, dt) {
   if (!b.alive) { deadAnim(b, dt); return; }
   if (story.cut) { b.vel.set(0, 0, 0); b.g.position.copy(b.pos); b.g.rotation.y = b.yaw; b.walk = 0; animateBotBody(b, dt); return; }
@@ -3658,23 +3677,29 @@ function updateStudent(b, dt) {
   const w = b.kit[2] || byId.fists, fight = game.state === 'fight';
   b.prot = Math.max(0, b.prot - dt); updateBurn(b, dt); if (!b.alive) return;
   if (b.hp < (b.prevHp ?? b.hp)) b.lastHitT = now; b.prevHp = b.hp;
-  if (now - (b.lastHitT || -99) > 4 && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + 6 * dt);
+  const moving = chasing || story.phase === 'move'; // the way on is open: run with the player, never stop for a fight
+  if (now - (b.lastHitT || -99) > (b.flee ? 1.2 : 2.5) && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + (b.flee ? 14 : 8) * dt);
+  // under half: turn and run from the infected; back in the fight at 80
+  if (!b.flee && b.hp < b.maxHp * .5) { b.flee = true; b.target = null; b.targetT = 0; if (now - (story.fleeSay || -99) > 9 && !moving) { story.fleeSay = now; bark(['아파…! 잠깐 뒤로 빠질게요!', '못 버티겠어, 뒤로 갈게!', '나 좀 엄호해 줘!'][(Math.random() * 3) | 0]); } }
+  else if (b.flee && b.hp >= b.maxHp * .8) { b.flee = false; b.targetT = 0; }
   // pick a zombie close to me or to the player
   b.targetT -= dt;
   if (b.targetT <= 0 || (b.target && !b.target.alive)) {
     b.targetT = .35; let best = null, bd = 1e9;
-    for (const z of story.boss && story.boss.alive && story.boss.zkind !== 'coach' ? [...story.pool, story.boss] : story.pool) { if (!z.alive) continue; const d = z.pos.distanceTo(b.pos), dp = z.pos.distanceTo(player.pos); if ((d < 7.5 || dp < 6) && d < 14 && d < bd) { bd = d; best = z; } }
+    for (const z of story.boss && story.boss.alive && story.boss.zkind !== 'coach' ? [...story.pool, story.boss] : story.pool) { if (!z.alive) continue; const d = z.pos.distanceTo(b.pos), dp = z.pos.distanceTo(player.pos); // moving or hurt: only what blocks the way
+      if (moving || b.flee ? d < w.range + .5 && d < bd : (d < 6 || dp < 6) && dp < 9.5 && d < bd) { bd = d; best = z; } }
     b.target = best;
   }
-  const t = chasing ? null : b.target, mv = _zm.set(0, 0, 0);
+  const t = chasing ? null : b.target, engage = t && !moving && !b.flee && b.pos.distanceTo(player.pos) < 11, mv = _zm.set(0, 0, 0);
   let goal = null, stop = 0;
-  if (t && fight) { goal = t.pos; stop = Math.max(.9, w.range * .55); }
+  if (engage && fight) { goal = t.pos; stop = Math.max(.9, w.range * .55); }
+  else if (b.flee && !moving) { goal = fleeSpot(b, _zg, dt); stop = .5; }
   else { const o = studentSlot(b.idx, player.yaw); goal = _zg.set(player.pos.x + o.x, 0, player.pos.z + o.z); stop = .8; }
   const d = Math.hypot(goal.x - b.pos.x, goal.z - b.pos.z), dPl = b.pos.distanceTo(player.pos);
   if (d > stop) {
     let gx = goal.x, gz = goal.z;
-    b.losT = (b.losT || 0) - dt; if (b.losT <= 0) { b.losT = .4; b.los = canSee(b, t || player); }
-    if (!b.los && story.FF) { const n = flowNext(b.pos, story.FF.p, _zs); if (n) { gx = n.x; gz = n.z; } }
+    b.losT = (b.losT || 0) - dt; if (b.losT <= 0) { b.losT = .4; b.los = canSee(b, engage ? t : player); }
+    if (!b.los && story.FF && (!b.flee || moving)) { const n = flowNext(b.pos, story.FF.p, _zs); if (n) { gx = n.x; gz = n.z; } }
     mv.set(gx - b.pos.x, 0, gz - b.pos.z).normalize();
   }
   for (const o of allEnts()) { if (o === b || !o.alive) continue; const dx = b.pos.x - o.pos.x, dz = b.pos.z - o.pos.z, dd = dx * dx + dz * dz; if (dd < .9 && dd > 1e-4) { const q = Math.sqrt(dd); mv.x += dx / q * (.95 - q) * 1.5; mv.z += dz / q * (.95 - q) * 1.5; } }
@@ -3689,16 +3714,16 @@ function updateStudent(b, dt) {
     }
     if (b.swing >= 1) b.swing = -1;
   } else if (t && fight && t.pos.distanceTo(b.pos) < w.range - .1 && b.cd <= 0) { b.swing = 0; b.swingDur = (w.rate || .6) * 1.15; b.swingAt = .42; b.swingHit = false; b.swingW = w; b.cd = (w.rate || .6) * 1.5; S.swing(1); }
-  const spd = chasing ? 11.2 : (dPl > 8 && !t ? 6.8 : 5.6) * (b.swing >= 0 ? .6 : 1);
-  b.sprinting = dPl > 8 && !t;
+  const spd = chasing ? 11.2 : moving ? clamp(5.8 + (dPl - 3) * .7, 5.8, 11.5) : (b.flee ? 8.6 : dPl > 7 && !engage ? 7.6 : 5.6) * (b.swing >= 0 ? .6 : 1);
+  b.sprinting = b.flee || dPl > 5 && !engage;
   const k = b.onGround ? 11 : 2.5;
   b.vel.x = damp(b.vel.x, mv.x * spd, k, dt); b.vel.z = damp(b.vel.z, mv.z * spd, k, dt); b.vel.y -= 21 * dt; b.jumpCd -= dt;
   moveEntity(b, dt);
   // fell behind badly (stuck): catch up to the player
   b.lostT = (Math.abs(b.pos.y - player.pos.y) > 2 || dPl > 22) && player.alive ? (b.lostT || 0) + dt : 0;
   if (b.lostT > 2.5 && story.phase !== 'cut') { b.lostT = 0; gatherStudents(false); }
-  if (dPl > 30 && !t) { const a = b.idx * Math.PI / 2; const p = new V3(player.pos.x + Math.sin(a) * 1.5, player.pos.y, player.pos.z + Math.cos(a) * 1.5); if (free(p.x, p.z)) placeEnt(b, p, player.yaw); }
-  const look = t ? t.pos : null, fx = look ? look.x - b.pos.x : b.vel.x, fz = look ? look.z - b.pos.z : b.vel.z;
+  if (dPl > (moving ? 16 : 30)) { const a = b.idx * Math.PI / 2; const p = new V3(player.pos.x + Math.sin(a) * 1.5, player.pos.y, player.pos.z + Math.cos(a) * 1.5); if (free(p.x, p.z)) placeEnt(b, p, player.yaw); }
+  const look = t && (engage || b.swing >= 0) ? t.pos : null, fx = look ? look.x - b.pos.x : b.vel.x, fz = look ? look.z - b.pos.z : b.vel.z;
   if (Math.abs(fx) + Math.abs(fz) > .01) { const ty = Math.atan2(-fx, -fz); let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-9 * dt)); }
   b.aimPitch = 0; b.head.rotation.x = 0;
   animateBotBody(b, dt);
@@ -3939,7 +3964,7 @@ function storyTick(dt) {
     if (st.brute && story.brutes < st.brute.length && story.t >= st.brute[story.brutes]) { if (spawnZombie('brute')) { story.brutes++; message('거구가 나타났다!', '', 1.4); S.groan(null, 1.5); if (!story.bruteSaid) { story.bruteSaid = true; storySay([['민준', '저 덩치… 경비 아저씨야. 총 맞아도 안 쓰러져, 계속 쏴요!']], true); } } }
     if (!story.midSaid && pr >= .5) { story.midSaid = true; storySay(SCRIPT[story.stage].mid); }
     if (done) {
-      storySay(SCRIPT[story.stage].move); story.phase = 'move'; story.t = 0;
+      storySay(SCRIPT[story.stage].move); story.phase = 'move'; story.t = 0; if (st.type !== 'chase' && st.type !== 'heli') thinOut();
       if (st.openDone && G[st.openDone]) { G[st.openDone].open(); S.door(G[st.openDone].c, true); }
       if (st.type === 'chase') { G.stairA.close(); const c = story.bosses.coach; if (c.alive) { if (c.pos.x < -52.6) placeEnt(c, new V3(-41, 0, -73), Math.PI / 2); c.bangT = 7; } story.boss = null; S.doorBreak(G.stairA.c); shake = Math.max(shake, .2); startStageKeep(3); updateStoryUI(); return; }
       if (st.type === 'heli') { message('헬기 착륙!', '헬기에 타라!', 2.2); S.beep(990, .2, .35); }
@@ -3949,7 +3974,6 @@ function storyTick(dt) {
   } else if (story.phase === 'move') {
     story.spawnT -= dt;
     if (st.type === 'heli') { if (alive < 14 && story.spawnT <= 0) { story.spawnT = .4; const z = spawnZombie(Math.random() < .7 ? 'runner' : 'walker'); if (z) z.stageId = -1; } }
-    else if (alive < 3 && story.spawnT <= 0 && st.type !== 'boss') { story.spawnT = 3; const z = spawnZombie('walker'); if (z) z.stageId = -1; }
     if (st.chaseNext && story.t > 2.4) { startStageKeep(story.stage + 1); updateStoryUI(); return; }
     if (st.type === 'boss' && story.t > 3.2) { startStageKeep(story.stage + 1); updateStoryUI(); return; }
     if (st.type === 'heli') { const p = si.heliPad; if (Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 4.6) storyClear(); updateStoryUI(); return; }
@@ -3991,11 +4015,21 @@ function gatherStudents(force) {
     k++;
   }
 }
+function reviveStudent(s) {
+  reviveBot(s); s.maxHp = 100; s.hp = 70; s.flee = false; s.kit = [null, null, byId[STUDENT_W[s.idx]], null]; s.slot = 2; s.target = null;
+  placeEnt(s, player.pos.clone().add(new V3(rand(-1.5, 1.5), .1, rand(-1.5, 1.5))), player.yaw); story.studentsAlive = story.students.filter(x => x.alive).length;
+}
+// an area is won: the far ones are gone, the near ones are on their last legs
+function thinOut() {
+  let near = 0;
+  for (const z of story.pool) { if (!z.alive || z.bossKind) continue; const d = z.pos.distanceTo(player.pos); if (d > 14 || ++near > 4) { puff(new V3(z.pos.x, z.pos.y + .9, z.pos.z), new V3(0, .4, 0), .4, 1.4, .7, .3, 0x5a6a4a); parkZombie(z); } else z.hp = Math.min(z.hp, 30); }
+  const down = story.students.filter(s => !s.alive); if (down.length && player.alive) { for (const s of down) reviveStudent(s); storySay([[STUDENT_NAMES[down[0].idx], '…아직 살아 있어. 갈 수 있어.']], true); }
+}
 function startStageKeep(i) {
   story.stage = i;
   // zombies left behind a shutter or on another floor are dropped (they would hold pool slots forever)
   for (const z of story.pool) if (z.alive && (Math.abs(z.pos.y - player.pos.y) > 2.5 || Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) > 45)) parkZombie(z);
-  for (const s of story.students) if (!s.alive) { storySay([[STUDENT_NAMES[s.idx], '…아직 살아 있어. 갈 수 있어.']]); reviveBot(s); s.maxHp = 120; s.hp = 60; s.kit = [null, null, byId[STUDENT_W[s.idx]], null]; s.slot = 2; placeEnt(s, player.pos.clone().add(new V3(rand(-1.5, 1.5), .1, rand(-1.5, 1.5))), player.yaw); }
+  for (const s of story.students) if (!s.alive) { storySay([[STUDENT_NAMES[s.idx], '…아직 살아 있어. 갈 수 있어.']]); reviveStudent(s); }
   for (const w of kit) if (w.type === 'util') w.ammo = w.mag;
   updateAmmoUI(true);
   beginBeat(false);
@@ -4319,8 +4353,8 @@ function netOn(m) {
     tracer(from, to, w && w.tracer || 0xffd27a); if (w && w.snd) S.gun(w.snd, from, .9); b.fireFlash = .06; return;
   }
   if (m.t === 'chat') { chatAdd(b.name, String(m.m || '').slice(0, 120)); return; }
-  if (m.t === 'boom') { const p = m.p; if (!Array.isArray(p) || !p.every(Number.isFinite)) return; const cfg = BLASTS[m.n] || ROCKET_BLAST; explode(new V3(p[0], p[1], p[2]), null, { ...cfg, owner: b, remote: true }); return; }
-  if (m.t === 'hit') { if (m.to !== net.id) return; const d = clamp(+m.dmg || 0, 0, 200); hurtPlayer(d, b.pos.clone(), false, String(m.w || '').slice(0, 20), b); return; }
+  if (m.t === 'boom') { const p = m.p; if (!Array.isArray(p) || !p.every(Number.isFinite)) return; const cfg = BLASTS[m.n] || ROCKET_BLAST; const hp0 = player.hp; explode(new V3(p[0], p[1], p[2]), null, { ...cfg, dmg: cfg.dmg * (m.r ? 1.2 : 1), owner: b, remote: true }); if (m.r && player.hp < hp0) player.rotUntil = now + 5; return; }
+  if (m.t === 'hit') { if (m.to !== net.id) return; const d = clamp(+m.dmg || 0, 0, 200); hurtPlayer(d, b.pos.clone(), false, String(m.w || '').slice(0, 20), b); if (m.r) player.rotUntil = now + 5; return; }
   if (m.t === 'died') {
     const killer = m.by === net.id ? player : net.peers.get(m.by) || null;
     if (b.alive || b.hp > 0) killBot(b, String(m.w || '').slice(0, 20), !!m.h, killer); else onKill(killer, b, String(m.w || ''), !!m.h);
@@ -4544,7 +4578,7 @@ function openCaseFx(kind) {
   const emb = new THREE.Mesh(new THREE.BoxGeometry(.34, .03, .34), edge); emb.position.set(0, .215, .39); emb.rotation.y = Math.PI / 4; lidP.add(emb);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(.25, .5, 9, 24, 1, true), new THREE.MeshBasicMaterial({ color: rc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); beam.position.y = 4.8; g.add(beam);
   let prize = null; const w = byId[drop.w];
-  if (w) { const src = drop.vid && w.vars[drop.vid] ? w.vars[drop.vid].root : w.mBase.root; prize = shop.stockClone(src); prize.visible = true; prize.traverse(o => { o.visible = true; if (o.isMesh) o.castShadow = false; }); const pg = new THREE.Group(); pg.add(prize); prize.rotation.y = Math.PI / 2; prize.position.set(0, 0, 0); pg.scale.setScalar(.001); pg.position.y = .5; g.add(pg); prize = pg; }
+  if (w) { prize = shop.dressed(drop.k).root; prize.visible = true; prize.traverse(o => { if (o.isMesh) o.castShadow = false; }); const pg = new THREE.Group(); pg.add(prize); prize.rotation.y = Math.PI / 2; prize.position.set(0, 0, 0); pg.scale.setScalar(.001); pg.position.y = .5; g.add(pg); prize = pg; }
   caseFx = { t: 0, kind, drop, g, lidP, sm, seam, beam, prize, base, rc, c1, c2, landed: false, popped: false, shown: false, fin: false };
   S.whoosh(null, .8); hint('케이스가 도착했어요!', 1.6);
 }
@@ -4615,12 +4649,12 @@ $('accP').addEventListener('keydown', e => { if (e.key === 'Enter') $('accLogin'
 renderAcc();
 if (ACC.currentAccount()) $('netName').value = ACC.currentAccount();
 
-shop = createShop({ onOpenCase: k => openCaseFx(k), key: ACC.shopKey(), WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel: setWeaponModel, thumb: k => thumbs[k] });
+shop = createShop({ onOpenCase: k => openCaseFx(k), key: ACC.shopKey(), WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel: setWeaponModel, thumb: k => thumbFor(k), metreUV });
 loadMap(LOBBY_MAP);
 thumbs = makeThumbs();
 setQualMode(qual.mode);
 enterFree('lobby');
 warmViewmodels(); warmShaders();
 openMenu('match');
-window.__bd = { dev: { scene, dbg: p => { const c = navNode(p.x, p.y, p.z); if (c < 0 || !p._f) return { x: -9, y: 0, z: 0 }; const nx = [0, 1, 2, 3, 4, 5, 6, 7].map(e => NAV.fw[c * 8 + e]).filter(q => q >= 0).sort((a, b) => p._f[a] - p._f[b])[0]; return { x: NAV.H[c], y: p._f[c], z: nx == null ? -1 : NAV.H[nx] }; }, keepIn, rayMap, overlapAny, NAV, navDir, SP, renderer, solids, moveEntity, isRotW, ARM, SMP, blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM, story, enterStory, damageBot, A, BEATS, FY, startStage, startStageKeep, skipCut, freezeEnt, closeNpc, get mapInfo() { return mapInfo; } };
+window.__bd = { dev: { SKINS, thumbFor, get thumbs() { return thumbs; }, scene, vmScene, bfs, flowNext, dbg: p => { const c = navNode(p.x, p.y, p.z); if (c < 0 || !p._f) return { x: -9, y: 0, z: 0 }; const nx = [0, 1, 2, 3, 4, 5, 6, 7].map(e => NAV.fw[c * 8 + e]).filter(q => q >= 0).sort((a, b) => p._f[a] - p._f[b])[0]; return { x: NAV.H[c], y: p._f[c], z: nx == null ? -1 : NAV.H[nx] }; }, keepIn, rayMap, overlapAny, NAV, navDir, SP, renderer, solids, moveEntity, isRotW, ARM, SMP, blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM, story, enterStory, damageBot, A, BEATS, FY, startStage, startStageKeep, skipCut, freezeEnt, closeNpc, get mapInfo() { return mapInfo; } };
 requestAnimationFrame(frame);
