@@ -57686,20 +57686,20 @@ export const ROOF_EDGE = [[-100.5, 92], [-100.5, 104], [-100.5, 118], [-100.5, 1
 // cut: scene when the chapter opens · cutDone: scene when it is won · openDone: door that opens then
 const LIST = [
   { id: 'a', name: '3학년 A반', obj: '문을 지켜라', type: 'quota', quota: 20, max: 9, run: .3, ck: [0, 0, 12.5, 0], f: 0, sp: [[-6, 1], [6, 1], [-14, 1], [14, 1], [-3, 2.5], [3, 2.5]], breach: true, cut: 'rift', next: '3-C로', zone: [-25, 2.6] },
-  { id: 'c', name: '잠긴 문', obj: '지호를 지켜라', type: 'work', work: 38, who: 2, at: [-25, 3.1, Math.PI], verb: '자물쇠 따는 중', wood: 'C', max: 11, run: .4, brute: [16], ck: [-21, 0, 1, -Math.PI / 2], f: 0, sp: [[34, 1], [24, 1], [12, 0], [0, 9], [6, 1]], next: '3-C 안으로', zone: [-25, 8.2], openDone: 'C' },
+  { id: 'c', name: '잠긴 문', obj: '지호를 지켜라', type: 'work', work: 38, who: 2, at: [-25, 3.1, Math.PI], verb: '자물쇠 따는 중', wood: 'C', max: 8, every: 1.15, run: .3, ck: [-21, 0, 1, -Math.PI / 2], f: 0, sp: [[34, 1], [24, 1], [12, 0], [0, 9], [6, 1]], next: '3-C 안으로', zone: [-25, 8.2], openDone: 'C' },
   { id: 'c2', name: '3학년 C반', obj: '쓸 만한 걸 찾아라', type: 'collect', max: 5, run: .4, every: 2.6, ck: [-25, 0, 8.2, Math.PI], f: 0, sp: [[10, 1], [2, 1], [-8, 1], [-14, 1]], cutDone: 'radio', next: '3-B로', zone: [25, 2.6] },
   { id: 'b', name: '3학년 B반', obj: '감염자를 정리하라', type: 'quota', quota: 34, max: 14, run: .4, pre: 12, brute: [10, 30], ck: [20, 0, 1.5, -Math.PI / 2], f: 0, sp: [[18, 8], [32, 8], [18, 18], [32, 18], [25, 13], [40, 1], [-36, 1]], open: 'B', cutDone: 'pencil', auto: .3 },
   { id: 'coach', name: '김 선생', obj: '2층으로 도망쳐라', type: 'chase', max: 5, ck: [26, 0, 1.5, -Math.PI / 2], f: 0, sp: [[41, -40], [41, -64], [20, -73], [-10, -73]], open: 'B', cut: 'coach' },
-  { id: 'bc', name: '방송실', obj: '지호를 지켜라', type: 'work', work: 50, who: 2, at: [-66, -50.8, Math.PI], verb: '무전기 연결 중', max: 13, run: .45, brute: [12, 32], ck: [-57, 1, -73, Math.PI / 2], f: 1, sp: [[-128, -72], [-118, -70], [-104, -74.5], [-95, -70]], cutDone: 'broadcast', auto: .3 },
+  { id: 'bc', name: '방송실', obj: '지호를 지켜라', type: 'work', work: 50, who: 2, at: [-66, -50.8, Math.PI], verb: '무전기 연결 중', max: 7, every: 1.6, run: .3, brute: [26], ck: [-57, 1, -73, Math.PI / 2], f: 1, sp: [[-128, -72], [-118, -70], [-104, -74.5], [-95, -70]], cutDone: 'broadcast', auto: .3 },
   { id: 'f2', name: '2층 복도', obj: '복도를 뚫어라', type: 'quota', quota: 60, max: 17, run: .5, brute: [8, 24, 44], ck: [-66, 1, -70, Math.PI / 2], f: 1, sp: [[-128, -72], [-126, -70], [-128, -74.5], [-114, -70], [-108, -74]], next: '강당으로', zone: [-101, -59], openDone: 'aud' },
-  { id: 'aud', name: '강당', obj: '하린을 지켜라', type: 'work', work: 58, who: 3, at: [-81, -14.9, Math.PI], verb: '비상문 빗장 푸는 중', shutter: 'back', max: 17, run: .55, brute: [8, 22, 38, 60], ck: [-92, 1, -36, Math.PI], f: 1, sp: [[-101, -66], [-99, -64], [-103, -62], [-120, -72], [-90, -72]], cut: 'aud', next: '3층으로', zone: [-81, 2.5], zoneF: 2, openDone: 'back' },
+  { id: 'aud', name: '강당', obj: '하린을 지켜라', type: 'work', work: 58, who: 3, at: [-81, -14.9, Math.PI], verb: '비상문 빗장 푸는 중', shutter: 'back', max: 9, every: 1.4, run: .35, brute: [18, 42], ck: [-92, 1, -36, Math.PI], f: 1, sp: [[-101, -66], [-99, -64], [-103, -62], [-120, -72], [-90, -72]], cut: 'aud', next: '3층으로', zone: [-81, 2.5], zoneF: 2, openDone: 'back' },
   { id: 'pe', name: '체육실', obj: '체육선생님을 쓰러뜨려라', type: 'boss', boss: 'pe', max: 7, run: .5, ck: [-81, 2, 4, Math.PI], f: 2, sp: [[-58, 9], [-136, 9], [-68, 15]], lock: 'stairB', bossAt: [-68, 34], cut: 'pe' },
   { id: 'f3', name: '3층 복도', obj: '감염자를 정리하라', type: 'quota', quota: 38, max: 14, run: .5, brute: [6, 22], ck: [-68, 2, 10, Math.PI / 2], f: 2, sp: [[-58, 9], [-136, 9], [-113, 22], [-68, 30], [-92, 10]], next: '도서관으로', zone: [-102, 7.4], openDone: 'lib' },
   { id: 'lib', name: '도서관', obj: '은지의 흔적을 찾아라', type: 'collect', max: 7, run: .5, every: 2, brute: [14], ck: [-102, 2, 8, 0], f: 2, sp: [[-116, -10], [-90, -10], [-90, 2], [-116, 2]], cutDone: 'eunji', next: '급식실로', zone: [-113, 14.5] },
   { id: 'food', name: '급식실', obj: '식량과 물을 챙겨라', type: 'collect', max: 7, run: .4, every: 2, ck: [-113, 2, 15.5, Math.PI], f: 2, sp: [[-126, 16], [-126, 39], [-99, 39], [-99, 15]], cutDone: 'meal', next: '4층으로', zone: [-135, 40], zoneF: 3, openDone: 'stairC' },
   { id: 'f4', name: '4층', obj: '길을 뚫어라', type: 'quota', quota: 72, max: 19, run: .6, brute: [6, 20, 36, 54], ck: [-135, 3, 42, Math.PI], f: 3, sp: [[-120, 64], [-100, 50], [-80, 64], [-62, 50], [-62, 62], [-110, 49]], cut: 'hall', next: '과학실로', zone: [-89, 50.5], openDone: 'lab' },
-  { id: 'lab', name: '과학실', obj: '서연을 지켜라', type: 'work', work: 55, who: 1, at: [-89, 26.7, 0], verb: '용해액 만드는 중', max: 15, run: .55, brute: [10, 28, 46], ck: [-89, 3, 44, 0], f: 3, sp: [[-130, 58], [-62, 52], [-62, 62], [-108, 52], [-74, 62]], cutDone: 'lab', next: '옥상 계단으로', zone: [-63, 63] },
-  { id: 'stairs', name: '옥상 계단', obj: '민준을 지켜라', type: 'work', work: 62, who: 0, at: [-63, 84.5, Math.PI], wf: 4, verb: '옥상 셔터 여는 중', shutter: 'roof', max: 16, run: .6, brute: [8, 26, 44], ck: [-63, 3, 63, Math.PI], f: 3, sp: [[-130, 58], [-108, 52], [-94, 62], [-84, 50]], cutDone: 'coachEnd', next: '옥상으로!', zone: [-63, 90], zoneF: 4, openDone: 'roof' },
+  { id: 'lab', name: '과학실', obj: '서연을 지켜라', type: 'work', work: 55, who: 1, at: [-89, 26.7, 0], verb: '용해액 만드는 중', max: 8, every: 1.4, run: .35, brute: [18, 42], ck: [-89, 3, 44, 0], f: 3, sp: [[-130, 58], [-62, 52], [-62, 62], [-108, 52], [-74, 62]], cutDone: 'lab', next: '옥상 계단으로', zone: [-63, 63] },
+  { id: 'stairs', name: '옥상 계단', obj: '민준을 지켜라', type: 'work', work: 62, who: 0, at: [-63, 84.5, Math.PI], wf: 4, verb: '옥상 셔터 여는 중', shutter: 'roof', max: 9, every: 1.35, run: .4, brute: [16, 42], ck: [-63, 3, 63, Math.PI], f: 3, sp: [[-130, 58], [-108, 52], [-94, 62], [-84, 50]], cutDone: 'coachEnd', next: '옥상으로!', zone: [-63, 90], zoneF: 4, openDone: 'roof' },
   { id: 'fusion', name: '옥상', obj: '융합체를 쓰러뜨려라', type: 'boss', boss: 'fusion', max: 0, run: .7, cut: 'fusion', ck: [-63, 4, 93, Math.PI], f: 4, sp: ROOF_EDGE, bossAt: [-44, 112] },
   { id: 'heli', name: '탈출', obj: '헬기가 내려올 때까지 버텨라', type: 'heli', survive: 60, max: 20, run: .7, brute: [8, 22, 38], ck: [-70, 4, 100, Math.PI], f: 4, sp: ROOF_EDGE, cut: 'heli' },
 ];
@@ -58605,7 +58605,7 @@ function hurt(t, dmg, att, o = {}) {
   const name = o.name || (o.w && o.w.name) || '';
   if (t === player) { hurtPlayer(Math.round(dmg), o.from || (att && att !== player ? att.pos : o.p), att === player, name, att === player ? null : att); return; }
   if (att === player) { damageBot(t, dmg, !!o.head, o.w || WD.find(w => w.name === name) || { name }, o.p || new V3(t.pos.x, t.pos.y + 1.1, t.pos.z), o.melee, o.quiet); return; }
-  if (t.student) dmg *= story.phase === 'move' ? .3 : t.flee ? .3 : t === story.worker ? .4 : .5;
+  if (t.student) dmg *= story.phase === 'move' ? .3 : t.flee || BEATS[story.stage].type === 'work' ? .3 : .5;
   damageByBot(t, Math.max(1, Math.round(dmg)), att, name);
 }
 const BULLET = new Set(['auto', 'semi', 'burst', 'pump', 'bolt', 'gunblade']);
@@ -61671,7 +61671,9 @@ function flowNext(pos, F, out) {
 function zTarget(b) {
   let best = null, bs = 1e9;
   const cand = [player, ...story.students];
-  for (const e of cand) { if (!e.alive || (e === player && ADM.on && ADM.invis)) continue; const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) * (e === player ? 1 : e === story.worker ? (story.work.down ? 1.3 : .8) : 1.1) + (e === b.target ? -1.5 : 0) + (e.flee ? 8 : 0); if (d < bs) { bs = d; best = e; } }
+  // at most two go for the student with the job; the rest come for whoever is guarding, and nobody touches one who is down
+  let on = 0; if (story.worker) for (const z of story.pool) if (z !== b && z.alive && z.target === story.worker) on++;
+  for (const e of cand) { if (!e.alive || (e === player && ADM.on && ADM.invis) || (e === story.worker && (story.work.down || on >= 2))) continue; const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) * (e === player ? 1 : e === story.worker ? .9 : 1.1) + (e === b.target ? -1.5 : 0) + (e.flee ? 8 : 0); if (d < bs) { bs = d; best = e; } }
   return best;
 }
 const _zm = new V3(), _zg = new V3(), _zs = new V3();
@@ -61758,10 +61760,10 @@ function fleeSpot(b, out, dt) {
 function updateWorker(b, dt) {
   const st = BEATS[story.stage], W = story.work; b.prot = Math.max(0, b.prot - dt); updateBurn(b, dt); if (!b.alive) return;
   const lost = (b.prevHp ?? b.hp) - b.hp; b.prevHp = b.hp; b.flee = false; b.target = null; b.swing = -1;
-  if (lost > .5) { b.lastHitT = now; W.stop = 1.1; const was = story.prog, k = .03 + lost * .0025; story.prog = Math.max(0, was - k); W.hitT = now; const n = STUDENT_NAMES[b.idx];
+  if (lost > .5) { b.lastHitT = now; W.stop = 1; b.prot = 1.2; const was = story.prog, k = .015 + lost * .0015; story.prog = Math.max(Math.floor(was * 4) / 4, was - k); // a finished quarter is never lost W.hitT = now; const n = STUDENT_NAMES[b.idx];
     S.doorBang({ x: b.pos.x, y: b.pos.y + 1, z: b.pos.z }, .6); burst(new V3(b.pos.x, b.pos.y + 1.2, b.pos.z), 8, null, 3, 0xffc060, .3); if (was > .005) W.lostP = (now - (W.lostT || -9) < 1.2 ? W.lostP : 0) + (was - story.prog); W.lostT = now;
     if (now - (W.said || -99) > 6) { W.said = now; storySay([[n, ['아악! 놓쳤어, 밀린다!', '윽…! 다시 잡을게, 막아 줘!', '손이 미끄러졌어! 나 좀 봐 줘!'][(Math.random() * 3) | 0]]], true); } }
-  if (now - (b.lastHitT || -99) > 2.2 && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + 9 * dt);
+  if (now - (b.lastHitT || -99) > 2.2 && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + (W.down ? 14 : 9) * dt); if (W.down) b.prot = Math.max(b.prot, .3);
   if (!W.down && b.hp < 28) { W.down = true; hint(`${STUDENT_NAMES[b.idx]} 부상! 회복할 때까지 지켜라`, 2.4); } else if (W.down && b.hp > 55) W.down = false;
   const dx = W.at.x - b.pos.x, dz = W.at.z - b.pos.z, d = Math.hypot(dx, dz), there = d < .45 && Math.abs(W.at.y - b.pos.y) < 1.2; W.stop -= dt; W.on = there && W.stop <= 0 && !W.down;
   const mv = _zm.set(0, 0, 0);
@@ -62086,7 +62088,7 @@ function storyTick(dt) {
     else if (st.type === 'survive' || st.type === 'heli') { story.prog = story.t / st.survive; pr = story.prog; done = story.t >= st.survive; }
     else if (st.type === 'work') {
       const W = story.work; if (!story.worker || !story.worker.alive) pickWorker(st, false);
-      if (W.on) story.prog += dt / st.work; else if (story.prog > 0) story.prog = Math.max(0, story.prog - dt * (W.down ? .012 : .004));
+      if (W.on) story.prog += dt / st.work; else if (story.prog > 0) story.prog = Math.max(0, Math.floor(story.prog * 4) / 4, story.prog - dt * (W.down ? .006 : 0));
       pr = story.prog; done = pr >= 1; if (st.shutter) G[st.shutter].peek(clamp(pr + (W.on ? Math.sin(now * 9) * .012 : 0), 0, 1)); else if (st.wood) G[st.wood].jit = W.on ? .012 : 0;
       if (done) { story.worker.pose = ''; story.worker.tagTxt = ''; story.worker.prevHp = story.worker.hp; story.worker = null; if (st.shutter) G[st.shutter].k = .3; if (st.wood) G[st.wood].jit = 0; }
     }

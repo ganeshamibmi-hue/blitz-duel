@@ -615,7 +615,7 @@ function hurt(t, dmg, att, o = {}) {
   const name = o.name || (o.w && o.w.name) || '';
   if (t === player) { hurtPlayer(Math.round(dmg), o.from || (att && att !== player ? att.pos : o.p), att === player, name, att === player ? null : att); return; }
   if (att === player) { damageBot(t, dmg, !!o.head, o.w || WD.find(w => w.name === name) || { name }, o.p || new V3(t.pos.x, t.pos.y + 1.1, t.pos.z), o.melee, o.quiet); return; }
-  if (t.student) dmg *= story.phase === 'move' ? .3 : t.flee ? .3 : t === story.worker ? .4 : .5;
+  if (t.student) dmg *= story.phase === 'move' ? .3 : t.flee || BEATS[story.stage].type === 'work' ? .3 : .5;
   damageByBot(t, Math.max(1, Math.round(dmg)), att, name);
 }
 const BULLET = new Set(['auto', 'semi', 'burst', 'pump', 'bolt', 'gunblade']);
@@ -3681,7 +3681,9 @@ function flowNext(pos, F, out) {
 function zTarget(b) {
   let best = null, bs = 1e9;
   const cand = [player, ...story.students];
-  for (const e of cand) { if (!e.alive || (e === player && ADM.on && ADM.invis)) continue; const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) * (e === player ? 1 : e === story.worker ? (story.work.down ? 1.3 : .8) : 1.1) + (e === b.target ? -1.5 : 0) + (e.flee ? 8 : 0); if (d < bs) { bs = d; best = e; } }
+  // at most two go for the student with the job; the rest come for whoever is guarding, and nobody touches one who is down
+  let on = 0; if (story.worker) for (const z of story.pool) if (z !== b && z.alive && z.target === story.worker) on++;
+  for (const e of cand) { if (!e.alive || (e === player && ADM.on && ADM.invis) || (e === story.worker && (story.work.down || on >= 2))) continue; const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) * (e === player ? 1 : e === story.worker ? .9 : 1.1) + (e === b.target ? -1.5 : 0) + (e.flee ? 8 : 0); if (d < bs) { bs = d; best = e; } }
   return best;
 }
 const _zm = new V3(), _zg = new V3(), _zs = new V3();
@@ -3768,10 +3770,10 @@ function fleeSpot(b, out, dt) {
 function updateWorker(b, dt) {
   const st = BEATS[story.stage], W = story.work; b.prot = Math.max(0, b.prot - dt); updateBurn(b, dt); if (!b.alive) return;
   const lost = (b.prevHp ?? b.hp) - b.hp; b.prevHp = b.hp; b.flee = false; b.target = null; b.swing = -1;
-  if (lost > .5) { b.lastHitT = now; W.stop = 1.1; const was = story.prog, k = .03 + lost * .0025; story.prog = Math.max(0, was - k); W.hitT = now; const n = STUDENT_NAMES[b.idx];
+  if (lost > .5) { b.lastHitT = now; W.stop = 1; b.prot = 1.2; const was = story.prog, k = .015 + lost * .0015; story.prog = Math.max(Math.floor(was * 4) / 4, was - k); // a finished quarter is never lost W.hitT = now; const n = STUDENT_NAMES[b.idx];
     S.doorBang({ x: b.pos.x, y: b.pos.y + 1, z: b.pos.z }, .6); burst(new V3(b.pos.x, b.pos.y + 1.2, b.pos.z), 8, null, 3, 0xffc060, .3); if (was > .005) W.lostP = (now - (W.lostT || -9) < 1.2 ? W.lostP : 0) + (was - story.prog); W.lostT = now;
     if (now - (W.said || -99) > 6) { W.said = now; storySay([[n, ['아악! 놓쳤어, 밀린다!', '윽…! 다시 잡을게, 막아 줘!', '손이 미끄러졌어! 나 좀 봐 줘!'][(Math.random() * 3) | 0]]], true); } }
-  if (now - (b.lastHitT || -99) > 2.2 && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + 9 * dt);
+  if (now - (b.lastHitT || -99) > 2.2 && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + (W.down ? 14 : 9) * dt); if (W.down) b.prot = Math.max(b.prot, .3);
   if (!W.down && b.hp < 28) { W.down = true; hint(`${STUDENT_NAMES[b.idx]} 부상! 회복할 때까지 지켜라`, 2.4); } else if (W.down && b.hp > 55) W.down = false;
   const dx = W.at.x - b.pos.x, dz = W.at.z - b.pos.z, d = Math.hypot(dx, dz), there = d < .45 && Math.abs(W.at.y - b.pos.y) < 1.2; W.stop -= dt; W.on = there && W.stop <= 0 && !W.down;
   const mv = _zm.set(0, 0, 0);
@@ -4096,7 +4098,7 @@ function storyTick(dt) {
     else if (st.type === 'survive' || st.type === 'heli') { story.prog = story.t / st.survive; pr = story.prog; done = story.t >= st.survive; }
     else if (st.type === 'work') {
       const W = story.work; if (!story.worker || !story.worker.alive) pickWorker(st, false);
-      if (W.on) story.prog += dt / st.work; else if (story.prog > 0) story.prog = Math.max(0, story.prog - dt * (W.down ? .012 : .004));
+      if (W.on) story.prog += dt / st.work; else if (story.prog > 0) story.prog = Math.max(0, Math.floor(story.prog * 4) / 4, story.prog - dt * (W.down ? .006 : 0));
       pr = story.prog; done = pr >= 1; if (st.shutter) G[st.shutter].peek(clamp(pr + (W.on ? Math.sin(now * 9) * .012 : 0), 0, 1)); else if (st.wood) G[st.wood].jit = W.on ? .012 : 0;
       if (done) { story.worker.pose = ''; story.worker.tagTxt = ''; story.worker.prevHp = story.worker.hp; story.worker = null; if (st.shutter) G[st.shutter].k = .3; if (st.wood) G[st.wood].jit = 0; }
     }
