@@ -639,18 +639,6 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
 
         label('상점', '말을 걸면 물건을 보여줘요', '#ffd166', -35, 4.2, 0, 3.4);
         const npc = new THREE.Group(); npc.position.set(-37.4, 0, 0); npc.rotation.y = Math.PI / 2; group.add(npc);
-        { const skin = solid(0xe8b98f, { roughness: .8, metalness: 0 }), cloth = solid(0x2d6a5a, { roughness: .8, metalness: 0 }), apron = solid(0xd9a441, { roughness: .8, metalness: 0 }), dark = solid(0x2a2522, { roughness: .9, metalness: 0 });
-          const part = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; npc.add(o); return o; };
-          part(new THREE.BoxGeometry(.5, .8, .3), dark, 0, .4, 0); part(new THREE.BoxGeometry(.62, .78, .36), cloth, 0, 1.2, 0); part(new THREE.BoxGeometry(.5, .6, .02), apron, 0, 1.08, .19);
-          const head = part(new THREE.BoxGeometry(.42, .42, .42), skin, 0, 1.82, 0); npc.userData.head = head;
-          const eyeM = new THREE.MeshBasicMaterial({ color: 0x111111 }); for (const x of [-.1, .1]) { const e = new THREE.Mesh(new THREE.BoxGeometry(.06, .06, .02), eyeM); e.position.set(x, .04, .215); head.add(e); }
-          const must = new THREE.Mesh(new THREE.BoxGeometry(.26, .05, .02), dark); must.position.set(0, -.08, .215); head.add(must);
-          const hat = new THREE.Mesh(new THREE.BoxGeometry(.48, .12, .5), apron); hat.position.set(0, .25, 0); head.add(hat); const brim = new THREE.Mesh(new THREE.BoxGeometry(.48, .04, .22), apron); brim.position.set(0, .2, .3); head.add(brim);
-          const armL = part(new THREE.BoxGeometry(.18, .66, .2), cloth, -.41, 1.24, 0), armR = part(new THREE.BoxGeometry(.18, .66, .2), cloth, .41, 1.24, 0);
-          for (const a of [armL, armR]) { a.geometry.translate(0, -.3, 0); a.position.y += .3; }
-          npc.userData.arm = armR;
-          anims.push(t => { npc.position.y = Math.abs(Math.sin(t * 1.6)) * .02; armL.rotation.x = Math.sin(t * 1.6) * .08; if (!npc.userData.talk) armR.rotation.set(Math.sin(t * 1.6 + 1) * .08, 0, 0); else armR.rotation.set(-1.9 + Math.sin(t * 9) * .1, 0, -.3 + Math.sin(t * 9) * .25); });
-        }
         info.npc = npc; collide(-37.4, 0, 0, .8, 2, .8);
         info.zones.push({ kind: 'shopkeeper', p: new V3(-33.2, 0, 0), r: 2.2 });
         // range: distance lines, targets, movement course, back-stab dummy

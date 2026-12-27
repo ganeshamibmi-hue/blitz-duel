@@ -64,6 +64,7 @@ Railway, Fly.io, Glitch, 개인 VPS 등 Node 18+ 를 실행할 수 있는 곳이
 - `js/guns.js` — 모든 무기와 다른 총 스킨 모델
 - `js/skins.js` — 모양이 다른 스킨 모델과 던지는 물건, `js/finishers.js` — 피니셔 연출
 - `js/blocks.js` — 네모 블록 캐릭터(사람·좀비·보스)
+- `js/motion.js` — 걷기·달리기·서기·점프·쓰러짐 등 몸동작 (발이 땅에 붙는 걸음, 관절 IK)
 - `js/mega.js` — 7층 메가플렉스
 - `js/maps.js` — 본부·학교·재질·소품, `js/levels.js` — 여러 층 아레나 설계도
 - `js/rot.js` — 부패의 씨앗 무기 변형

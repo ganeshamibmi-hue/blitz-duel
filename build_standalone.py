@@ -19,7 +19,8 @@ mods = [('three', 'three.module.js', {}),
         ('cloud', 'js/cloud.js', {}),
         ('account', 'js/account.js', {'./cloud.js': 'cloud'}),
         ('story', 'js/story.js', {}),
-        ('main', 'js/main.js', {'./story.js': 'story', '../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './blocks.js': 'blocks', './guns.js': 'guns', './maps.js': 'maps', './shop.js': 'shop', './rot.js': 'rot', './p2p.js': 'p2p', './account.js': 'account'})]
+        ('motion', 'js/motion.js', {'../three.module.js': 'three'}),
+        ('main', 'js/main.js', {'./story.js': 'story', '../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './blocks.js': 'blocks', './motion.js': 'motion', './guns.js': 'guns', './maps.js': 'maps', './shop.js': 'shop', './rot.js': 'rot', './p2p.js': 'p2p', './account.js': 'account'})]
 blocks = []
 for name, path, deps in mods:
     src = (root / path).read_text(encoding='utf-8').replace('</script', '<\\/script')
@@ -28,7 +29,7 @@ loader = """<script>
 // tiny module loader: each inlined module becomes a blob URL; imports are rewritten to point at them
 (() => {
   const urls = {};
-  for (const name of ['three', 'sfx', 'audio', 'models', 'guns', 'levels', 'mega', 'maps', 'rot', 'blocks', 'skins', 'finishers', 'shop', 'p2p', 'cloud', 'account', 'story', 'main']) {
+  for (const name of ['three', 'sfx', 'audio', 'models', 'guns', 'levels', 'mega', 'maps', 'rot', 'blocks', 'skins', 'finishers', 'shop', 'p2p', 'cloud', 'account', 'story', 'motion', 'main']) {
     const el = document.getElementById('mod-' + name), deps = JSON.parse(el.dataset.deps);
     let src = el.textContent;
     for (const [spec, dep] of Object.entries(deps)) src = src.split("'" + spec + "'").join("'" + urls[dep] + "'");
