@@ -77,11 +77,15 @@ function rollRarity(have) { const e = Object.entries(RARITY).filter(([k]) => !ha
 export function createShop(ctx) {
   const { WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel, thumb } = ctx;
   const KEY = ctx.key || 'blitzduel_shop1';
-  let st = { coins: 300, skins: [], wraps: [], chars: ['base'], fins: [], eq: { skin: {}, wrap: {}, char: 'base', fin: {} }, uid: 1, cases: { skin: 0, fin: 0 }, unlock: {}, seeds: 0, rotW: [] };
+  let st = { coins: 300, skins: [], wraps: [], chars: ['base'], fins: [], eq: { skin: {}, wrap: {}, char: 'base', fin: '' }, uid: 1, cases: { skin: 0, fin: 0 }, unlock: {}, seeds: 0, rotW: [] };
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s.coins === 'number') st = Object.assign(st, s, { eq: Object.assign(st.eq, s.eq || {}), cases: Object.assign({ skin: 0, fin: 0 }, s.cases || {}) }); } catch (e) { }
   // old pattern skins (before skins became real guns): refund them
   let refundN = 0;
   { const old = st.skins.filter(s => !SKINS.some(d => d.id === s.skin && d.w === s.w)); if (old.length) { st.coins += old.length * 150; st.skins = st.skins.filter(s => !old.includes(s)); for (const k in st.eq.skin) if (!st.skins.some(s => s.uid === st.eq.skin[k])) delete st.eq.skin[k]; refundN = old.length; } }
+  // a finisher used to belong to one random weapon, so it hardly ever played: now one is worn, for every weapon
+  let finRefund = 0;
+  { const worn = Object.values(st.eq.fin && typeof st.eq.fin === 'object' ? st.eq.fin : {}), old = Array.isArray(st.fins) ? st.fins : [], last = old.filter(f => worn.includes(f.uid)).pop(); if (typeof st.eq.fin !== 'string') st.eq.fin = last ? last.fx : '';
+    const seen = new Set(); st.fins = old.filter(f => f && FINISHERS.some(d => d.id === f.fx) && !seen.has(f.fx) && seen.add(f.fx)); finRefund = old.length - st.fins.length; st.coins += finRefund * 150; if (!seen.has(st.eq.fin)) st.eq.fin = ''; }
   if (!Array.isArray(st.rotW)) st.rotW = []; st.seeds = st.seeds | 0;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { } };
   const skinDef = id => SKINS.find(s => s.id === id), wrapDef = id => WRAPS.find(w => w.id === id), finDef = id => FINISHERS.find(f => f.id === id);
@@ -140,7 +144,7 @@ export function createShop(ctx) {
 
   // ---- finishers ----
   const fx = [];
-  const finFor = w => { const u = w && st.eq.fin[w.id]; const f = u && st.fins.find(x => x.uid === u); return f ? f.fx : null; };
+  const finish = v => { if (!st.eq.fin) return false; playFinisher(st.eq.fin, v); return true; };
   // finishers: big, layered, colourful set pieces (solid meshes with simple physics + particles + light)
   const bits = [];
   const coinM = new THREE.MeshStandardMaterial({ color: 0xffcc33, metalness: 1, roughness: .25, emissive: 0x553300 });
@@ -150,6 +154,7 @@ export function createShop(ctx) {
   function ringWave(p, col, r1 = 4, life = .6, y = p.y + .05) { const m = bit(new THREE.RingGeometry(.8, 1, 48), glowM(col), new V3(p.x, y, p.z), new V3(), life, { g: 0, grow: [.3, r1], fade: 1 }); m.rotation.x = -Math.PI / 2; return m; }
   function pillar(p, col, h = 12, life = .7, r = .5) { const m = bit(new THREE.CylinderGeometry(r * .6, r, h, 24, 1, true), glowM(col), new V3(p.x, p.y + h / 2, p.z), new V3(), life, { g: 0, fade: 1 }); return m; }
   function playFinisher(id, victim) {
+    { const on = fx.filter(f => f.kind === 'stage'); if (on.length > 3) on[0].t = on[0].d; } // a whole horde at once: the oldest show makes room
     const sg = stage(id, victim, { scene, camera: ctx.camera, S, burst, puff, worldFlash, bit, ringWave, pillar, spiral }); if (sg) { fx.push({ t: 0, d: sg.d, kind: 'stage', sg }); return; }
     const p = new V3(victim.pos.x, victim.pos.y + 1, victim.pos.z), fy = victim.pos.y;
     const COLS = [0xff4060, 0x40c0ff, 0xffd040, 0x7aff7a, 0xff70ff, 0xffffff];
@@ -227,9 +232,9 @@ export function createShop(ctx) {
   function spiral(c, d, col) { burst(c.clone().addScaledVector(d, 2.6), 1, d.clone().multiplyScalar(-1), 3.5, col, .5, 0); }
 
   // ---- match hooks ----
-  function onPlayerKill(victim, w, head, inMatch) {
+  function onPlayerKill(victim, head, inMatch) {
     if (inMatch) addCoins(COIN.kill + (head ? COIN.head : 0), head ? '헤드샷 처치' : '처치');
-    const f = finFor(w); if (f) playFinisher(f, victim);
+    finish(victim);
   }
   function onMatchEnd(won) { addCoins(COIN.play + (won ? COIN.win : 0), won ? '매치 승리' : '매치 참여'); }
 
@@ -256,21 +261,25 @@ export function createShop(ctx) {
       </div>${caseRow()}`;
       const dw = byId[dexW], own = new Set(st.skins.map(x => x.w + ':' + x.skin)), list = SKINS.filter(d => d.w === dexW).sort((a, b) => RARITY[b.r].w - RARITY[a.r].w), all = SKINS.filter(d => own.has(d.w + ':' + d.id)).length;
       const dex = `<div class="sect">스킨 도감 · ${all}/${SKINS.length} 수집</div><div class="wsel">${[...new Set(SKINS.map(d => d.w))].map(id => `<button class="${id === dexW ? 'on' : ''}" data-dex="${id}">${esc(byId[id].name)}</button>`).join('')}</div><div class="grid">${list.map(d => { const k = d.w + ':' + d.id, o = own.has(k); return `<div class="item" style="border-color:${rcol(d.r)}${o ? '' : ';opacity:.72'}"><div class="sw" style="${lazyCss(k)}></div><b style="color:${rcol(d.r)}">${esc(d.name)}</b><span>${RARITY[d.r].name}${o ? ' · 보유' : ''}</span></div>`; }).join('')}</div>`;
-      if (lastDrop) h += `<div class="drop" style="border-color:${rcol(lastDrop.r)}">${lastDrop.k ? `<div class="sw" style="height:90px;width:100%;border-radius:8px;${thumbCss(lastDrop.k)}"></div>` : ''}<small style="color:${rcol(lastDrop.r)}">${RARITY[lastDrop.r].name}</small><b>${esc(lastDrop.title)}</b><span>${esc(lastDrop.sub)}</span><button class="ghost sm" data-eqdrop="1">바로 장착</button></div>`;
+      if (lastDrop) h += `<div class="drop" style="border-color:${rcol(lastDrop.r)}">${lastDrop.k && lastDrop.kind !== 'fin' ? `<div class="sw" style="height:90px;width:100%;border-radius:8px;${thumbCss(lastDrop.k)}"></div>` : ''}<small style="color:${rcol(lastDrop.r)}">${RARITY[lastDrop.r].name}</small><b>${esc(lastDrop.title)}</b><span>${esc(lastDrop.sub)}</span><button class="ghost sm" data-eqdrop="1">바로 장착</button></div>`;
       h += dex;
     } else if (tab === 'char') {
       h += `<div class="grid">` + CHARS.map(c => { const own = st.chars.includes(c.id), on = st.eq.char === c.id; return `<div class="item${on ? ' on' : ''}"><div class="sw" style="background:linear-gradient(160deg,#${c.col.toString(16).padStart(6, '0')} 55%,#${c.acc.toString(16).padStart(6, '0')} 55%)"></div><b>${esc(c.name)}</b><span>${esc(c.desc)}</span>${own ? `<button class="ghost sm" data-char="${c.id}">${on ? '사용 중' : '선택'}</button>` : `<button class="big sm buy" data-buychar="${c.id}">🪙 ${c.price}</button>`}</div>`; }).join('') + `</div>`;
+    } else if (tab === 'fin') {
+      h += `<div class="sect">피니셔 · ${st.fins.length}/${FINISHERS.length} · 모든 무기에 적용</div><div class="grid"><div class="item${!st.eq.fin ? ' on' : ''}"><b>없음</b><button class="ghost sm" data-eqfin="">${!st.eq.fin ? '사용 중' : '해제'}</button></div>`;
+      h += st.fins.map(f => { const d = finDef(f.fx), on = st.eq.fin === f.fx; return `<div class="item${on ? ' on' : ''}" style="border-color:${rcol(d.r)}"><b style="color:${rcol(d.r)}">${esc(d.name)}</b><button class="ghost sm" data-eqfin="${f.fx}">${on ? '사용 중' : '장착'}</button></div>`; }).join('') + `</div>`;
+      if (!st.fins.length) h += `<p class="dim">피니셔 케이스를 열어 보세요!</p>`;
     } else if (tab === 'wrap') {
       h += `<div class="grid">` + WRAPS.filter(w => !w.hidden || st.wraps.includes(w.id)).map(w => { const own = st.wraps.includes(w.id); return `<div class="item"><div class="sw" style="background:${wrapCss(w)}"></div><b>${esc(w.name)}</b>${own ? `<span>보유 중</span>` : `<button class="big sm buy" data-buywrap="${w.id}">🪙 ${w.price}</button>`}</div>`; }).join('') + `</div>`;
     } else if (tab === 'inv') {
       const ws = WD.filter(w => w.type !== 'none'); invW = invW && byId[invW] ? invW : ws[0].id; const w = byId[invW];
       h += caseRow();
-      h += `<div class="wsel">${ws.map(x => `<button class="${x.id === invW ? 'on' : ''}" data-inv="${x.id}">${esc(x.name)}${st.eq.skin[x.id] || st.eq.wrap[x.id] || st.eq.fin[x.id] ? ' •' : ''}</button>`).join('')}</div>`;
+      h += `<div class="wsel">${ws.map(x => `<button class="${x.id === invW ? 'on' : ''}" data-inv="${x.id}">${esc(x.name)}${st.eq.skin[x.id] || st.eq.wrap[x.id] ? ' •' : ''}</button>`).join('')}</div>`;
       if (st.seeds > 0 || st.rotW.length) {
         const rotted = st.rotW.includes(w.id);
         h += `<div class="seedBox"><div><b>🌱 부패의 씨앗 × ${st.seeds}</b><small>모든 효과 1.2배</small>${st.rotW.length ? `<small>부패: ${st.rotW.map(id => esc(byId[id] ? byId[id].name : id)).join(', ')}</small>` : ''}</div>${rotted ? '<span class="rotOn">부패함</span>' : `<button class="sm" data-seed="${w.id}" ${st.seeds > 0 ? '' : 'disabled'}>${esc(w.name)}에 심기</button>`}</div>`;
       }
-      const mySkins = st.skins.filter(s => s.w === w.id), myFins = st.fins.filter(f => f.w === w.id);
+      const mySkins = st.skins.filter(s => s.w === w.id);
       h += `<div class="sect">스킨 · ${esc(w.name)}</div><div class="grid">`;
       h += `<div class="item${!st.eq.skin[w.id] ? ' on' : ''}"><div class="sw" style="${thumbCss(w.id)}"></div><b>기본</b><button class="ghost sm" data-eqskin="">${!st.eq.skin[w.id] ? '사용 중' : '장착'}</button></div>`;
       h += mySkins.map(s => { const d = skinDef(s.skin), on = st.eq.skin[w.id] === s.uid; return `<div class="item${on ? ' on' : ''}" style="border-color:${rcol(d.r)}"><div class="sw" style="${lazyCss(w.id + ':' + d.id)}></div><b style="color:${rcol(d.r)}">${esc(d.name)}</b><button class="ghost sm" data-eqskin="${s.uid}">${on ? '사용 중' : '장착'}</button></div>`; }).join('');
@@ -278,11 +287,7 @@ export function createShop(ctx) {
       h += `<div class="item${!st.eq.wrap[w.id] ? ' on' : ''}"><div class="sw" style="background:#2a2d31"></div><b>없음</b><button class="ghost sm" data-eqwrap="">${!st.eq.wrap[w.id] ? '사용 중' : '해제'}</button></div>`;
       h += st.wraps.filter(wrapDef).map(id => { const d = wrapDef(id), on = st.eq.wrap[w.id] === id; return `<div class="item${on ? ' on' : ''}"><div class="sw" style="background:${wrapCss(d)}"></div><b>${esc(d.name)}</b><button class="ghost sm" data-eqwrap="${id}">${on ? '사용 중' : '입히기'}</button></div>`; }).join('');
       h += `</div>`;
-      if (w.slot !== 'u') { h += `<div class="sect">피니셔</div><div class="grid">`;
-      h += `<div class="item${!st.eq.fin[w.id] ? ' on' : ''}"><b>없음</b><button class="ghost sm" data-eqfin="">${!st.eq.fin[w.id] ? '사용 중' : '해제'}</button></div>`;
-      h += myFins.map(f => { const d = finDef(f.fx), on = st.eq.fin[w.id] === f.uid; return `<div class="item${on ? ' on' : ''}" style="border-color:${rcol(d.r)}"><b style="color:${rcol(d.r)}">${esc(d.name)}</b><button class="ghost sm" data-eqfin="${f.uid}">${on ? '사용 중' : '장착'}</button></div>`; }).join('');
-      h += `</div>`; }
-      if (!mySkins.length && !myFins.length && !st.wraps.length) h += `<p class="dim">이 무기용 아이템이 아직 없어요. 케이스를 열어 보세요!</p>`;
+      if (!mySkins.length && !st.wraps.length) h += `<p class="dim">이 무기용 아이템이 아직 없어요. 케이스를 열어 보세요!</p>`;
     }
     el.innerHTML = h; updateCoinUI(); lazyFill();
   }
@@ -305,9 +310,9 @@ export function createShop(ctx) {
       if (dup) { const back = { common: 80, rare: 130, epic: 200, legend: 320 }[sd.r]; st.coins += back; drop = { kind, w: w.id, vid: sd.vid, k: w.id + ':' + sd.id, r: sd.r, title: `${w.name} → ${sd.name}`, sub: `이미 가진 스킨이라 🪙${back}로 바꿔드렸어요`, eq: () => { wearSkin(w.id, dup.uid); invW = w.id; } }; }
       else { const it = { uid: st.uid++, w: w.id, skin: sd.id }; st.skins.push(it); drop = { kind, w: w.id, vid: sd.vid, k: w.id + ':' + sd.id, r: sd.r, title: `${w.name} → ${sd.name}`, sub: '스킨 획득!', eq: () => { wearSkin(w.id, it.uid); invW = w.id; } }; }
     } else {
-      const combos = FINISHERS.flatMap(f => gunWeapons().filter(w => !w.hidden || (st.unlock && st.unlock[w.hidden])).map(w => [f, w])), fresh = combos.filter(([f, w]) => !st.fins.some(x => x.w === w.id && x.fx === f.id)), unseen = fresh.filter(([f]) => !st.fins.some(x => x.fx === f.id)), src = unseen.length ? unseen : fresh.length ? fresh : combos;
-      const r = rollRarity(new Set(src.map(([f]) => f.r))), [fd, w] = pick(src.filter(([f]) => f.r === r)), it = { uid: st.uid++, w: w.id, fx: fd.id }; st.fins.push(it);
-      drop = { kind, w: w.id, fx: fd.id, k: w.id, r: fd.r, title: `${w.name} | ${fd.name}`, sub: '피니셔 획득!', eq: () => { st.eq.fin[w.id] = it.uid; invW = w.id; } };
+      const own = new Set(st.fins.map(x => x.fx)), left = FINISHERS.filter(f => !own.has(f.id)), src = left.length ? left : FINISHERS, r = rollRarity(new Set(src.map(f => f.r))), fd = pick(src.filter(f => f.r === r));
+      const back = own.has(fd.id) ? { common: 80, rare: 130, epic: 200, legend: 320 }[fd.r] : 0; if (back) st.coins += back; else { st.fins.push({ uid: st.uid++, fx: fd.id }); if (!st.eq.fin) st.eq.fin = fd.id; }
+      drop = { kind, w: '', fx: fd.id, k: '', r: fd.r, title: fd.name, sub: back ? `이미 가진 피니셔라 🪙${back}로 바꿔드렸어요` : '피니셔 획득! 모든 무기에 적용돼요', eq: () => { st.eq.fin = fd.id; } };
     }
     lastDrop = drop; save(); updateCoinUI(); return drop;
   }
@@ -326,7 +331,7 @@ export function createShop(ctx) {
     if (d.s) { tab = d.s; render(); return; }
     if (d.buy === 'skinCase' || d.buy === 'finCase') { buyCase(d.buy === 'skinCase' ? 'skin' : 'fin'); render(); }
     if (d.open) { if (ctx.onOpenCase) ctx.onOpenCase(d.open); else { openCase(d.open); render(); } }
-    if (d.eqdrop && lastDrop) { lastDrop.eq(); lastDrop = null; save(); applyAll(); tab = 'inv'; render(); }
+    if (d.eqdrop && lastDrop) { const k = lastDrop.kind; lastDrop.eq(); lastDrop = null; save(); applyAll(); tab = k === 'fin' ? 'fin' : 'inv'; render(); }
     if (d.buychar) { const c = CHARS.find(x => x.id === d.buychar); if (c && spend(c.price)) { st.chars.push(c.id); st.eq.char = c.id; save(); render(); S.heal && S.heal(); } }
     if (d.char) { st.eq.char = d.char; save(); render(); }
     if (d.buywrap) { const w = wrapDef(d.buywrap); if (w && !w.hidden && spend(w.price)) { st.wraps.push(w.id); save(); render(); S.equip && S.equip(); } }
@@ -335,11 +340,12 @@ export function createShop(ctx) {
     if (d.seed && st.seeds > 0 && byId[d.seed] && !st.rotW.includes(d.seed)) { st.seeds--; st.rotW.push(d.seed); save(); applyCosmetics(byId[d.seed]); render(); S.groan && S.groan(null, 1.3); hint(`${byId[d.seed].name}에 부패의 씨앗을 심었다…`); }
     if ('eqskin' in d) { if (d.eqskin) wearSkin(invW, +d.eqskin); else delete st.eq.skin[invW]; save(); applyCosmetics(byId[invW]); render(); }
     if ('eqwrap' in d) { if (d.eqwrap) st.eq.wrap[invW] = d.eqwrap; else delete st.eq.wrap[invW]; save(); applyCosmetics(byId[invW]); render(); }
-    if ('eqfin' in d) { if (d.eqfin) st.eq.fin[invW] = +d.eqfin; else delete st.eq.fin[invW]; save(); render(); }
+    if ('eqfin' in d) { st.eq.fin = d.eqfin; save(); render(); }
   }
   const panel = $('tabShop'); if (panel) panel.addEventListener('click', onClick);
   applyAll(); updateCoinUI();
+  if (finRefund) { save(); setTimeout(() => hint(`겹치는 피니셔 ${finRefund}개 환불 +🪙${finRefund * 150}`), 3500); }
   if (refundN) { save(); setTimeout(() => hint(`예전 스킨 ${refundN}개 환불 +🪙${refundN * 150}`), 1500); }
   const isRot = id => st.rotW.includes(id);
-  return { st, thrown, applyCosmetics, isRot, dressed, keyOf, buff, char: ch, unlockStory, buyCase, openCase, equipDrop, playFinisher, rcol, RARITY, thumbCss, setTab: t => { tab = t; }, addCoins, onPlayerKill, onMatchEnd, updateFx, render, applyAll, stockClone, updateCoinUI };
+  return { st, thrown, applyCosmetics, isRot, dressed, keyOf, buff, char: ch, unlockStory, buyCase, openCase, equipDrop, playFinisher, finish, rcol, RARITY, thumbCss, setTab: t => { tab = t; }, addCoins, onPlayerKill, onMatchEnd, updateFx, render, applyAll, stockClone, updateCoinUI };
 }

@@ -1,6 +1,6 @@
 import * as THREE from '../three.module.js';
 import { A, SMP, audioInit, setVol, S, updateListener, stopLoops, audioTick } from './audio.js';
-import { buildSculpt, presculpt } from './sculpt.js';
+import { buildBlocks, preblock } from './blocks.js';
 import { M, TX, placeSeg, mergeStatic, fuse, OUTFITS, rocketModel, thrownModel, arrowModel } from './models.js';
 import { BUILD, VARIANTS, pack, metreUV } from './guns.js';
 import { createMaps, MAP_INFO, LOBBY_MAP, PRACTICE_MAP, STORY_MAP, ONLINE_MAP } from './maps.js';
@@ -1416,7 +1416,7 @@ const BOSSH = {
 };
 const STUDENT_H = i => ({ outfit: STUDENT_FIT[i], seed: 3 + i, skin: [0xe3bc96, 0xeccaa8, 0xd8ae88, 0xe8c4a0][i] });
 function makeBot(o) {
-  const mesh = buildSculpt(o.human ? bodySpec(o.human) : SOLDIER, o.dummy ? 0xffb000 : o.color); scene.add(mesh.g);
+  const mesh = buildBlocks(o.human ? bodySpec(o.human) : SOLDIER, o.dummy ? 0xffb000 : o.color); scene.add(mesh.g);
   const tag = document.createElement('div'); tag.className = 'tag' + (o.team === player.team && !o.dummy ? ' ally' : ''); tag.innerHTML = '<span></span><i><b></b></i>'; $('tags').appendChild(tag);
   const mf = new THREE.Sprite(BOT_FLASH_MAT); mf.visible = false; scene.add(mf);
   const guardFx = new THREE.Sprite(GUARD_MAT); guardFx.visible = false; guardFx.scale.setScalar(1.3); scene.add(guardFx);
@@ -1428,7 +1428,7 @@ function makeBot(o) {
 function resetBotCombat(b) {
   Object.assign(b, { perch: null, coverP: null, coverT: 0, unstuckT: 0, cd: 1, burst: 0, switchT: 0, switchDur: .4, reloadT: 0, reloadDur: 1, swing: -1, swingDur: .5, swingAt: .3, swingHit: false, swingW: null, act: null, utilCd: rand(3, 7), utilN: 0, reflectT: 0, reflCd: rand(1, 4), reflectPend: false, dashT: 0, dashV: 0, dashDir: new V3(), dashCd: 1, dashHit: false, spinK: 0, sawOn: false, sawTick: 0, sawSnd: 0, flameT: 0, flSnd: 0, draw: 0, drawGoal: 1, kick: 0, throwK: 0, lastFire: -9, buffT: 0, thinkT: 0, sprinting: false, lowK: 0, c4: null });
 }
-setTimeout(() => presculpt([SOLDIER, ...[0, 1, 2, 3].map(i => bodySpec(STUDENT_H(i))), ...ZHUMAN.map(bodySpec), ...BHUMAN.map(bodySpec), ...Object.values(BOSSH).map(bodySpec)]), 1500);
+setTimeout(() => preblock([...[0, 1, 2, 3].map(i => bodySpec(STUDENT_H(i))), ...ZHUMAN.map(bodySpec), ...BHUMAN.map(bodySpec), ...Object.values(BOSSH).map(bodySpec)]), 1500);
 const pickId = a => byId[a[Math.floor(Math.random() * a.length)]];
 // the gun a soldier carries: one fused copy per weapon, shared by everyone holding it
 const HELD = new Map();
@@ -1691,7 +1691,7 @@ function killBot(b, wname, head, killer) {
   const c = new V3(b.pos.x, b.pos.y + 1, b.pos.z);
   if (b.zombie) { burst(c, 40, null, 7, 0x9adf3a, .7); burst(c, 24, null, 5, 0x5a1010, .6); } else { burst(c, 50, null, 8, 0x5cfff0, .8); burst(c, 30, null, 6, 0xff7a3a, .6); }
   for (let i = 0; i < 5; i++) puff(c.clone().add(new V3(rand(-.4, .4), rand(-.4, .4), rand(-.4, .4))), new V3(rand(-1, 1), rand(.5, 2), rand(-1, 1)), .4, 1.6, 1.2, .4, 0x777777);
-  if (b.dummy) { b.respawnT = 1.6; return; }
+  if (b.dummy) { b.respawnT = killer === player && shop && shop.finish(b) ? 2.8 : 1.6; return; }
   onKill(killer, b, wname, head);
 }
 // a quick, clean kill confirm: a light streak across the screen, a soft edge glow, an X on the crosshair and a beam of
@@ -1714,7 +1714,7 @@ function entName(e) {
 function onKill(killer, victim, wname, head) {
   victim.deaths++;
   if (killer && killer !== victim) killer.kills++;
-  if (shop && killer === player && victim !== player) shop.onPlayerKill(victim, cur(), head, game.mode !== 'none' && game.mode !== 'story' && !victim.dummy && game.state === 'fight');
+  if (shop && killer === player && victim !== player) shop.onPlayerKill(victim, head, game.mode !== 'none' && game.mode !== 'story' && !victim.dummy && game.state === 'fight');
   if (game.mode === 'story' && victim.zombie) { if (victim.stageId === story.stage && (story.phase === 'fight' || story.phase === 'intro')) story.kills++; if (killer === player && shop) shop.addCoins(3); }
   addFeed(killer && killer !== victim ? `${entName(killer)} ▸ ${entName(victim)}<em>${esc(wname || '')}${head ? ' · 헤드샷' : ''}</em>` : `${entName(victim)} ▸ 자멸<em>${esc(wname || '')}</em>`);
   if (MODES[game.mode].respawn) victim.respawnT = RESPAWN_T;
@@ -3481,11 +3481,11 @@ function enterStory() {
   for (let i = 0; i < 24; i++) {
     const brute = i >= 20;
     const b = makeBot({ team: 1, name: '좀비', pos: new V3(0, -50, 0), human: brute ? BHUMAN[i % 2] : ZHUMAN[i % 8] });
-    b.zombie = true; b.bruteModel = brute; stripKit(b); b.alive = false; b.g.visible = false; b.pooled = true; b.groanT = rand(1, 5); b.atk = 0; b.atkCd = 0; b.losT = 0;
+    b.zombie = true; b.seed = Math.random(); b.bruteModel = brute; stripKit(b); b.alive = false; b.g.visible = false; b.pooled = true; b.groanT = rand(1, 5); b.atk = 0; b.atkCd = 0; b.losT = 0;
     story.pool.push(b);
   }
   // the three named infected
-  const mk = (kind, human) => { const b = makeBot({ team: 1, name: ZK[kind].name, pos: new V3(0, -50, 0), human }); b.zombie = true; b.bossKind = kind; stripKit(b); b.alive = false; b.g.visible = false; b.pooled = true; b.atk = 0; b.atkCd = 0; b.losT = 0; b.groanT = 2; story.bosses[kind] = b; return b; };
+  const mk = (kind, human) => { const b = makeBot({ team: 1, name: ZK[kind].name, pos: new V3(0, -50, 0), human }); b.zombie = true; b.seed = Math.random(); b.bossKind = kind; stripKit(b); b.alive = false; b.g.visible = false; b.pooled = true; b.atk = 0; b.atkCd = 0; b.losT = 0; b.groanT = 2; story.bosses[kind] = b; return b; };
   mk('coach', BOSSH.coach); mk('pe', BOSSH.pe); buildFusion(mk('fusion', BOSSH.fusion));
   si.students.forEach((p, i) => {
     const b = makeBot({ team: 0, name: '학생 · ' + STUDENT_NAMES[i], pos: p, yaw: 0, human: STUDENT_H(i) });
@@ -3516,16 +3516,15 @@ function buildFusion(b) {
   // more arms, torn from the others, still grabbing
   const arms = []; for (const [x, y, z, rz, rx, L] of [[.42, 1.42, .06, -.9, -.9, 'R'], [-.42, 1.34, .02, .9, -.8, 'L'], [.4, .92, .02, -1.7, -1.1, 'R'], [-.42, .9, .06, 1.7, -1, 'L'], [.12, 1.5, .28, -.2, .9, 'R']]) {
     const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rx, 0, rz); const f = new THREE.Group(); f.position.y = .28; f.rotation.x = -.7;
-    const up = new THREE.Mesh(G['up' + L], b.mat), fo = new THREE.Mesh(G['fo' + L], b.mat), h = new THREE.Mesh(G['hand' + L], b.mat); up.scale.set(.8, .28, .8); fo.scale.set(.8, .28, .8); h.position.y = .28; h.rotation.x = Math.PI / 2; h.scale.setScalar(.85); f.add(fo, h); g.add(up, f); for (const m of [up, fo, h]) m.castShadow = true; root.add(g); arms.push({ g, f, rx });
+    const up = new THREE.Mesh(G['up' + L], b.mat), fo = new THREE.Mesh(G['fo' + L], b.mat), h = new THREE.Mesh(G['hand' + L], b.mat); up.scale.set(.6, .28, .6); fo.scale.set(.6, .28, .6); h.position.y = .28; h.rotation.x = Math.PI / 2; h.scale.setScalar(.6); f.add(fo, h); g.add(up, f); for (const m of [up, fo, h]) m.castShadow = true; root.add(g); arms.push({ g, f, rx });
   }
   // the heart, in a cavity behind a cage of ribs that swings open while it rests
-  const coreM = new THREE.MeshStandardMaterial({ color: 0x8a1410, emissive: 0xff2a10, emissiveIntensity: 1.2, roughness: .22 }), hg = new THREE.IcosahedronGeometry(.13, 4), p = hg.attributes.position;
-  for (let i = 0; i < p.count; i++) { const v = new V3().fromBufferAttribute(p, i), k = 1 + Math.sin(v.x * 40 + v.y * 22) * .07 + Math.sin(v.z * 52 - v.y * 30) * .05; p.setXYZ(i, v.x * k * (1 + v.y), v.y * k * 1.2, v.z * k); } hg.computeVertexNormals();
+  const coreM = new THREE.MeshStandardMaterial({ color: 0x8a1410, emissive: 0xff2a10, emissiveIntensity: 1.2, roughness: .22 }), hg = new THREE.BoxGeometry(.2, .22, .16);
   const core = new THREE.Mesh(hg, coreM); core.position.set(0, 1.12, -.25); root.add(core); core.rotation.z = .3;
-  for (const [x, y, r] of [[.03, .14, .03], [-.05, .13, .022], [.07, .09, .018]]) { const t = new THREE.Mesh(new THREE.CapsuleGeometry(r, .09, 4, 8), coreM); t.position.set(x, y, 0); t.rotation.z = -x * 6; core.add(t); }
+  for (const [x, y, r] of [[.03, .14, .03], [-.05, .13, .022], [.07, .09, .018]]) { const t = new THREE.Mesh(new THREE.BoxGeometry(r * 2, .1, r * 2), coreM); t.position.set(x, y, 0); t.rotation.z = -x * 6; core.add(t); }
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.dot, color: 0xff4020, transparent: true, opacity: .6, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.setScalar(.8); core.add(glow);
-  const ribs = []; for (let i = 0; i < 8; i++) { const side = i < 4 ? 1 : -1, g = new THREE.Group(); g.position.set(side * .2, 1.0 + (i % 4) * .085, -.2); const c = new THREE.CatmullRomCurve3([new V3(0, .03, .05), new V3(side * .02, .03, -.08), new V3(-side * .07, .01, -.18), new V3(-side * .17, -.02, -.2)]), r = new THREE.Mesh(new THREE.TubeGeometry(c, 14, .015, 7), bone); r.castShadow = true; g.add(r); const tip = new THREE.Mesh(new THREE.ConeGeometry(.015, .05, 7), bone); tip.position.set(-side * .19, -.025, -.2); tip.rotation.z = side * 1.7; g.add(tip); root.add(g); ribs.push({ g, side }); }
-  for (const l of b.legs) l.scale.set(1.5, 1, 1.5); b.head.scale.setScalar(1.3);
+  const ribs = []; for (let i = 0; i < 8; i++) { const side = i < 4 ? 1 : -1, g = new THREE.Group(); g.position.set(side * .2, 1.0 + (i % 4) * .085, -.2); for (const [w, d, x, z] of [[.035, .2, 0, -.06], [.17, .035, -side * .075, -.15]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(w, .035, d), bone); r.position.set(x, 0, z); r.castShadow = true; g.add(r); } root.add(g); ribs.push({ g, side }); }
+  for (const l of b.legs) l.scale.set(1.2, 1, 1.25); b.head.scale.setScalar(1.15);
   Object.assign(b.fx, { core, coreM, glow, ribs, arms, blob: b.mass });
 }
 function stripKit(b) { for (const h of b.held || []) if (h) b.arms.remove(h.root); b.kit = [null, null, null, null]; b.held = [null, null, null, null]; b.slot = 0; b.ammo = [0, 0, 0, 0]; }
@@ -4737,7 +4736,7 @@ function caseTick(dt) {
 function showCaseCard(d) {
   const el = $('caseCard'), col = shop.rcol(d.r);
   el.style.setProperty('--rc', col);
-  el.innerHTML = `<small style="color:${col}">${shop.RARITY[d.r].name}</small><div class="sw" style="${shop.thumbCss(d.k)}"></div><b>${esc(d.title)}</b><span>${esc(d.sub)}</span><div class="row actions"><button class="big" id="ccEq">바로 장착</button><button class="ghost" id="ccOk">닫기</button>${shop.st.cases[d.kind] ? `<button class="ghost" id="ccMore">하나 더 열기 (${shop.st.cases[d.kind]})</button>` : ''}</div>`;
+  el.innerHTML = `<small style="color:${col}">${shop.RARITY[d.r].name}</small>${d.k ? `<div class="sw" style="${shop.thumbCss(d.k)}"></div>` : ''}<b>${esc(d.title)}</b><span>${esc(d.sub)}</span><div class="row actions"><button class="big" id="ccEq">바로 장착</button><button class="ghost" id="ccOk">닫기</button>${shop.st.cases[d.kind] ? `<button class="ghost" id="ccMore">하나 더 열기 (${shop.st.cases[d.kind]})</button>` : ''}</div>`;
   el.hidden = false; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); unlock();
   $('ccEq').onclick = () => { shop.equipDrop(d); endCaseFx(); hint('장착했어요!'); };
   $('ccOk').onclick = () => endCaseFx();
