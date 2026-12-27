@@ -7,6 +7,7 @@ import { createMaps, MAP_INFO, LOBBY_MAP, PRACTICE_MAP, STORY_MAP, ONLINE_MAP } 
 import { SKINS, createShop } from './shop.js';
 import { rotTick, rotKick } from './rot.js';
 import * as ACC from './account.js';
+import { FY, ROOF_EDGE, BEATS, BI, SCRIPT, PROLOGUE, EPILOGUE, SCENES, ITEMS, STUDENT_NAMES, SPK_COL } from './story.js';
 
 const V3 = THREE.Vector3;
 const $ = id => document.getElementById(id);
@@ -601,7 +602,7 @@ function hurt(t, dmg, att, o = {}) {
   const name = o.name || (o.w && o.w.name) || '';
   if (t === player) { hurtPlayer(Math.round(dmg), o.from || (att && att !== player ? att.pos : o.p), att === player, name, att === player ? null : att); return; }
   if (att === player) { damageBot(t, dmg, !!o.head, o.w || WD.find(w => w.name === name) || { name }, o.p || new V3(t.pos.x, t.pos.y + 1.1, t.pos.z), o.melee, o.quiet); return; }
-  if (t.student) dmg *= story.phase === 'move' ? .3 : t.flee ? .3 : .5;
+  if (t.student) dmg *= story.phase === 'move' ? .3 : t.flee ? .3 : t === story.worker ? .4 : .5;
   damageByBot(t, Math.max(1, Math.round(dmg)), att, name);
 }
 const BULLET = new Set(['auto', 'semi', 'burst', 'pump', 'bolt', 'gunblade']);
@@ -2268,7 +2269,7 @@ function updateHUD(dt) {
     b.tag.style.display = vis ? 'block' : 'none';
     if (vis) {
       b.tag.style.left = pr.x + 'px'; b.tag.style.top = pr.y + 'px'; b.tag.querySelector('b').style.width = Math.max(0, b.hp / (b.maxHp || 100) * 100) + '%';
-      const t = (b.dummy ? `훈련용 더미${b.move ? ' · 이동' : ''}` : b.zombie || b.student ? b.name : `${b.name}${ffaLike() ? '' : ally ? ' · 아군' : ''}${b.blind > 0 ? ' · 실명' : ''}`) + (b.burnT > 0 ? ' · 화상' : '') + (b.frozenT > 0 ? ' · 빙결' : '');
+      const t = (b.dummy ? `훈련용 더미${b.move ? ' · 이동' : ''}` : b.student && b === story.worker ? `🔧 ${STUDENT_NAMES[b.idx]} · ${story.work.down ? '부상' : Math.round(story.prog * 100) + '%'}` : b.zombie || b.student ? b.name : `${b.name}${ffaLike() ? '' : ally ? ' · 아군' : ''}${b.blind > 0 ? ' · 실명' : ''}`) + (b.burnT > 0 ? ' · 화상' : '') + (b.frozenT > 0 ? ' · 빙결' : '');
       if (t !== b.tagTxt) { b.tagTxt = t; b.tag.querySelector('span').textContent = t; }
     }
   }
@@ -3341,59 +3342,12 @@ const ZK = {
   pe: { name: '체육선생님', hp: 4600, spd: 3.9, dmg: 36, inf: 9, reach: 2.5, cd: 1.6, scale: 1.6 },
   fusion: { name: '융합체', hp: 9000, spd: 8, dmg: 30, inf: 9, reach: 2.9, cd: 1.1, scale: 2.2 },
 };
-// the escape, beat by beat. Every beat is a checkpoint. y of points: the floor (F1..RF) they are on.
-const FY = [0, 4.5, 9, 13.5, 18];
-const ROOF_EDGE = [[-100.5, 92], [-100.5, 104], [-100.5, 118], [-100.5, 128], [-39.5, 92], [-39.5, 104], [-39.5, 118], [-39.5, 128], [-88, 130.5], [-72, 130.5], [-56, 130.5], [-82, 85.5], [-48, 85.5]];
-const BEATS = [
-  { name: '1. 3학년 A반', obj: '문을 지켜라', type: 'quota', quota: 20, max: 9, run: .3, ck: [0, 0, 12.5, 0], f: 0, sp: [[-6, 1], [6, 1], [-14, 1], [14, 1], [-3, 2.5], [3, 2.5]], breach: true, next: '3-B로', zone: [25, 2.6] },
-  { name: '2. 3학년 B반', obj: '감염자를 정리하라', type: 'quota', quota: 34, max: 14, run: .4, pre: 12, brute: [10, 30], ck: [20, 0, 1.5, -Math.PI / 2], f: 0, sp: [[18, 8], [32, 8], [18, 18], [32, 18], [25, 13], [40, 1], [-36, 1]], open: 'B', chaseNext: true },
-  { name: '3. 김 선생', obj: '2층으로 도망쳐라', type: 'chase', max: 5, ck: [26, 0, 1.5, -Math.PI / 2], f: 0, sp: [[41, -40], [41, -64], [20, -73], [-10, -73]], open: 'B' },
-  { name: '4. 2층 복도', obj: '복도를 뚫어라', type: 'quota', quota: 64, max: 17, run: .5, brute: [8, 24, 44], ck: [-56, 1, -73, Math.PI / 2], f: 1, sp: [[-128, -72], [-126, -70], [-128, -74.5], [-114, -70], [-95, -74], [-82, -70]], next: '강당으로', zone: [-101, -59], openDone: 'aud' },
-  { name: '5. 강당', obj: '버텨라', type: 'survive', survive: 55, max: 17, run: .55, brute: [8, 22, 38], ck: [-101, 1, -42, Math.PI], f: 1, sp: [[-101, -66], [-99, -64], [-103, -62], [-120, -72], [-90, -72]], cut: 'aud', next: '3층으로', zone: [-81, 2.5], zoneF: 2, openDone: 'back' },
-  { name: '6. 체육실', obj: '체육선생님을 쓰러뜨려라', type: 'boss', boss: 'pe', max: 7, run: .5, ck: [-81, 2, 4, Math.PI], f: 2, sp: [[-58, 9], [-136, 9], [-68, 15]], lock: 'stairB', bossAt: [-68, 34] },
-  { name: '7. 3층 복도', obj: '감염자를 정리하라', type: 'quota', quota: 38, max: 14, run: .5, brute: [6, 22], ck: [-68, 2, 10, Math.PI / 2], f: 2, sp: [[-58, 9], [-136, 9], [-113, 22], [-68, 30], [-92, 10]], next: '급식실로', zone: [-113, 14.5] },
-  { name: '8. 급식실', obj: '식량과 물을 챙겨라', type: 'collect', max: 7, run: .4, every: 2, ck: [-113, 2, 15.5, Math.PI], f: 2, sp: [[-126, 16], [-126, 39], [-99, 39], [-99, 15]], next: '4층으로', zone: [-135, 40], zoneF: 3, openDone: 'stairC' },
-  { name: '9. 4층', obj: '길을 뚫어라', type: 'quota', quota: 88, max: 19, run: .6, brute: [6, 20, 36, 54], ck: [-135, 3, 42, Math.PI], f: 3, sp: [[-136, 64], [-120, 64], [-100, 49], [-80, 64], [-62, 50], [-62, 62], [-110, 49]], next: '옥상 계단으로', zone: [-63, 63] },
-  { name: '10. 옥상 계단', obj: '계단을 막아라', type: 'quota', quota: 32, max: 12, run: .6, brute: [8], ck: [-63, 3, 60, Math.PI], f: 4, sp: [[-64, 82], [-62, 84], [-63, 80]], next: '옥상으로!', zone: [-63, 90], zoneF: 4, openDone: 'roof' },
-  { name: '11. 옥상', obj: '융합체를 쓰러뜨려라', type: 'boss', boss: 'fusion', max: 0, run: .7, cut: 'fusion', ck: [-63, 4, 93, Math.PI], f: 4, sp: ROOF_EDGE, bossAt: [-44, 112] },
-  { name: '12. 탈출', obj: '헬기가 내려올 때까지 버텨라', type: 'heli', survive: 60, max: 20, run: .7, brute: [8, 22, 38], ck: [-70, 4, 100, Math.PI], f: 4, sp: ROOF_EDGE },
-];
-const STUDENT_NAMES = ['민준', '서연', '지호', '하린'], STUDENT_W = ['bat', 'knife', 'hammer', 'fists'], STUDENT_FIT = ['boyUniform', 'girlUniform', 'hoodie', 'cardigan'];
+// chapters, lines and scenes live in story.js
+const STUDENT_W = ['bat', 'knife', 'hammer', 'fists'], STUDENT_FIT = ['boyUniform', 'girlUniform', 'hoodie', 'cardigan'];
 const story = { on: false, stage: 0, phase: 'intro', t: 0, kills: 0, spawned: 0, spawnT: 0, prog: 0, inf: 0, lastHit: -99, brutes: 0, failT: 0, studentsAlive: 4, FF: null, ffT: 0, pool: [], students: [], cut: null, boss: null, items: [], acid: [] };
 MODES.story = { name: '해오름고 탈출', en: 'STORY', desc: '숨겨진 이야기', hidden: true };
 function storyInfo() { return mapInfo && mapInfo.story; }
 const bp = (b, a) => new V3(a[0], FY[b.f] ?? 0, a[1]);
-// ---- story script ----
-const PROLOGUE = [
-  ['h', '해오름고등학교 · 오후 3시 42분'],
-  ['', '10분 만에 학교가 무너졌다.'],
-  ['', '살아남은 학생은 넷. 총을 든 사람은 너뿐이다.'],
-];
-const SCRIPT = [
-  { intro: [['민준', '…누, 누구세요? 방금 어디서 나온 거예요?'], ['지호', '쉿— 문 잠가놨어. 책상도 쌓았고…'], ['하린', '근데… 소리가 점점 커져.'], ['교내 방송', '치직— 전교생은… 교실 문을… 잠그고… 치지직—']],
-    breach: [['지호', '문짝 금 갔어! 못 버텨!'], ['민준', '다들 뒤로! 뒤로 물러나!']], mid: [['서연', '창문은 철망이라 못 나가. 결국 복도로 나가야 돼.']], move: [['서연', '옆반… 3-B에 은지랑 애들이 있었어. 확인해보자.']] },
-  { intro: [['서연', '은지야! 안에 누구 있어?! …은지야!'], ['지호', '무, 문 열린다— 아니야, 저건 애들이 아니야!']],
-    mid: [['서연', '…은지 필통이야. 은지는… 여기 없어.'], ['민준', '살아서 나갔을 거야. 그렇게 믿자.']], move: [['하린', '…잠깐. 저 발소리.']] },
-  { intro: [['하린', '…코치님? 김 코치님!'], ['민준', '하린아, 아니야! 뛰어!! 2층 계단까지!']],
-    mid: [['하린', '코치님… 저 하린이에요… 맨날 같이 뛰었잖아요…'], ['지호', '멈추지 마! 계단 셔터 내리면 못 따라와!']], move: [['지호', '셔터 내렸어! …하아, 하아…']] },
-  { intro: [['민준', '2층도… 끝이 안 보여.'], ['하린', '…미안. 코치님인 줄 알았어. 이제 괜찮아.']],
-    mid: [['서연', '강당! 1학년은 강당으로 대피하라고 했었어. 거기 누가 있을지도 몰라.']], move: [['민준', '강당 문 열렸다. 들어가자, 조용히.']] },
-  { intro: [['민준', '버텨! 하린이가 비상문 여는 중이야!'], ['하린', '빗장이 녹슬었어— 조금만!']],
-    mid: [['하린', '반 열렸어! 계속 막아줘!']], move: [['하린', '열렸다!! 무대 뒤로, 위로 올라가!']] },
-  { intro: [['지호', '체육 주임… 박 선생님이다.'], ['민준', '총알이 튕겨 나가! 그래도 계속 쏴요!']],
-    mid: [['서연', '느려! 거리 벌리면서 쏴요!']], move: [['지호', '…쓰러졌다. 진짜로.']] },
-  { intro: [['서연', '셔터 소리 듣고 몰려왔어.']],
-    mid: [['민준', '조금만 더. 급식실이 바로 앞이야.']], move: [['지호', '급식실… 다들 배고프지? 물이랑 먹을 거 챙기자.']] },
-  { intro: [['지호', '창고 쪽에 생수 있을 거야. 빵이랑 통조림도.'], ['서연', '흩어지지 말고. 소리 나면 바로 말해.']],
-    mid: [['하린', '물… 진짜 살 것 같다.']], move: [['무전', '치직— 해오름고 생존자, 들리나? 옥상으로 올라와라. 헬기를 보내겠다— 치직'], ['민준', '옥상! 4층으로 올라가자!']] },
-  { intro: [['지호', '아까 그 셔터 소리… 4층 전부가 들었나 봐.'], ['민준', '여기만 지나면 옥상이야. 전부 막아!']],
-    mid: [['서연', '끝이 없어… 그래도 줄고 있어!']], move: [['하린', '옥상 계단! 저쪽이야!']] },
-  { intro: [['지호', '위에서 내려온다! 계단에서 막아!']], mid: [['민준', '좁은 데라 한 번에 못 와. 버틸 수 있어!']], move: [['서연', '옥상 문 열렸어! 나가자!']] },
-  { intro: [['서연', '가슴 쪽! 빛나는 거 보이지? 숨 고를 때 그걸 쏴!']], mid: [['민준', '거의 다 됐어! 한 번만 더!']], move: [['하린', '…끝났어? 진짜로?']] },
-  { intro: [['무전', '치직— 헬기 접근 중. 60초.'], ['지호', '애들이 벽을 타고 올라온다!']],
-    mid: [['무전', '치직— 시야에 들어왔다. 버텨라!']], move: [['민준', '헬기 내렸어! 타! 다들 타!!']] },
-];
-const SPK_COL = { '민준': '#7ab8ff', '서연': '#ff9ab0', '지호': '#9be37a', '하린': '#ffcf6a' };
 const voc = n => n + ((n.charCodeAt(n.length - 1) - 0xac00) % 28 ? '아' : '야');
 const sayQ = []; let sayT = 0, proOn = false, proDone = null, proTimers = [];
 function storySay(lines, front) { if (front) sayQ.unshift(...lines); else sayQ.push(...lines); }
@@ -3403,10 +3357,11 @@ function aliveStudentName(pref) {
 }
 function sayTick(dt) {
   const el = $('stSub');
-  if (sayT > 0) { sayT -= dt; if (sayT <= 0) el.classList.remove('on'); return; }
+  if (sayT > 0) { sayT -= dt; if (sayT <= 0) { el.classList.remove('on'); story.spk = null; } return; }
   sayT -= dt; if (sayT > -.3 || !sayQ.length) return;
   let [who, txt] = sayQ.shift();
-  if (SPK_COL[who]) { const n = aliveStudentName(who); if (!n) return; if (n !== who) return; }
+  if (STUDENT_NAMES.includes(who) && !story.cut) { const n = aliveStudentName(who); if (n !== who) return; }
+  story.spk = who;
   const pa = !SPK_COL[who];
   el.className = pa ? 'pa' : ''; el.innerHTML = `<b style="color:${SPK_COL[who] || '#b9c2b0'}">${who}</b>${txt}`; void el.offsetWidth; el.classList.add('on');
   sayT = 1.8 + txt.length * .06;
@@ -3431,12 +3386,65 @@ function playCut(shots, onEnd, opt = {}) {
   $('cutBars').classList.add('on'); $('hud').style.opacity = 0; input.keys = {}; input.L = input.R = false; stopSaw(); stopFlame(); stopSpin();
 }
 function nextShot() {
-  const c = story.cut; if (!c) return; c.i++; c.t = 0;
+  const c = story.cut; if (!c) return; c.i++; c.t = 0; laters = [];
   if (c.i >= c.shots.length) { endCut(); return; }
   const s = c.shots[c.i]; if (s.fn) s.fn(); if (s.say) { sayQ.length = 0; sayT = 0; storySay(s.say); }
 }
 function skipCut() { const c = story.cut; if (!c) return; for (let i = c.i + 1; i < c.shots.length; i++) if (c.shots[i].fn) c.shots[i].fn(); c.i = c.shots.length; endCut(); }
 function endCut() { const c = story.cut; story.cut = null; dropAvatar(); $('cutBars').classList.remove('on'); $('hud').style.opacity = ''; sayQ.length = 0; sayT = 0; $('stSub').classList.remove('on'); if (c && c.onEnd) c.onEnd(); }
+// ---- the stage kit the scenes in story.js are written with ----
+const CUT_X = { eunji: { outfit: 'girlUniform', seed: 12, skin: 0xe2c4ae, over: { hair: 0x3a2014 } } };
+const lineT = L => L.reduce((t, l) => t + 2.15 + l[1].length * .06, .35);
+let actors = [], props = [], laters = [], hideMe = false;
+function clearActors() { for (const b of actors) { scene.remove(b.g); scene.remove(b.mf); scene.remove(b.guardFx); b.tag.remove(); } for (const m of props) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } actors = []; props = []; laters = []; hideMe = false; for (const b of [...story.students, ...story.pool]) { b.cutTo = null; b.pose = ''; } story.spk = null; }
+function stageKit() {
+  const G = storyInfo().G; let Y = 0; const A = a => typeof a === 'number' ? story.students[a] : a, yawTo = (x, z, l) => Math.atan2(-(l[0] - x), -(l[1] - z));
+  const k = { S, G, floor(f) { Y = FY[f]; },
+    put(i, x, z, look, pose = '') { const b = A(i); if (!b || !b.alive) return; placeEnt(b, new V3(x, Y + .01, z), yawTo(x, z, look)); b.cutTo = null; b.pose = pose; b.walk = 0; b.onGround = true; b.flee = false; },
+    pose(a, p) { const b = A(a); if (b) b.pose = p; }, face(i, x, z) { k.faceB(A(i), x, z); }, faceB(b, x, z) { if (b) b.cutYaw = yawTo(b.pos.x, b.pos.z, [x, z]); },
+    at(b, x, z, y = 0) { b.pos.set(x, Y + y, z); b.cutTo = null; }, go(a, x, z, spd = 2, y = 0) { const b = A(a); if (b) { b.cutTo = new V3(x, Y + y, z); b.cutSpd = spd; } },
+    me(x, z, look) { placeEnt(player, new V3(x, Y + .02, z), yawTo(x, z, look)); player.yaw = yawTo(x, z, look); player.pitch = 0; }, showMe(on) { hideMe = !on; },
+    extra(kind, x, z, look, pose = '', y = 0) { const n = bots.length, b = makeBot({ team: 0, name: '', color: 0xffffff, pos: new V3(x, Y + y, z), yaw: yawTo(x, z, look), human: CUT_X[kind] || BOSSH[kind] }); bots.length = n; stripKit(b); b.tag.style.display = 'none'; b.extra = true; b.calm = true; b.onGround = true; b.pose = pose; if (kind === 'coach') { b.g.scale.setScalar(ZK.coach.scale); b.speaker = '김 선생'; } else b.speaker = '은지'; actors.push(b); return b; },
+    zom(x, z, look, kind = 'walker', pose = '', y = 0) { const b = spawnZombie(kind, new V3(x, Y + y, z)); if (b) { b.yaw = yawTo(x, z, look); b.cutYaw = null; b.cutTo = null; b.pose = pose; } return b; },
+    prop(w, h, d, col, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: col, roughness: .6 })); m.position.set(x, Y + y, z); m.castShadow = true; scene.add(m); props.push(m); return m; },
+    sh(p, p2, look, say, o = {}) { const f = a => [a[0], Y + a[1], a[2]]; return { p: f(p), p2: p2 ? f(p2) : null, look: f(look), d: say ? lineT(say) : 2, say, ...o }; },
+    later(t, f) { laters.push({ t, f }); }, clearZ() { for (const z of story.pool) if (z.alive) parkZombie(z); },
+    flash(x, y, z, col) { const c = new V3(x, Y + y, z); worldFlash(c, col, 14, .6, 14); burst(c, 70, null, 6, col, .9); burst(c, 30, null, 4, 0x46e8ff, .7); }, chips(c) { burst(c, 40, null, 7, 0x7a5434, .6); },
+    steam(x, y, z) { for (let i = 0; i < 14; i++) puff(new V3(x + rand(-.3, .3), Y + y, z + rand(-.2, .2)), new V3(rand(-.2, .2), rand(.6, 1.3), rand(-.2, .2)), .2, 1.2, 1.4, .3, 0xb8ffd8); },
+    whistle(v) { S.beep(2650, .28, v); laters.push({ t: .38, f: () => S.beep(2650, .5, v) }); }, stairY: z => z < 67 ? -4.5 : Math.min((Math.floor(z - 67) + 1) * .45, 4.5) - 4.5 };
+  return k;
+}
+// plays one scene from story.js; everybody is where the scene left them when it ends
+function playScene(id, onEnd) {
+  clearActors(); for (const z of story.pool) if (z.alive) parkZombie(z);
+  const sc = SCENES[id](stageKit()); S.music(id === 'aud' || id === 'eunji' || id === 'coachEnd' || id === 'radio' || id === 'pencil' || id === 'meal' ? 'sad' : null); sc.place();
+  playCut(sc.shots, () => { if (!story.on) return; clearActors(); if (sc.end) sc.end(); clearActors(); onEnd(); });
+}
+// actors walk to their marks, turn, and hold a pose
+function cutMove(b, dt) {
+  b.vel.set(0, 0, 0); b.onGround = true;
+  if (b.cutTo) { const d = _zs.subVectors(b.cutTo, b.pos), L = d.length(), st = b.cutSpd * dt; if (L <= st) { b.pos.copy(b.cutTo); b.cutTo = null; } else { b.vel.copy(d).multiplyScalar(b.cutSpd / L); b.pos.addScaledVector(b.vel, dt); b.cutYaw = Math.atan2(-d.x, -d.z); b.vel.y = 0; } }
+  if (b.cutYaw != null) { let dy = b.cutYaw - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-8 * dt)); if (Math.abs(dy) < .01 && !b.cutTo) b.cutYaw = null; }
+  if (!b.cutTo && b.walk) { b.walk = 0; }
+}
+function handsFree(b) { for (const h of b.held || []) if (h) h.root.visible = false; b.armR.hand.rotation.set(0, 0, 0); b.armL.hand.rotation.set(0, 0, 0); b.arms.rotation.x = 0; }
+const poseArms = (b, x, y, z, x2 = -x, y2 = y, z2 = z) => { botArm(b.armR, BSH_R, _bR.set(x, y, z), BPOLE_R); botArm(b.armL, BSH_L, _bL.set(x2, y2, z2), BPOLE_L); };
+function personPose(b) {
+  const p = b.pose, L = b.legs, K = b.knees, talk = story.cut && story.spk && story.spk === (b.speaker || STUDENT_NAMES[b.idx]), q = now * 7 + b.seed; handsFree(b);
+  if (p === 'z') { b.torso.rotation.x -= .25; attachTop(b); poseArms(b, .2, -.1, -.46, -.18, -.2, -.42); return; }
+  let drop = 0;
+  if (p === 'kneel') { drop = .42; L[0].rotation.x = 1.5; K[0].rotation.x = -1.5; L[1].rotation.x = 0; K[1].rotation.x = -1.6; b.torso.rotation.x = -.25; }
+  else if (p === 'sit' || p === 'hurt') { drop = p === 'sit' ? .42 : .78; for (let i = 0; i < 2; i++) { L[i].rotation.x = 1.52; K[i].rotation.x = p === 'sit' ? -1.5 : -.1 - i * .35; } if (p === 'hurt') b.torso.rotation.x = .12; }
+  b.g.position.y -= drop * b.g.scale.y; attachTop(b);
+  if (p === 'work') { b.torso.rotation.x = -.22; attachTop(b); poseArms(b, .13 + Math.sin(q * 1.3) * .05, -.2 + Math.sin(q) * .07, -.44, -.13, -.2 - Math.sin(q) * .07, -.42); b.head.rotation.x = -.3; }
+  else if (p === 'lift') { b.torso.rotation.x = -.12; attachTop(b); poseArms(b, .26, .3 + Math.sin(q * 1.6) * .05, -.36, -.26, .3 - Math.sin(q * 1.6) * .03, -.36); b.head.rotation.x = .25; }
+  else if (p === 'block') { poseArms(b, .75, .1, -.12); b.torso.rotation.x = -.18 + Math.sin(q * 2) * .03; attachTop(b); }
+  else if (p === 'hurt') { poseArms(b, .05, -.22, -.24, -.2, -.36, -.12); b.head.rotation.x = -.2 + (talk ? Math.sin(q) * .06 : 0); }
+  else if (talk) { poseArms(b, .22 + Math.sin(q * .7) * .05, -.16 + Math.sin(q * .9) * .07, -.36, -.3, -.5, -.05); b.head.rotation.x = Math.sin(q) * .07; b.head.rotation.y = Math.sin(q * .45) * .1; return; }
+  else if (p === 'kneel' || p === 'sit') poseArms(b, .2, -.36, -.26);
+  if (!talk) b.head.rotation.y = 0;
+}
+function actorsTick(dt) { for (const q of [...laters]) { q.t -= dt; if (q.t <= 0) { laters.splice(laters.indexOf(q), 1); q.f(); } } for (const b of actors) { cutMove(b, dt); animateBotBody(b, dt); personPose(b); } }
 // your own character, standing where you stand, holding exactly what you hold
 let avatar = null;
 function showAvatar() {
@@ -3455,8 +3463,8 @@ function cutCam(dt) {
   if (s.shake) camera.position.add(new V3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(s.shake));
   const L = s.look ? (typeof s.look === 'function' ? s.look() : _cl.set(...s.look).lerp(new V3(...(s.look2 || s.look)), e)) : player.pos;
   camera.lookAt(L); { const fv = s.fov || 50; if (camera.fov !== fv) { camera.fov = fv; camera.updateProjectionMatrix(); } }
-  hideVM();
-  if (avatar) { avatar.pos.copy(player.pos); avatar.vel.set(0, 0, 0); avatar.onGround = true; if (c.face) { const f = c.face(); avatar.yaw = Math.atan2(-(f.x - avatar.pos.x), -(f.z - avatar.pos.z)); } else avatar.yaw = player.yaw; animateBotBody(avatar, dt); }
+  hideVM(); actorsTick(dt); if (!story.cut) return;
+  if (avatar) { avatar.g.visible = !hideMe; avatar.pos.copy(player.pos); avatar.vel.set(0, 0, 0); avatar.onGround = true; if (c.face) { const f = c.face(); avatar.yaw = Math.atan2(-(f.x - avatar.pos.x), -(f.z - avatar.pos.z)); } else avatar.yaw = player.yaw; animateBotBody(avatar, dt); }
   if (c.t >= s.d) nextShot();
 }
 // ---- story HUD bits ----
@@ -3496,17 +3504,20 @@ function enterStory() {
     b.held = [null, null, { root, w: byId[STUDENT_W[i]] }, null];
     story.students.push(b);
   });
-  // supplies in the cafeteria
+  // things to find
   const foodM = new THREE.MeshStandardMaterial({ color: 0xd8a060, roughness: .7 }), waterM = new THREE.MeshStandardMaterial({ color: 0x5ab8ff, roughness: .2, metalness: .1, transparent: true, opacity: .85 });
-  for (const [x, z, k, h] of [[-122, 20, 'f', .78], [-112, 26, 'w', .78], [-122, 32, 'f', .78], [-102, 22, 'w', 1.1], [-102, 30, 'f', 1.1], [-112, 20, 'w', .78]]) {
-    const g = new THREE.Group(); g.position.set(x, FY[2] + h, z); scene.add(g);
+  const ICOL = { f: 0xffd080, w: 0x80d0ff, kit: 0xff8a8a, light: 0xffe9a0, radio: 0x9aff9a, note: 0xffb0e0, shoe: 0xffffff, tag: 0xffd166 }, im = c => new THREE.MeshStandardMaterial({ color: c, roughness: .6 });
+  const PARTS = { kit: [[.5, .32, .24, 0xe8e8e4, 0, .16, 0], [.2, .07, .25, 0xd02020, 0, .17, 0], [.07, .2, .25, 0xd02020, 0, .17, 0]], light: [[.12, .12, .42, 0x22262c, 0, .08, 0], [.18, .18, .1, 0xf2d02a, 0, .09, -.24]], radio: [[.2, .36, .1, 0x1c2024, 0, .18, 0], [.03, .28, .03, 0x9aa0a8, .06, .48, 0], [.13, .1, .11, 0x6aff9a, 0, .26, 0]], note: [[.34, .05, .44, 0xff8ac0, 0, .03, 0], [.3, .03, .4, 0xffffff, .01, .06, 0]], shoe: [[.16, .1, .38, 0xffffff, 0, .06, 0], [.17, .1, .12, 0xff7a8a, 0, .1, .12]], tag: [[.3, .03, .12, 0xf2d060, 0, .03, 0], [.2, .035, .04, 0x222222, 0, .032, 0]] };
+  for (const beat in ITEMS) for (const [x, z, h, k, name, say] of ITEMS[beat]) {
+    const g = new THREE.Group(); g.position.set(x, FY[BEATS[BI(beat)].f] + h, z); scene.add(g);
     if (k === 'f') { const m = new THREE.Mesh(new THREE.BoxGeometry(.55, .35, .4), foodM); m.position.y = .18; g.add(m); }
-    else for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, .32, 8), waterM); m.position.set((i % 2) * .16 - .08, .16, (i >> 1) * .16 - .08); g.add(m); }
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.dot, color: k === 'f' ? 0xffd080 : 0x80d0ff, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.setScalar(1.2); glow.position.y = .3; g.add(glow);
-    story.items.push({ g, k, got: false });
+    else if (k === 'w') for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, .32, 8), waterM); m.position.set((i % 2) * .16 - .08, .16, (i >> 1) * .16 - .08); g.add(m); }
+    else for (const [a, b, c, col, px, py, pz] of PARTS[k]) { const m = new THREE.Mesh(new THREE.BoxGeometry(a, b, c), im(col)); m.position.set(px, py, pz); g.add(m); }
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.dot, color: ICOL[k], transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.setScalar(1.2); glow.position.y = .3; g.add(glow);
+    story.items.push({ g, k, got: false, beat, name, say, col: ICOL[k] });
   }
   for (const e of allEnts()) { e.kills = 0; e.deaths = 0; }
-  warmShaders(); startStage(0, true);
+  story.save = BI(localStorage.getItem('bd_story') || ''); warmShaders(); startStage(0, true);
   setHudMode(); $('inf').hidden = false; $('stObj').hidden = false;
   S.portal(); lock();
 }
@@ -3539,11 +3550,12 @@ function startStage(i, first) {
   const si = storyInfo(), st = BEATS[i], G = si.G;
   story.stage = i; story.phase = 'intro'; story.t = 0; story.kills = 0; story.spawned = 0; story.spawnT = 1.5; story.prog = 0; story.brutes = 0; story.failT = 0;
   story.cut = null; $('cutBars').classList.remove('on'); $('hud').style.opacity = '';
-  for (const z of story.pool) parkZombie(z); for (const k in story.bosses) parkZombie(story.bosses[k]); story.boss = null; clearAcid();
+  for (const z of story.pool) parkZombie(z); for (const k in story.bosses) parkZombie(story.bosses[k]); story.boss = null; clearAcid(); clearActors(); story.worker = null;
   // doors: everything behind this beat is open, everything ahead is shut (a few are locked again behind you)
-  const want = { A: i >= 1 ? 's' : 'c', B: i >= 2 ? 'o' : 'c', stairA: i <= 2 ? 'o' : 'c', aud: i >= 5 ? 'o' : i === 4 ? 's' : 'c', back: i >= 5 ? 'o' : 'c', stairB: i >= 5 ? 'c' : 'o', stairC: i >= 8 ? 'o' : 'c', roof: i >= 10 ? 'o' : 'c' };
+  const at = id => i - BI(id), O = (id, from = 0) => at(id) >= from ? 'o' : 'c';
+  const want = { A: i >= 1 ? 's' : 'c', C: O('c', 1), B: O('coach'), stairA: at('coach') <= 0 ? 'o' : 'c', bc: O('bc'), aud: at('aud') > 0 ? 'o' : at('aud') === 0 ? 's' : 'c', back: O('aud', 1), stairB: at('aud') > 0 ? 'c' : 'o', lib: at('lib') === 0 ? 'o' : 'c', stairC: O('food', 1), lab: O('lab'), roof: 'c' };
   for (const k in G) { const g = G[k], w = want[k]; g.close(); if (w === 'o') { g.open(); g.k = 1; g.snap(); } else if (w === 's') g.smash(); }
-  for (const it of story.items) { it.got = i > 7 ? true : false; it.g.visible = !it.got; }
+  for (const it of story.items) { it.got = i > BI(it.beat); it.g.visible = !it.got; }
   if (si.heli) si.heli.g.visible = false;
   clearWorldObjects();
   applyLoadout(); refill(WD); resetPlayerState(); player.hp = admMaxHp(); story.inf = 0; story.lastHit = -99;
@@ -3558,16 +3570,28 @@ function startStage(i, first) {
   sayQ.length = 0; sayT = 0; $('stSub').classList.remove('on'); story.midSaid = false; story.lowSaid = false; story.infSaid = false;
   if (first) {
     story.phase = 'prologue'; S.music(null);
-    showPro(PROLOGUE, () => { if (!story.on) return; beginBeat(); lock(); });
+    const go = () => { if (story.on) { beginBeat(); lock(); } };
+    if (story.save > 0) askResume(story.save, () => showPro(PROLOGUE, go)); else showPro(PROLOGUE, go);
   } else { beginBeat(true); bark(['…다시. 이번엔 침착하게.', '괜찮아, 아직 끝난 거 아니야.', '숨 쉬어. 할 수 있어.'][(Math.random() * 3) | 0]); }
+}
+// a long story: pick up at the chapter you reached last time
+function askResume(i, fresh) {
+  const el = $('storyEnd'); el.innerHTML = `<h2>이어서 할까요?</h2><div class="dim">지난번에 도착한 곳 · ${BEATS[i].name}</div><div class="row" style="justify-content:center;margin-top:14px"><button class="big" id="srGo">이어하기</button><button class="ghost" id="srNew">처음부터</button></div>`;
+  el.hidden = false; game.paused = true; unlock(); const off = () => { el.hidden = true; game.paused = false; };
+  $('srGo').onclick = () => { off(); startStage(i, false); lock(); }; $('srNew').onclick = () => { off(); fresh(); lock(); };
 }
 // what a beat does when it begins (fresh start, retry or walking in)
 function beginBeat(retry) {
   const i = story.stage, st = BEATS[i], si = storyInfo(), G = si.G;
-  story.phase = 'intro'; story.t = 0; story.kills = 0; story.spawned = 0; story.spawnT = 1.5; story.prog = 0; story.brutes = 0; story.midSaid = false; story.lowSaid = false;
+  story.phase = 'intro'; story.t = 0; story.kills = 0; story.spawned = 0; story.spawnT = 1.5; story.prog = 0; story.brutes = 0; story.midSaid = false; story.lowSaid = false; story.worker = null; story.t = 0;
+  if (i > 0) try { localStorage.setItem('bd_story', st.id); } catch (e) { }
+  if (st.cut && !retry && st.cut !== 'fusion' && !story.cutSeen) { // the scene first, then the chapter
+    story.phase = 'cut'; if (st.boss || st.type === 'chase') { const b = spawnBoss(st.boss || 'coach', st.boss ? bp(st, st.bossAt) : new V3(-2, 0, 1)); b.yaw = st.boss ? 0 : -Math.PI / 2; b.stunT = 1; }
+    playScene(st.cut, () => { story.cutSeen = true; beginBeat(false); story.cutSeen = false; }); return;
+  }
   if (!retry) message(st.name, st.obj, 2.4); else message(st.name, '체크포인트에서 다시 시작', 2.2);
-  const intro = SCRIPT[i].intro;
-  S.music(st.type === 'chase' ? 'horror' : st.type === 'boss' ? 'boss' : i >= 3 ? 'tension' : null);
+  const intro = SCRIPT[st.id].intro;
+  S.music(st.type === 'chase' ? 'horror' : st.type === 'boss' ? 'boss' : i >= 1 ? 'tension' : null);
   if (st.breach) { story.phase = 'breach'; story.t = 0; G.A.close(); storySay(intro); return; }
   if (st.open && G[st.open]) { G[st.open].open(); }
   if (st.pre) for (let k = 0; k < st.pre; k++) { const z = spawnZombie(Math.random() < .3 ? 'runner' : 'walker', new V3(rand(17.5, 32.5), 0, rand(7.5, 18.5))); if (z) z.targetT = rand(.3, 1.2); }
@@ -3576,35 +3600,20 @@ function beginBeat(retry) {
     story.ambush = (si.ambush || []).map(a => ({ at: a[0], from: a[1], done: false }));
     for (const p of [[41, -40], [41, -62], [20, -73], [-12, -73], [-32, -74]]) spawnZombie('walker', new V3(p[0], 0, p[1]));
   }
+  if (st.type === 'work') { story.work = { at: new V3(st.at[0], FY[st.wf ?? st.f] + .02, st.at[1]), stop: 0, down: false }; story.work.FF = bfs([story.work.at]); pickWorker(st, true); }
   if (st.type === 'boss' && st.boss === 'pe') { const b = spawnBoss('pe', bp(st, st.bossAt)); b.stunT = 1; S.roar(b.pos, 1.3); }
-  if (st.lock && G[st.lock]) { G[st.lock].close(); gatherStudents(false); }
-  if (st.cut === 'aud' && !retry) { story.phase = 'cut'; audCut(); return; }
+  if (st.lock && G[st.lock]) G[st.lock].close(); if (!retry) gatherStudents(false);
+  if (st.id === 'aud') G.aud.smash();
   if (st.cut === 'fusion') { story.phase = 'cut'; fusionCut(retry); return; }
   if (st.type === 'heli') { story.heliT = 0; storySay(intro); story.phase = 'fight'; S.music('heli'); return; }
-  if (st.cut === 'aud' && retry) { G.aud.smash(); }
   storySay(intro);
 }
-function audCut() {
-  const si = storyInfo(), G = si.G, Y = FY[1];
-  S.music('sad'); for (const z of story.pool) if (z.alive) parkZombie(z);
-  const spots = [[-110, -36.5, .5], [-113, -32.5, -2.2], [-107.5, -34, 2.4], [-111, -38.5, 1.2]];
-  story.students.forEach((s, k) => { if (!s.alive) return; placeEnt(s, new V3(spots[k][0], Y, spots[k][1]), spots[k][2]); });
-  placeEnt(player, new V3(-104, Y, -40), Math.PI * .8); player.yaw = Math.PI * .8;
-  G.aud.close();
-  playCut([
-    { p: [-101, Y + 3.2, -63], p2: [-101, Y + 2.6, -52], look: [-112, Y + .4, -36], d: 5, say: [['서연', '…여기가 1학년 대피 장소였어.'], ['지호', '가방들… 다 그대로야.']] },
-    { p: [-106, Y + 1.5, -39], p2: [-108, Y + 1.3, -38], look: [-112, Y + .2, -34], d: 6.5, say: [['서연', '이거… 서준이 가방이야. 내 동생.'], ['하린', '서연아…']] },
-    { p: [-105.5, Y + 1.7, -30.5], p2: [-106.5, Y + 1.6, -31], look: [-110.5, Y + .9, -35.5], d: 7, say: [['민준', '…미안해. 우리가 더 빨리 왔어야 했는데.'], ['서연', '아니야. …아무도 잘못한 거 없어. 아무도.']] },
-    { p: [-101, Y + 1.9, -52], p2: [-101, Y + 1.8, -56], look: [-101, Y + 1.6, -64], d: 4.5, say: [['지호', '…민준아. 아까 강당 문, 잠갔어?'], ['민준', '…닫기만 했어.']], fn: () => { G.aud.jit = .06; S.doorBang(G.aud.c, 1); } },
-    { p: [-101, Y + 1.9, -56], look: [-101, Y + 1.4, -64], d: 1.6, shake: .06, fn: () => { G.aud.smash(); S.doorBreak(G.aud.c); S.sting(); burst(G.aud.c, 40, null, 7, 0x7a5434, .6); for (let k = 0; k < 5; k++) { const z = spawnZombie(Math.random() < .5 ? 'runner' : 'walker', new V3(-101 + rand(-2, 2), Y, -64 - rand(0, 3))); if (z) z.stageId = story.stage; } } },
-  ], () => { if (!story.on) return; story.phase = 'intro'; story.t = 0; S.music('tension'); storySay(SCRIPT[4].intro); player.yaw = 0; player.pitch = 0; });
-}
 function fusionCut(retry) {
-  const Y = FY[4], st = BEATS[10];
+  const Y = FY[4], st = BEATS[BI('fusion')];
   S.music(null);
   for (const z of story.pool) if (z.alive) parkZombie(z);
   const b = spawnBoss('fusion', new V3(CLIMB.x0, Y - 7, 112)); b.cutRise = 1; b.yaw = Math.PI / 2; b.climbT = null;
-  const go = () => { if (!story.on) return; b.cutRise = 0; placeEnt(b, bp(st, st.bossAt), Math.PI / 2); story.phase = 'intro'; story.t = 0; S.music('boss'); storySay(SCRIPT[10].intro); };
+  const go = () => { if (!story.on) return; b.cutRise = 0; placeEnt(b, bp(st, st.bossAt), Math.PI / 2); story.phase = 'intro'; story.t = 0; S.music('boss'); storySay(SCRIPT.fusion.intro); };
   if (retry) { go(); return; }
   playCut([
     { p: [-64.5, Y + 2.1, 90.5], p2: [-63.6, Y + 2, 91.5], look: [-50, Y + 1.3, 106], d: 2.6, say: [['지호', '…벽 쪽에서 무슨 소리야?']], fn: () => S.groan(new V3(-40, Y, 112), 2) },
@@ -3621,7 +3630,7 @@ function zombieSpawnPoint() {
 function spawnZombie(kind, at) {
   const b = story.pool.find(z => z.pooled && !z.alive && !!z.bruteModel === (kind === 'brute')); if (!b) return null;
   const Z = ZK[kind]; b.zk = Z; b.zkind = kind;
-  reviveBot(b); stripKit(b); b.pooled = false; b.name = Z.name; b.maxHp = b.hp = Math.round(Z.hp * (1 + story.stage * .04)); b.hs = Z.scale; b.r = .35 * Math.min(1.25, Z.scale);
+  reviveBot(b); stripKit(b); b.pooled = false; b.name = Z.name; b.maxHp = b.hp = Math.round(Z.hp * (1 + story.stage * .026)); b.hs = Z.scale; b.r = .35 * Math.min(1.25, Z.scale);
   b.g.scale.setScalar(Z.scale * (kind === 'brute' ? 1 : rand(.94, 1.06))); b.spdMul = kind === 'brute' ? 1 : rand(.85, 1.15); b.atk = 0; b.atkCd = .5; b.losT = 0; b.groanT = rand(.5, 3); b.tagTxt = '';
   const p = at || zombieSpawnPoint(); placeEnt(b, p, 0); b.g.visible = true;
   if (BEATS[story.stage].sp === ROOF_EDGE && !at) { b.pos.y = FY[4] + 1.65; b.vel.y = 2; }
@@ -3654,7 +3663,7 @@ function flowNext(pos, F, out) {
 function zTarget(b) {
   let best = null, bs = 1e9;
   const cand = [player, ...story.students];
-  for (const e of cand) { if (!e.alive || (e === player && ADM.on && ADM.invis)) continue; const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) * (e === player ? 1 : 1.1) + (e === b.target ? -1.5 : 0) + (e.flee ? 8 : 0); if (d < bs) { bs = d; best = e; } }
+  for (const e of cand) { if (!e.alive || (e === player && ADM.on && ADM.invis)) continue; const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) * (e === player ? 1 : e === story.worker ? (story.work.down ? 1.3 : .8) : 1.1) + (e === b.target ? -1.5 : 0) + (e.flee ? 8 : 0); if (d < bs) { bs = d; best = e; } }
   return best;
 }
 const _zm = new V3(), _zg = new V3(), _zs = new V3();
@@ -3671,7 +3680,7 @@ function deadAnim(b, dt) { b.deathT += dt; const k = Math.min(1, b.deathT / .6);
 function updateZombie(b, dt) {
   if (!b.alive) { if (!b.pooled) { deadAnim(b, dt); if (b.deathT > 2.6) parkZombie(b); } return; }
   if (b.bossKind) { updateBossZ(b, dt); return; }
-  if (story.cut && !story.cut.live) { b.g.position.copy(b.pos); return; }
+  if (story.cut && !story.cut.live) { cutMove(b, dt); b.head.rotation.x = -.05; animateBotBody(b, dt); b.torso.rotation.x -= .3 + b.seed * .2; attachTop(b); b.arms.rotation.x = 0; const lg = b.pose === 'bang' ? Math.abs(Math.sin(now * 6 + b.seed * 9)) * .3 : 0; poseArms(b, .2, .02 + lg, -.45, -.18, -.1 + (b.pose === 'bang' ? .3 - lg : 0), -.42); return; }
   const Z = b.zk || ZK.walker, fight = game.state === 'fight';
   b.prot = 0; updateBurn(b, dt); if (!b.alive) return;
   b.targetT -= dt; if (b.targetT <= 0 || !b.target || !b.target.alive) { b.targetT = .5; b.target = zTarget(b); }
@@ -3733,9 +3742,34 @@ function fleeSpot(b, out, dt) {
   }
   return out.copy(b.fleeP);
 }
+// the student with a job: walks to it, keeps both hands on it, never fights. Every hit makes them slip and costs progress;
+// badly hurt they crouch and the work sinks back until they can go on.
+function updateWorker(b, dt) {
+  const st = BEATS[story.stage], W = story.work; b.prot = Math.max(0, b.prot - dt); updateBurn(b, dt); if (!b.alive) return;
+  const lost = (b.prevHp ?? b.hp) - b.hp; b.prevHp = b.hp; b.flee = false; b.target = null; b.swing = -1;
+  if (lost > .5) { b.lastHitT = now; W.stop = 1.1; const was = story.prog, k = .03 + lost * .0025; story.prog = Math.max(0, was - k); W.hitT = now; const n = STUDENT_NAMES[b.idx];
+    S.doorBang({ x: b.pos.x, y: b.pos.y + 1, z: b.pos.z }, .6); burst(new V3(b.pos.x, b.pos.y + 1.2, b.pos.z), 8, null, 3, 0xffc060, .3); if (was > .005) W.lostP = (now - (W.lostT || -9) < 1.2 ? W.lostP : 0) + (was - story.prog); W.lostT = now;
+    if (now - (W.said || -99) > 6) { W.said = now; storySay([[n, ['아악! 놓쳤어, 밀린다!', '윽…! 다시 잡을게, 막아 줘!', '손이 미끄러졌어! 나 좀 봐 줘!'][(Math.random() * 3) | 0]]], true); } }
+  if (now - (b.lastHitT || -99) > 2.2 && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + 9 * dt);
+  if (!W.down && b.hp < 28) { W.down = true; hint(`${STUDENT_NAMES[b.idx]} 부상! 회복할 때까지 지켜라`, 2.4); } else if (W.down && b.hp > 55) W.down = false;
+  const dx = W.at.x - b.pos.x, dz = W.at.z - b.pos.z, d = Math.hypot(dx, dz), there = d < .45 && Math.abs(W.at.y - b.pos.y) < 1.2; W.stop -= dt; W.on = there && W.stop <= 0 && !W.down;
+  const mv = _zm.set(0, 0, 0);
+  if (!there && !W.down) { let gx = W.at.x, gz = W.at.z; if (d > 1.6) { const n = flowNext(b.pos, W.FF, _zs); if (n) { gx = n.x; gz = n.z; } } mv.set(gx - b.pos.x, 0, gz - b.pos.z).normalize(); if (d > 1.6) steerAround(b, mv); }
+  const spd = d < 1 ? 2.6 : 6.6; b.vel.x = damp(b.vel.x, mv.x * spd, 11, dt); b.vel.z = damp(b.vel.z, mv.z * spd, 11, dt); b.vel.y -= 21 * dt; b.jumpCd -= dt; moveEntity(b, dt);
+  W.walkT = there ? 0 : (W.walkT || 0) + dt; if (W.walkT > 14) { W.walkT = 0; placeEnt(b, W.at.clone(), st.at[2]); }
+  const ty = there ? st.at[2] : Math.atan2(-b.vel.x, -b.vel.z); let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-9 * dt));
+  b.sprinting = !there; b.aimPitch = 0; b.head.rotation.x = 0; animateBotBody(b, dt); b.pose = W.down ? 'kneel' : W.on ? (st.shutter ? 'lift' : 'work') : ''; personPose(b);
+  if (W.on) { W.snd = (W.snd || 0) - dt; if (W.snd <= 0) { W.snd = rand(.7, 1.3); S.click(rand(500, 1300), .25, .04, 0, b.pos); const f = new V3(b.pos.x - Math.sin(b.yaw) * .55, b.pos.y + (st.shutter ? 1.7 : 1.15), b.pos.z - Math.cos(b.yaw) * .55); for (let i = 0; i < 4; i++) spark(f, new V3(rand(-1.5, 1.5), rand(.5, 2.5), rand(-1.5, 1.5)), 0xffc860, .3, 6); } }
+}
+function pickWorker(st, first) {
+  const al = story.students.filter(s => s.alive); if (!al.length) return; const b = first && story.students[st.who].alive ? story.students[st.who] : al[0];
+  story.worker = b; b.prevHp = b.hp; b.lastHitT = -99; b.tagTxt = ''; story.work.stop = 0; story.work.down = false; story.work.walkT = 0;
+  if (!first) { story.prog = Math.max(0, story.prog - .12); storySay([[STUDENT_NAMES[b.idx], '내가 이어서 할게! 계속 막아 줘!']], true); }
+}
 function updateStudent(b, dt) {
   if (!b.alive) { deadAnim(b, dt); return; }
-  if (story.cut) { b.vel.set(0, 0, 0); b.g.position.copy(b.pos); b.g.rotation.y = b.yaw; b.walk = 0; animateBotBody(b, dt); return; }
+  if (story.cut) { cutMove(b, dt); animateBotBody(b, dt); personPose(b); return; }
+  if (story.worker === b && (story.phase === 'fight' || story.phase === 'intro')) { updateWorker(b, dt); return; }
   const chasing = BEATS[story.stage] && BEATS[story.stage].type === 'chase' && story.phase === 'fight';
   const w = b.kit[2] || byId.fists, fight = game.state === 'fight';
   b.prot = Math.max(0, b.prot - dt); updateBurn(b, dt); if (!b.alive) return;
@@ -3784,7 +3818,7 @@ function updateStudent(b, dt) {
   moveEntity(b, dt);
   // fell behind badly (stuck): catch up to the player
   b.lostT = (Math.abs(b.pos.y - player.pos.y) > 2 || dPl > 22) && player.alive ? (b.lostT || 0) + dt : 0;
-  if (b.lostT > 2.5 && story.phase !== 'cut') { b.lostT = 0; gatherStudents(false); }
+  if (b.lostT > 2.5 && story.phase !== 'cut' && story.worker !== b) { b.lostT = 0; gatherStudents(false); }
   if (dPl > (moving ? 16 : 30)) { const a = b.idx * Math.PI / 2; const p = new V3(player.pos.x + Math.sin(a) * 1.5, player.pos.y, player.pos.z + Math.cos(a) * 1.5); if (free(p.x, p.z)) placeEnt(b, p, player.yaw); }
   const look = t && (engage || b.swing >= 0) ? t.pos : null, fx = look ? look.x - b.pos.x : b.vel.x, fz = look ? look.z - b.pos.z : b.vel.z;
   if (Math.abs(fx) + Math.abs(fz) > .01) { const ty = Math.atan2(-fx, -fz); let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-9 * dt)); }
@@ -3948,7 +3982,7 @@ function updateBossZ(b, dt) {
     zPose(b, dt, lunge, rest ? .9 : .45); 
     fusionAnim(b, dt, rest);
     b.groanT -= dt; if (b.groanT <= 0) { b.groanT = rand(1.5, 3); S.groan(b.pos, 2.2); }
-    if (b.pos.y < Yr - 6) placeEnt(b, bp(BEATS[10], BEATS[10].bossAt), 0);
+    if (b.pos.y < Yr - 6) { const q = BEATS[BI('fusion')]; placeEnt(b, bp(q, q.bossAt), 0); };
   }
 }
 // one hand over the parapet, then the other; it hauls itself up in heaves, swings over and drops onto the roof
@@ -4025,7 +4059,7 @@ function storyTick(dt) {
   if (story.phase === 'breach') {
     const d = G.A; d.jit = Math.min(.09, .015 + story.t * .008);
     story.bangT = (story.bangT || 0) - dt; if (story.bangT <= 0) { story.bangT = rand(.35, .9) * (story.t > 6 ? .6 : 1); S.doorBang(d.c, .8 + story.t * .05); shake = Math.max(shake, .03); if (Math.random() < .5) puff(new V3(d.c.x + rand(-1, 1), d.c.y + rand(-1, 1), 5.3), new V3(0, -.2, .4), .1, .5, .7, .35, 0xb8a890); }
-    if (story.t > 5 && !story.breachSaid) { story.breachSaid = true; storySay(SCRIPT[0].breach); }
+    if (story.t > 5 && !story.breachSaid) { story.breachSaid = true; storySay(SCRIPT.a.breach); }
     if (story.t > 9.5) {
       story.breachSaid = false; d.smash(); S.doorBreak(d.c); S.sting(); shake = Math.max(shake, .35); burst(d.c, 50, new V3(0, 0, 1), 8, 0x7a5434, .7); worldFlash(d.c, 0xffd0a0, 4, .2, 8);
       for (let k = 0; k < 3; k++) spawnZombie(k ? 'walker' : 'runner', new V3(rand(-1, 1), 0, 3 - k * .8));
@@ -4039,28 +4073,37 @@ function storyTick(dt) {
     let more = true, pr = 0, done = false;
     if (st.type === 'quota') { more = story.kills + story.pool.filter(z => z.alive && z.stageId === story.stage).length < st.quota; pr = story.kills / st.quota; done = story.kills >= st.quota; }
     else if (st.type === 'survive' || st.type === 'heli') { story.prog = story.t / st.survive; pr = story.prog; done = story.t >= st.survive; }
+    else if (st.type === 'work') {
+      const W = story.work; if (!story.worker || !story.worker.alive) pickWorker(st, false);
+      if (W.on) story.prog += dt / st.work; else if (story.prog > 0) story.prog = Math.max(0, story.prog - dt * (W.down ? .012 : .004));
+      pr = story.prog; done = pr >= 1; if (st.shutter) G[st.shutter].peek(clamp(pr + (W.on ? Math.sin(now * 9) * .012 : 0), 0, 1)); else if (st.wood) G[st.wood].jit = W.on ? .012 : 0;
+      if (done) { story.worker.pose = ''; story.worker.tagTxt = ''; story.worker.prevHp = story.worker.hp; story.worker = null; if (st.shutter) G[st.shutter].k = .3; if (st.wood) G[st.wood].jit = 0; }
+    }
     else if (st.type === 'chase') { done = player.pos.x < -53.7 && player.pos.y > FY[1] - .7; pr = clamp((40 - player.pos.x) / 95 * .5 + (player.pos.z < -60 ? .3 : 0), 0, 1); }
     else if (st.type === 'boss') { const b = story.boss; pr = b ? 1 - b.hp / b.maxHp : 0; done = !!b && !b.alive; if (done) { const c = new V3(b.pos.x, b.pos.y + 1.5, b.pos.z); burst(c, 120, null, 10, 0x9adf3a, 1); burst(c, 60, null, 7, 0x7a1010, .9); worldFlash(c, 0xff6030, 12, .5, 20); shake = Math.max(shake, .5); S.roar(b.pos, 2.6); } }
     else if (st.type === 'collect') {
-      for (const it of story.items) if (!it.got && Math.hypot(it.g.position.x - player.pos.x, it.g.position.z - player.pos.z) < 1.8 && Math.abs(it.g.position.y - player.pos.y) < 2.4) { it.got = true; it.g.visible = false; S.pickup(); const n = story.items.filter(x => x.got).length; hint(`${it.k === 'f' ? '식량' : '물'} 확보 · ${n}/${story.items.length}`, 1.6); burst(it.g.position, 16, new V3(0, 1, 0), 3, it.k === 'f' ? 0xffd080 : 0x80d0ff, .5); }
-      story.prog = story.items.filter(x => x.got).length / story.items.length; pr = story.prog; done = story.prog >= 1;
+      const mine = story.items.filter(x => x.beat === st.id);
+      for (const it of mine) if (!it.got && Math.hypot(it.g.position.x - player.pos.x, it.g.position.z - player.pos.z) < 1.8 && Math.abs(it.g.position.y - player.pos.y) < 2.4) { it.got = true; it.g.visible = false; S.pickup(); const n = mine.filter(x => x.got).length; hint(`${it.name} · ${n}/${mine.length}`, 1.6); burst(it.g.position, 16, new V3(0, 1, 0), 3, it.col, .5); if (it.say && n < mine.length) storySay([it.say], true); }
+      story.prog = mine.filter(x => x.got).length / mine.length; pr = story.prog; done = story.prog >= 1;
     }
     story.spawnT -= dt;
     if (more && st.max && alive < st.max && story.spawnT <= 0) { story.spawnT = st.every ? rand(st.every * .7, st.every * 1.3) : rand(.35, .95) * (st.type === 'heli' ? .45 : 1); spawnZombie(Math.random() < st.run ? 'runner' : 'walker'); }
     if (st.brute && story.brutes < st.brute.length && story.t >= st.brute[story.brutes]) { if (spawnZombie('brute')) { story.brutes++; S.groan(null, 1.5); shake = Math.max(shake, .12); } }
-    if (!story.midSaid && pr >= .5) { story.midSaid = true; storySay(SCRIPT[story.stage].mid); }
+    if (!story.midSaid && pr >= .5) { story.midSaid = true; storySay(SCRIPT[st.id].mid); }
     if (done) {
-      storySay(SCRIPT[story.stage].move); story.phase = 'move'; story.t = 0; if (st.type !== 'chase' && st.type !== 'heli') thinOut();
+      story.phase = 'move'; story.t = 0; if (st.type !== 'chase' && st.type !== 'heli') thinOut();
       if (st.openDone && G[st.openDone]) { G[st.openDone].open(); S.door(G[st.openDone].c, true); }
-      if (st.type === 'chase') { G.stairA.close(); const c = story.bosses.coach; if (c.alive) { if (c.pos.x < -52.6) placeEnt(c, new V3(-41, 0, -73), Math.PI / 2); c.bangT = 7; } story.boss = null; S.doorBreak(G.stairA.c); shake = Math.max(shake, .2); startStageKeep(3); updateStoryUI(); return; }
+      if (st.type === 'chase') { G.stairA.close(); const c = story.bosses.coach; if (c.alive) { if (c.pos.x < -52.6) placeEnt(c, new V3(-41, 0, -73), Math.PI / 2); c.bangT = 7; } story.boss = null; S.doorBreak(G.stairA.c); shake = Math.max(shake, .2); storySay(SCRIPT.coach.move); startStageKeep(story.stage + 1); updateStoryUI(); return; }
       if (st.type === 'heli') { message('헬기 착륙!', '헬기에 타라!', 2.2); S.beep(990, .2, .35); }
-      else if (!st.chaseNext && st.type !== 'boss') { message('구역 확보', st.next, 2); S.beep(990, .2, .35); }
+      else if (st.next && st.type !== 'boss') { message('구역 확보', st.next, 2); S.beep(990, .2, .35); }
       if (st.type === 'boss') { story.boss = null; S.music(null); }
+      if (st.cutDone) { playScene(st.cutDone, () => { story.phase = 'move'; story.t = 0; S.music('tension'); storySay(SCRIPT[st.id].move); }); updateStoryUI(); return; }
+      storySay(SCRIPT[st.id].move);
     }
   } else if (story.phase === 'move') {
     story.spawnT -= dt;
     if (st.type === 'heli') { if (alive < 14 && story.spawnT <= 0) { story.spawnT = .4; const z = spawnZombie(Math.random() < .7 ? 'runner' : 'walker'); if (z) z.stageId = -1; } }
-    if (st.chaseNext && story.t > 2.4) { startStageKeep(story.stage + 1); updateStoryUI(); return; }
+    if (st.auto && story.t > st.auto) { startStageKeep(story.stage + 1); updateStoryUI(); return; }
     if (st.type === 'boss' && story.t > 3.2) { startStageKeep(story.stage + 1); updateStoryUI(); return; }
     if (st.type === 'heli') { const p = si.heliPad; if (Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 4.6) storyClear(); updateStoryUI(); return; }
     if (st.zone) { const zy = FY[st.zoneF ?? st.f]; if (Math.hypot(player.pos.x - st.zone[0], player.pos.z - st.zone[1]) < 3.6 && Math.abs(player.pos.y - zy) < 2.6) startStageKeep(story.stage + 1); }
@@ -4087,7 +4130,7 @@ const _gd = new V3(), _go = new V3();
 function gatherStudents(force) {
   let k = 0;
   for (const s of story.students) {
-    if (!s.alive) continue;
+    if (!s.alive || (s === story.worker && story.work.on)) continue;
     const dy = Math.abs(s.pos.y - player.pos.y), d = Math.hypot(s.pos.x - player.pos.x, s.pos.z - player.pos.z);
     _go.set(player.pos.x, player.pos.y + 1, player.pos.z); _gd.set(s.pos.x - player.pos.x, s.pos.y - player.pos.y, s.pos.z - player.pos.z); const L = _gd.length();
     const seen = L < .1 || !rayMap(_go, _gd.normalize(), L);
@@ -4137,7 +4180,7 @@ function storyClear() {
   ], () => {
     for (const z of story.pool) if (z.alive) parkZombie(z); H.g.visible = false;
     story.escapeT = 0;
-    const epi = [['h', '해오름고 상공 · 오후 6시 02분'], ['', '헬기가 옥상을 벗어나자, 매달렸던 감염자들이 하나둘 어둠 속으로 떨어졌다.'], ['', '하린이 창밖의 운동장을 내려다봤다. 아무도 말하지 않았다.'], ['', '서연이 동생의 가방끈을 꼭 쥐고 있었다.'], ['', '민준이 뒤돌아봤다. "…고마워요. 이름이라도 알려—"'], ['', '대답하기도 전에, 헬기 안에서 보라색 빛이 다시 갈라졌다.'], ['', `해오름고 생존자 기록, 3학년 ${nAlive}명. 총을 든 낯선 사람에 대한 기록은 어디에도 없다.`]];
+    const epi = EPILOGUE(nAlive); try { localStorage.removeItem('bd_story'); } catch (e) { }
     showPro(epi, () => storyReward(r, nAlive));
   }, { noBody: true });
   story.cut.live = true;
@@ -4151,7 +4194,7 @@ function storyReward(r, nAlive) {
   $('seOk').onclick = () => { el.hidden = true; leaveStory(); toLobby(); };
 }
 function leaveStory() {
-  story.on = false; sayQ.length = 0; $('stSub').classList.remove('on'); if (proOn) { proDone = null; endPro(); } story.cut = null; $('cutBars').classList.remove('on'); $('hud').style.opacity = ''; $('bossBar').hidden = true;
+  story.on = false; sayQ.length = 0; $('stSub').classList.remove('on'); if (proOn) { proDone = null; endPro(); } story.cut = null; story.worker = null; clearActors(); dropAvatar(); $('cutBars').classList.remove('on'); $('hud').style.opacity = ''; $('bossBar').hidden = true;
   S.music(null); clearAcid(); for (const it of story.items) scene.remove(it.g); story.items = []; story.escapeT = 0;
   $('inf').hidden = true; $('stObj').hidden = true; $('infOv').style.opacity = 0; $('storyEnd').hidden = true;
 }
@@ -4161,17 +4204,18 @@ function updateInfUI() {
 }
 let stTxt = '';
 function updateStoryUI() {
-  const st = BEATS[story.stage]; let sub = st.obj, pg = -1;
+  const st = BEATS[story.stage]; let sub = st.obj, pg = -1, bad = false;
   if (story.phase === 'move') sub = st.type === 'heli' ? '헬기에 타라! →' : st.next ? st.next + ' →' : '…';
   else if (story.phase === 'breach') sub = '문이 버티는 동안 자리를 잡아라';
   else if (story.phase === 'fight') {
     if (st.type === 'quota') sub += ` · ${Math.min(story.kills, st.quota)}/${st.quota}`;
-    if (st.type === 'survive' || st.type === 'collect') pg = story.prog;
+    if (st.type === 'work' || st.type === 'collect') pg = story.prog;
+    if (st.type === 'work' && story.worker) { const W = story.work, n = STUDENT_NAMES[story.worker.idx], hit = now - (W.lostT || -9) < 1.2; bad = hit || W.down; sub = hit && W.lostP > .005 ? `${n} 피격! 진행도 −${Math.max(1, Math.round(W.lostP * 100))}%` : W.down ? `${n} 부상 · 회복 중` : `${n} · ${W.on ? st.verb : '이동 중'} · ${Math.round(pg * 100)}%`; }
     if (st.type === 'heli') { pg = story.prog; sub = `헬기 도착까지 ${Math.max(0, Math.ceil(st.survive - story.t))}초`; }
-    if (st.type === 'collect') sub += ` · ${story.items.filter(x => x.got).length}/${story.items.length}`;
+    if (st.type === 'collect') sub += ` · ${story.items.filter(x => x.beat === st.id && x.got).length}/${ITEMS[st.id].length}`;
   } else if (story.phase === 'fail') sub = '체크포인트로 돌아가는 중…';
   else if (story.phase === 'cut') sub = '…';
-  const h = `<b>${st.name}</b>${esc(sub)}${pg >= 0 ? `<div class="pg"><i style="width:${(pg * 100).toFixed(1)}%"></i></div>` : ''}`;
+  const h = `<b>${st.name}</b>${esc(sub)}${pg >= 0 ? `<div class="pg${bad ? ' bad' : ''}"><i style="width:${(pg * 100).toFixed(1)}%"></i></div>` : ''}`;
   if (h !== stTxt) { stTxt = h; $('stObj').innerHTML = h; }
   const sc = story.students.filter(x => x.alive).length + ':' + story.pool.filter(z => z.alive).length + ':' + story.stage; if (sc !== updateStoryUI.sc) { updateStoryUI.sc = sc; updateScoreUI(); }
 }
@@ -4776,5 +4820,5 @@ setQualMode(qual.mode);
 enterFree('lobby');
 warmViewmodels(); warmShaders();
 openMenu('match');
-window.__bd = { dev: { snap, navNode, navField, sim(n, dt = 1 / 30) { for (let i = 0; i < n; i++) { step(dt); if (shop) shop.updateFx(dt); } }, SKINS, thumbFor, get thumbs() { return thumbs; }, scene, vmScene, bfs, flowNext, dbg: p => { const c = navNode(p.x, p.y, p.z); if (c < 0 || !p._f) return { x: -9, y: 0, z: 0 }; const nx = [0, 1, 2, 3, 4, 5, 6, 7].map(e => NAV.fw[c * 8 + e]).filter(q => q >= 0).sort((a, b) => p._f[a] - p._f[b])[0]; return { x: NAV.H[c], y: p._f[c], z: nx == null ? -1 : NAV.H[nx] }; }, keepIn, rayMap, overlapAny, NAV, navDir, SP, renderer, solids, moveEntity, isRotW, ARM, SMP, blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM, story, enterStory, damageBot, A, BEATS, FY, startStage, startStageKeep, skipCut, freezeEnt, closeNpc, get mapInfo() { return mapInfo; } };
+window.__bd = { dev: { snap, playScene, BEATS, BI, SCENES, navNode, navField, sim(n, dt = 1 / 30) { for (let i = 0; i < n; i++) { step(dt); if (shop) shop.updateFx(dt); } }, SKINS, thumbFor, get thumbs() { return thumbs; }, scene, vmScene, bfs, flowNext, dbg: p => { const c = navNode(p.x, p.y, p.z); if (c < 0 || !p._f) return { x: -9, y: 0, z: 0 }; const nx = [0, 1, 2, 3, 4, 5, 6, 7].map(e => NAV.fw[c * 8 + e]).filter(q => q >= 0).sort((a, b) => p._f[a] - p._f[b])[0]; return { x: NAV.H[c], y: p._f[c], z: nx == null ? -1 : NAV.H[nx] }; }, keepIn, rayMap, overlapAny, NAV, navDir, SP, renderer, solids, moveEntity, isRotW, ARM, SMP, blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM, story, enterStory, damageBot, A, BEATS, FY, startStage, startStageKeep, skipCut, freezeEnt, closeNpc, get mapInfo() { return mapInfo; } };
 requestAnimationFrame(frame);

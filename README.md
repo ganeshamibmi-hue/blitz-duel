@@ -59,6 +59,7 @@ Railway, Fly.io, Glitch, 개인 VPS 등 Node 18+ 를 실행할 수 있는 곳이
 ## 파일 구조
 - `index.html` — UI / HUD / 메뉴
 - `js/main.js` — 게임 루프, 무기, 이동, 봇 AI, 모드, 온라인 클라이언트
+- `js/story.js` — 해오름고 탈출의 장·대사·컷씬
 - `js/models.js` — 캐릭터·투척물 3D 모델과 공용 도형 (절차적 생성)
 - `js/guns.js` — 모든 무기와 다른 총 스킨 모델
 - `js/skins.js` — 모양이 다른 스킨 모델과 던지는 물건, `js/finishers.js` — 피니셔 연출

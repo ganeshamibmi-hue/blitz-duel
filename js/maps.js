@@ -307,6 +307,8 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
     const o = { k: 0, isOpen: false, jit: 0, c: new V3(x, y0 + h / 2, z),
       open() { if (o.isOpen) return; o.isOpen = true; const i = solids.indexOf(solid); if (i >= 0) solids.splice(i, 1); },
       close() { o.isOpen = false; o.k = 0; o.jit = 0; if (!solids.includes(solid)) solids.push(solid); for (const p of parts) { p.m.visible = true; p.m.position.copy(p.base); p.m.rotation.set(0, 0, 0); } },
+      // forced up by hand, a little at a time (0..1): it sinks back as soon as nobody holds it
+      peek(k) { if (o.isOpen) return; for (const p of parts) { p.m.position.copy(p.base).addScaledVector(p.off, k * .3); } },
       // a door that is smashed in: the panel is gone at once
       smash() { o.open(); o.k = 1; o.jit = 0; for (const p of parts) p.m.visible = false; },
       snap() { for (const p of parts) p.m.position.copy(p.base).addScaledVector(p.off, o.k); } };
@@ -698,6 +700,10 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         R(-58, -52, -76, -70, F2, 4.2); R(-130, -58, -76, -68, F2, 4.2);
         R(-126, -76, -60, -14, F2, 8.5, 'gymWood'); R(-104, -98, -68, -60, F2, 4.2);
         R(-84, -78, -14, -2, F2, 8.7, 'stone');
+        // the rooms that carry the longer story: broadcast room (2F), library (3F), science lab (4F)
+        R(-74, -58, -66, -48, F2, 4.2, 'wood'); R(-67.2, -64.8, -68, -66, F2, 4.2);
+        R(-118, -88, -12, 4, F3, 4.2, 'wood'); R(-103.2, -100.8, 4, 6, F3, 4.2);
+        R(-95, -83, 24, 46, F4, 4.4); R(-90.2, -87.8, 46, 48, F4, 4.4);
         // 3F: landing, corridor, multipurpose gym (boss), cafeteria, stair C
         R(-84, -78, -2, 6, F3, 4.2); R(-138, -56, 6, 12, F3, 4.2);
         R(-80, -56, 14, 40, F3, 6.5, 'gymWood'); R(-71, -65, 12, 14, F3, 4.2);
@@ -787,6 +793,7 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         const doorway = (x, z, ax, w, y, ch, h = 3.05) => { const T = 2; if (ax === 'z') { addBox(x, y + h, z, w, ch - h, T, 'schoolWall', 4.5); for (const s of [-1, 1]) { deco(x + s * (w / 2 - .05), y, z, .1, h, T + .16, birchD); } deco(x, y + h - .1, z, w, .1, T + .16, birchD); } else { addBox(x, y + h, z, T, ch - h, w, 'schoolWall', 4.5); for (const s of [-1, 1]) deco(x, y, z + s * (w / 2 - .05), T + .16, h, .1, birchD); deco(x, y + h - .1, z, T + .16, .1, w, birchD); } };
         for (const x of [0, 25, -25]) doorway(x, 5, 'z', 2.4, F1, 4.2);
         doorway(37, -29, 'x', 2, F1, 4.2); doorway(37, -57, 'x', 2, F1, 4.2); doorway(0, -69, 'z', 2, F1, 4.2); doorway(-28, -69, 'z', 2, F1, 4.2);
+        doorway(-66, -67, 'z', 2.4, F2, 4.2); doorway(-102, 5, 'z', 2.4, F3, 4.2); doorway(-89, 47, 'z', 2.4, F4, 4.4);
         doorway(-101, -61, 'z', 6, F2, 4.2, 3.65); doorway(-68, 13, 'z', 6, F3, 4.2, 3.4); doorway(-113, 13, 'z', 4, F3, 4.2, 3.4);
         // corridors
         { const W = win_, N = notice_, P = (x, y, z, ry) => pilaster(x, y, z, ry, 4.15), P4 = (x, y, z, ry) => pilaster(x, y, z, ry, 4.75);
@@ -798,10 +805,10 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           along('x', -76, -36, 36, F1, 0, 4.5, [W, N, W, extin, W]); along('x', -76, -38, 40, F1, 0, 9, [P]);
           along('x', -70, -34, 34, F1, Math.PI, 6, [N, clock_, N, fount], [[-29, -27], [-1, 1]]);
           along('x', -76, -127, -60, F2, 0, 4.2, [W, W, N, W, extin, W]); along('x', -76, -129, -60, F2, 0, 8.4, [P]);
-          for (const [a, n] of [[-120, 16], [-110, 14], [-90, 16], [-80, 16], [-68, 16]]) lockers(a, F2, -68, Math.PI, n);
-          along('x', 6, -128, -60, F3, 0, 4.2, [W, N, W, W, clock_, W], [[-84, -78]]); along('x', 6, -130, -58, F3, 0, 8.4, [P], [[-84, -78]]);
+          for (const [a, n] of [[-120, 16], [-110, 14], [-90, 16], [-80, 16]]) lockers(a, F2, -68, Math.PI, n);
+          along('x', 6, -128, -60, F3, 0, 4.2, [W, N, W, W, clock_, W], [[-84, -78], [-103.4, -100.6]]); along('x', 6, -130, -58, F3, 0, 8.4, [P], [[-84, -78], [-103.4, -100.6]]);
           for (const [a, n] of [[-124, 16], [-104, 18], [-93, 16], [-61, 10]]) lockers(a, F3, 12, Math.PI, n);
-          along('x', 48, -128, -64, F4, 0, 4.2, [W, W, N, W, extin]); along('x', 48, -130, -64, F4, 0, 8.4, [P4]); along('z', -138, 51, 63, F4, Math.PI / 2, 4, [W]);
+          along('x', 48, -128, -64, F4, 0, 4.2, [W, W, N, W, extin], [[-90.4, -87.6]]); along('x', 48, -130, -64, F4, 0, 8.4, [P4], [[-90.4, -87.6]]); along('z', -138, 51, 63, F4, Math.PI / 2, 4, [W]);
           for (let a = -132; a < -70; a += 10) lockers(a, F4, 66, Math.PI, 16);
           for (const x of [-116, -100, -84]) { addBox(x, F4, 57, .8, 4.8, .8, 'schoolWall', 4.5); deco(x, F4, 57, .95, .25, .95, MS.trim); deco(x, F4 + 4.5, 57, 1, .3, 1, frameM); grid.block(x, 57, .8, .8); }
           along('z', -138, 27, 45, F4, Math.PI / 2, 4.5, [N, W]);
@@ -854,8 +861,29 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         block(-10, -71, 2, .9, 1.9, 'dark'); deco(-10, .9, -70.5, 1.6, .8, .05, new THREE.MeshBasicMaterial({ color: 0x5ac8ff }));
         // dark side rooms (the coach bursts out of these)
         for (const [x, z] of [[31, -29], [31, -57], [0, -63], [-28, -63]]) { for (let i = 0; i < 4; i++) addBox(x + rand(-3, 3), 0, z + rand(-3, 3), 1, 1, 1, 'woodDark'); for (const s of [-1, 1]) for (const y of [.3, 1, 1.7, 2.4]) deco(x + s * 2.5, y, z - 4.6, 3.6, .05, .5, MS.steel); }
-        label3('창고', '', '#9a8a7a', 37.9, 3.4, -29, 1.2); label3('보건실', '', '#9a8a7a', 37.9, 3.4, -57, 1.2); label3('방송실', '', '#9a8a7a', 0, 3.4, -69.9, 1.2); label3('교무실', '', '#9a8a7a', -28, 3.4, -69.9, 1.2);
+        label3('창고', '', '#9a8a7a', 37.9, 3.4, -29, 1.2); label3('보건실', '', '#9a8a7a', 37.9, 3.4, -57, 1.2); label3('문서고', '', '#9a8a7a', 0, 3.4, -69.9, 1.2); label3('교무실', '', '#9a8a7a', -28, 3.4, -69.9, 1.2);
         label3('계단 ↑ 2층', '', '#ffd166', -44, 3.6, -70.4, 1.6);
+        // ---- broadcast room: the mixing desk under a dead monitor wall ----
+        { const Y = F2, scr = new THREE.MeshBasicMaterial({ color: 0x2b6f8a }), scr2 = new THREE.MeshBasicMaterial({ color: 0x18242c });
+          label3('방송실', 'ON AIR', '#ff7a5a', -66, Y + 3.5, -68.4, 1.4); block(-66, -49.4, 8, 1.4, .95, 'dark', Y); deco(-66, Y + .95, -49.6, 7.8, .08, 1.1, legM);
+          for (let i = 0; i < 22; i++) { deco(-69.4 + i * .32, Y + 1.03, -49.9 + (i % 3) * .16, .09, .05, .1, [redM_, greenGlow, frameM, plasticM][i % 4]); }
+          for (let i = 0; i < 4; i++) { deco(-69 + i * 2, Y + 1.75, -48.2, 1.7, 1.05, .12, MS.black); deco(-69 + i * 2, Y + 1.8, -48.28, 1.55, .92, .02, i % 2 ? scr2 : scr); }
+          deco(-66, Y + 1.0, -49.9, .05, .5, .05, MS.steel); deco(-66, Y + 1.48, -50, .12, .12, .2, MS.black);
+          for (const x of [-73.3, -58.7]) for (const z of [-62, -58, -54]) { block(x, z, 1, 2.6, 2.1, 'dark', Y); for (let k = 0; k < 5; k++) deco(x + (x < -66 ? .52 : -.52), Y + .4 + k * .35, z, .03, .06, 2.1, k % 2 ? greenGlow : legM); }
+          block(-70, -60, 2.2, 1, .75, 'woodDark', Y); block(-62.5, -57, 1, 2, .75, 'woodDark', Y); chair(-66.8, Y, -51.6, .4); chair(-63.4, Y, -52, 2, Math.PI / 2); notice_(-70.5, Y, -66, 0, 3); clock_(-61, Y, -66, 0); }
+        // ---- library: tall shelves in rows, reading tables by the door ----
+        { const Y = F3, cols = [redM_, plasticM, M_(0x3f7a4a), M_(0xc7a24a), M_(0x5a3f7a), creamM];
+          label3('도서관', 'LIBRARY', '#ffd166', -102, Y + 3.5, 6.3, 1.5);
+          for (const x of [-114, -110, -97, -93]) { block(x, -5, .9, 9, 2.5, 'woodDark', Y); for (const s of [-1, 1]) for (let sh = 0; sh < 4; sh++) for (let q = 0; q < 14; q++) if (Math.random() < .86) deco(x + s * .47, Y + .22 + sh * .58, -9.1 + q * .62, .1, .3 + Math.random() * .16, .5, cols[Math.floor(Math.random() * 6)]); }
+          for (const [x, z] of [[-105.5, -1], [-100.5, -4.5], [-105.5, -8]]) { block(x, z, 2.6, 1.3, .76, 'wood', Y); chair(x - .6, Y, z + 1, 0); chair(x + .7, Y, z - 1, 3.1); deco(x + .3, Y + .77, z, .3, .06, .4, redM_); deco(x - .5, Y + .77, z + .2, .26, .05, .36, plasticM); }
+          for (let i = 0; i < 26; i++) { const o = deco(-103 + rand(-13, 13), Y + .03, -4 + rand(-7, 7), .26, .06, .36, cols[i % 6]); o.rotation.y = Math.random() * 6; }
+          for (const x of [-113, -91]) win_(x, Y, -12, 0, 3); clock_(-103, Y, -12, 0); notice_(-108, Y, 4, Math.PI, 3); }
+        // ---- science lab: benches with sinks and flasks, the fume cupboard at the back ----
+        { const Y = F4, gl = c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: .35, roughness: .1, transparent: true, opacity: .8 }), fl_ = [gl(0x6affb0), gl(0x6ab8ff), gl(0xffb04a), gl(0xd07aff)];
+          label3('과학실', 'LAB', '#7af7a8', -89, Y + 3.6, 48.4, 1.4);
+          for (const z of [30.5, 35, 39.5]) for (const x of [-92, -86]) { block(x, z, 3.2, 1.3, .92, 'dark', Y); deco(x, Y + .92, z, 3.3, .05, 1.4, frameM); for (let k = 0; k < 4; k++) { const f = mesh(new THREE.CylinderGeometry(.03, .1, .24, 10), fl_[(k + (z | 0)) % 4], x - 1.2 + k * .75, Y + 1.09, z + (k % 2) * .3 - .15, false); f.castShadow = false; } }
+          block(-89, 25, 6, 1.4, .92, 'dark', Y); deco(-89, Y + .92, 25, 6.1, .05, 1.5, MS.steel); deco(-89, Y + 2.9, 24.7, 6, .5, 1.2, MS.steel); for (let k = 0; k < 6; k++) { mesh(new THREE.SphereGeometry(.13, 12, 8), fl_[k % 4], -91 + k * .8, Y + 1.1, 24.9, false); }
+          for (const z of [29, 34, 39]) for (const s of [-1, 1]) win_(-89 + s * 6, Y, z, -s * Math.PI / 2, 2.4); notice_(-92.6, Y, 46, Math.PI, 2.6); }
         // ---- 2F corridor: lockers, broken windows, a toppled trophy case ----
         block(-86, -71, 2.4, .9, 1.8, 'woodDark', F2); block(-116, -73, 1.2, 1.2, 1.1, 'crate', F2); block(-70, -74, 2, .9, 1.1, 'low', F2);
         label3('강당', 'AUDITORIUM', '#ffd166', -101, F2 + 3.6, -68.4, 2);
@@ -951,6 +979,7 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         // gates: classroom doors, the stair shutters, auditorium doors, the roof door
         const G = {
           A: gate(info, 0, 5, 2.4, .25, 3, 'wood'), B: gate(info, 25, 5, 2.4, .25, 3, 'wood'),
+          C: gate(info, -25, 5, 2.4, .25, 3, 'wood'), bc: gate(info, -66, -67, 2.4, .25, 3, 'wood', F2), lib: gate(info, -102, 5, 2.4, .25, 3, 'wood', F3), lab: gate(info, -89, 47, 2.4, .25, 3, 'wood', F4),
           stairA: gate(info, -53, -73, .3, 6, 4.2, 'shutter', F2),
           aud: gate(info, -101, -64, 6, .3, 3.6, 'wood', F2), back: gate(info, -81, -13.6, 6, .3, 4.2, 'shutter', F2),
           stairB: gate(info, -81, -1.5, 6, .3, 4.2, 'shutter', F3), stairC: gate(info, -135, 12.4, 6, .3, 4.2, 'shutter', F3), roof: gate(info, -63, 85.6, 6, .3, 3.2, 'shutter', RF),
