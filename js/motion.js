@@ -95,11 +95,14 @@ export function move(b, dt, o) {
   }
   // --- trunk: leans into the way it accelerates, leans on speed, counter-turns against the hips, breathes
   m.lx = damp(m.lx, clamp(lax * .012 + lvx * .008, -.24, .24), 9, dt); m.lz = damp(m.lz, clamp(laz * .013 + lvz * lerp(.012, .024, r), -.36, .22), 9, dt);
-  m.tw = -pyaw * (armed ? .35 : 1.05) * mv + (armed ? -.2 : 0);
-  b.torso.rotation.set(m.lz - .02 * r + m.fp * .3 + (armed ? -.06 : 0) - clamp(m.drop, 0, .3) * 1.1 + breathe * .008 * idle + .45 * sl - .1 * A + .02 * c2 * mv * r, m.tw, -m.lx - roll * .75 + m.fr * .12);
+  // turning: the eyes go first, the chest follows, the hips come last; every shot rocks the shoulder back
+  const yr = m.fresh || m.oy == null ? 0 : clamp(wrap(b.yaw - m.oy) / dt, -9, 9); m.oy = b.yaw; m.yr = damp(m.yr || 0, yr, 10, dt);
+  if (b.fireFlash > (m.ff || 0) + .01) { m.fpv += .9; m.frv += (Math.random() - .5) * 1.6; } m.ff = Math.max(0, b.fireFlash || 0);
+  m.tw = -pyaw * (armed ? .35 : 1.05) * mv + (armed ? -.2 : 0) + clamp(m.yr * .035, -.24, .24);
+  b.torso.rotation.set(m.lz - .02 * r + m.fp * .3 + (armed ? -.06 : 0) - clamp(m.drop, 0, .3) * 1.1 + breathe * .008 * idle + .45 * sl - .1 * A + .02 * c2 * mv * r, m.tw, -m.lx - roll * .75 + m.fr * .12 + clamp(m.yr * .02 * spd / 5, -.14, .14));
   // --- head: keeps level, glances about when nothing is going on
   m.lookT -= dt; if (m.lookT <= 0) { m.lookT = 1.4 + Math.random() * 3; m.lookG = Math.random() < .4 ? 0 : (Math.random() - .5) * 1.1; } m.look = damp(m.look, o.calm ? m.lookG * (.35 + .65 * idle) : 0, 4, dt);
-  b.head.rotation.y = m.look; b.head.rotation.z = m.fr * .2 - m.lx * .25 + (o.aiming ? -.09 : 0); if (b.head.rotation.x === m.hOut) b.head.rotation.x -= m.hAdd; m.hAdd = m.fp * .25 + breathe * .01 * idle; b.head.rotation.x += m.hAdd; m.hOut = b.head.rotation.x; // whoever steers the head sets x; this only adds to it
+  b.head.rotation.y = m.look + clamp(m.yr * .05, -.35, .35); b.head.rotation.z = m.fr * .2 - m.lx * .25 + (o.aiming ? -.09 : 0); if (b.head.rotation.x === m.hOut) b.head.rotation.x -= m.hAdd; m.hAdd = m.fp * .25 + breathe * .01 * idle; b.head.rotation.x += m.hAdd; m.hOut = b.head.rotation.x; // whoever steers the head sets x; this only adds to it
   // shoulders turn with the chest
   const sx = b.shX || .3, ct = Math.cos(m.tw), sn = Math.sin(m.tw), rz = b.torso.rotation.z * .6; b.armR.sh.set(sx * ct, .03 + sx * rz, -sx * sn); b.armL.sh.set(-sx * ct, .03 - sx * rz, sx * sn);
   m.lead = lead; m.mv = mv; m.fast = fast; m.breathe = breathe; m.c2 = c2; m.c1 = c1; return m;

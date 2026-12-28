@@ -124,7 +124,7 @@ function redDot(p, y, z, w = .046, col = M.glowR) { // closed reflex sight on a 
 }
 function holo(p, y, z, col = M.glowR) { redDot(p, y, z, .046, M.glowR === col ? col : col); const r = ring(p, .008, .0007, col, 0, y, z - .0135, 32); return r; }
 function scope(p, y, z, len = .3, mat = M.gun, big = .036) {
-  const sc = G(p, 0, y, z), h = len / 2, f = -h - .09, e = h + .055;
+  p.userData.scoped = true; const sc = G(p, 0, y, z), h = len / 2, f = -h - .09, e = h + .055;
   L(sc, [[e, .0245], [e, .0285], [e - .012, .0295], [e - .05, .0285], [e - .062, .0195], [.04, .0175], [.038, .0215], [-.05, .0215], [-.052, .0175], [-h + .01, .0175], [-h - .04, big - .002], [f + .012, big], [f + .01, big + .0014], [f, big + .0014], [f, big - .004]], mat, 0, 0, 0, 28);
   for (let i = 0; i < 9; i++) ring(sc, .0292, .0007, M.rub, 0, 0, e - .016 - i * .0035, 24);
   for (const [x, yy, rz] of [[0, .026, 0], [.026, 0, Math.PI / 2]]) { const t = G(sc, x, yy, -.006); t.rotation.z = -rz; D(t, .0125, .0135, .012, mat, 0, 0, 0, 20); D(t, .0115, .0115, .013, M.gunL, 0, .011, 0, 20); for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; B(t, .0014, .011, .0014, M.dark, Math.cos(a) * .0116, .011, Math.sin(a) * .0116); } B(t, .0012, .004, .0012, M.white, 0, .004, .0134); }
@@ -525,12 +525,25 @@ function buildBat() { // turned ash bat
   const r = new THREE.Group(), P = {}; L(r, BATP, M.wood, 0, 0, 0, 28); for (let i = 0; i < 17; i++) ring(r, .0136 + (i < 3 ? .0004 : 0), .0019, i % 2 ? M.tape : M.rub, 0, 0, .046 - i * .0062, 18); L(r, [[-.4, .0296], [-.408, .0302]], M.dark, 0, 0, 0, 26); L(r, [[-.42, .0308], [-.424, .031]], M.dark, 0, 0, 0, 26);
   return mk(r, P, { noAds: true, muzzle: anchor(r, 0, 0, -.7), eject: anchor(r, 0, 0, 0), rh: anchor(r, 0, 0, .03), lh: anchor(r, 0, 0, -.06), lhRest: new V3(0, 0, -.06) });
 }
-function buildSpear() { // long ash shaft, forged leaf blade, horsehair tassel
-  const r = new THREE.Group(), P = {}; L(r, [[.26, .014], [-1.2, .0128], [-1.25, .0135]], M.wood, 0, 0, 0, 16); L(r, [[.33, .001], [.3, .009], [.26, .0165], [.22, .0165]], M.steel, 0, 0, 0, 16); for (let i = 0; i < 14; i++) { ring(r, .0148, .0021, M.leather, 0, 0, .19 - i * .0085, 16); ring(r, .014, .0021, M.leather, 0, 0, -.25 - i * .0085, 16); }
-  L(r, [[-1.17, .0155], [-1.18, .019], [-1.2, .0165], [-1.3, .013], [-1.33, .008]], M.gun, 0, 0, 0, 18); ring(r, .018, .0022, M.brass, 0, 0, -1.2, 18);
-  const g = crease(extr([[-.007, 0], [-.036, .055, .03], [-.03, .13, .05], [0, .31], [.03, .13, .05], [.036, .055, .03], [.007, 0]], .009, { b: .0038, cs: 8 })); g.rotateX(-Math.PI / 2); put(r, g, M.blade, { z: -1.31 }); X(r, .004, [[-1.31, .0052], [-1.6, .0022], [-1.6, -.0022], [-1.31, -.0052]], M.steel, { b: .001 });
-  const ts = new THREE.MeshStandardMaterial({ color: 0x9c2226, roughness: .95 }); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, t = new THREE.Mesh(new THREE.ConeGeometry(.0045, .075, 5), ts); t.rotation.set(-Math.PI / 2 + .3 + Math.sin(a) * .3, 0, 0); t.position.set(Math.cos(a) * .0165, Math.sin(a) * .0165 - .006, -1.165); t.rotation.z = Math.cos(a) * .3; r.add(t); }
-  return mk(r, P, { noAds: true, muzzle: anchor(r, 0, 0, -1.6), eject: anchor(r, 0, 0, 0), rh: anchor(r, 0, 0, .18), lh: anchor(r, 0, 0, -.28), lhRest: new V3(0, 0, -.28) });
+function buildSpear() { // LONGFANG: black lacquer and gold wire, a broad split blade with an ember down its spine, two swept wings
+  const root = new THREE.Group(), r = G(root, 0, 0, .52), P = {}, lac = phys(0x14101a, .25, .22, 1, .08), gold = phys(0xd9a441, 1, .24, .4, .2), glow = P.glow = new THREE.MeshStandardMaterial({ color: 0x3a0a06, emissive: 0xff4a18, emissiveIntensity: 1.2, roughness: .3 });
+  L(r, [[.3, .0125], [-1.16, .0125], [-1.2, .0135]], lac, 0, 0, 0, 18);
+  L(r, [[.47, .0006], [.4, .011], [.375, .0125], [.36, .019], [.335, .02], [.32, .0145], [.29, .0145]], gold, 0, 0, 0, 18); // butt spike
+  for (const [a, b] of [[-.52, -.3], [-.86, -.62], [-1.06, -1.0]]) { const n = Math.round((b - a) / .0062); for (let i = 0; i < n; i++) ring(r, .0136, .0019, i % 6 ? M.leather : gold, 0, 0, a + i * .0062, 14); for (const z of [a - .01, b + .004]) L(r, [[z + .008, .0145], [z + .005, .0165], [z - .005, .0165], [z - .008, .0145]], gold, 0, 0, 0, 18); }
+  for (let i = 0; i < 26; i++) { const a = i * .62; for (const q of [0, Math.PI]) { const o = B(r, .0035, .0035, .02, gold, Math.cos(a + q) * .0135, Math.sin(a + q) * .0135, -.5 - i * .0135); o.rotation.set(0, 0, a + q); } } // twin gold vines up the shaft
+  L(r, [[-1.12, .0145], [-1.13, .021], [-1.155, .024], [-1.18, .021], [-1.2, .026], [-1.225, .026], [-1.25, .017], [-1.3, .013]], gold, 0, 0, 0, 22); ring(r, .0262, .0026, glow, 0, 0, -1.212, 22);
+  // blade: two halves with the ember between them
+  for (const s of [-1, 1]) { const g = crease(extr([[s * .004, 0], [s * .03, .015, .01], [s * .052, .075, .03], [s * .05, .15, .05], [s * .03, .27, .06], [s * .0035, .44]], .012, { b: .0048, cs: 8 })); g.rotateX(-Math.PI / 2); g.scale(1.45, 1.45, 1.25); put(r, g, M.blade, { z: -1.26 }); }
+  { const g = extr([[-.0045, .0], [-.0055, .1], [-.0035, .3], [0, .4], [.0035, .3], [.0055, .1], [.0045, .0]], .009, { b: .001 }); g.rotateX(-Math.PI / 2); g.scale(1.7, 1.6, 1.25); put(r, g, glow, { z: -1.26 }); }
+  for (const s of [-1, 1]) { // wings, hooked forward
+    const g = crease(extr([[s * .012, .0], [s * .06, -.03, .02], [s * .115, .01, .04], [s * .135, .1], [s * .1, .045, .03], [s * .058, .022, .02], [s * .014, .04]], .01, { b: .004, cs: 6 })); g.rotateX(-Math.PI / 2); g.scale(1.3, 1.3, 1.3); put(r, g, M.blade, { z: -1.2 });
+    const e = extr([[s * .05, -.012], [s * .1, .018], [s * .096, .024], [s * .05, -.004]], .0125, { b: .0006 }); e.rotateX(-Math.PI / 2); e.scale(1.3, 1.35, 1.3); put(r, e, glow, { z: -1.2 });
+  }
+  const red = new THREE.MeshStandardMaterial({ color: 0xa3151f, roughness: .85, side: THREE.DoubleSide }), black = new THREE.MeshStandardMaterial({ color: 0x1a1218, roughness: .9 });
+  for (let i = 0; i < 22; i++) { const a = i / 22 * TAU, t = new THREE.Mesh(new THREE.ConeGeometry(.0052, .105 + (i % 3) * .018, 5), i % 4 ? red : black); t.rotation.set(-Math.PI / 2 + .35 + Math.sin(a) * .35, 0, 0); t.position.set(Math.cos(a) * .019, Math.sin(a) * .019 - .008, -1.09); t.rotation.z = Math.cos(a) * .38; r.add(t); }
+  for (const [x, w, l] of [[-.012, .016, .26], [.014, .013, .2]]) { const g = new THREE.PlaneGeometry(w, l, 1, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = .5 - p.getY(i) / l; p.setZ(i, Math.sin(k * 5 + x * 90) * .018 * k); } g.translate(0, -l / 2, 0); g.computeVertexNormals(); const q = new THREE.Mesh(g, red); q.position.set(x, -.02, -1.11); q.rotation.set(.35, x * 20, x * 6); r.add(q); }
+  const aura = P.aura = new THREE.Mesh(new THREE.ConeGeometry(.075, .62, 7, 1, true).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff6a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); aura.position.z = -1.48; aura.visible = false; aura.userData.dyn = true; r.add(aura);
+  return mk(root, P, { noAds: true, muzzle: anchor(root, 0, 0, -1.3), eject: anchor(root, 0, 0, 0), rh: anchor(root, 0, 0, .12), lh: anchor(root, 0, 0, -.2), lhRest: new V3(0, 0, -.2) });
 }
 
 // ---------------- HIDDEN (story mode rewards) ----------------
@@ -580,7 +593,7 @@ function buildSCAR() { // monolithic tan upper, folding stock
   return arMk(r, P, { sightY: .145, adsZ: .38, muzzle: anchor(r, 0, y, -.79), lh: anchor(r, 0, .0, -.4), lhRest: new V3(0, .0, -.4), rh: anchor(r, 0, -.075, .05), ch: new V3(-.05, .07, -.21) });
 }
 function buildAUG() { // bullpup with an integral scope and a clear magazine
-  const r = new THREE.Group(), P = {}, y = .034;
+  const r = new THREE.Group(), P = {}, y = .034; r.userData.scoped = true;
   X(r, .05, [[.27, .06, .02], [.28, -.07, .02], [.18, -.07, .02], [.155, -.05, .01], [.07, -.05, .01], [.05, -.035, .02], [-.12, -.03], [-.2, -.03, .02], [-.21, .02], [-.05, .058, .02]], M.olive, { rd: 1, b: .012 }); X(r, .036, [[.12, .06], [-.21, .06, .006], [-.26, .05, .01], [-.26, .014, .01], [-.2, .01], [.1, .03]], M.gun, { b: .004 });
   X(r, .026, [[.03, -.03], [.07, -.03, .01], [.08, -.09, .02], [.082, -.138, .01], [.044, -.14, .01], [.034, -.09, .02], [.02, -.05]], M.olive, { rd: 1, b: .009 }); X(r, .02, [[.05, -.13], [-.07, -.125, .03], [-.09, -.03], [-.075, -.03], [-.06, -.105, .025], [.04, -.112]], M.olive, { rd: 1, b: .006 }); trig(r, -.01, -.036, M.poly);
   barrel(r, -.56, -.25, y, .0092); L(r, [[-.255, .018], [-.3, .018], [-.32, .012]], M.gun, 0, y, 0, 18); for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI + .3; const q = B(r, .003, .003, .05, M.dark, Math.cos(a) * .0112, y + Math.sin(a) * .0112, -.585); q.rotation.z = a; } L(r, [[-.55, .011], [-.62, .0115], [-.625, .006]], M.gun, 0, y, 0, 16);

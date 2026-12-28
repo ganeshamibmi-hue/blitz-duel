@@ -9,9 +9,11 @@ mods = [('three', 'three.module.js', {}),
         ('guns', 'js/guns.js', {'../three.module.js': 'three', './models.js': 'models'}),
         ('levels', 'js/levels.js', {'../three.module.js': 'three'}),
         ('mega', 'js/mega.js', {'../three.module.js': 'three', './models.js': 'models'}),
-        ('maps', 'js/maps.js', {'../three.module.js': 'three', './models.js': 'models', './levels.js': 'levels', './mega.js': 'mega'}),
+        ('annex', 'js/annex.js', {'../three.module.js': 'three'}),
+        ('maps', 'js/maps.js', {'./annex.js': 'annex', '../three.module.js': 'three', './models.js': 'models', './levels.js': 'levels', './mega.js': 'mega'}),
         ('rot', 'js/rot.js', {'../three.module.js': 'three', './models.js': 'models'}),
         ('blocks', 'js/blocks.js', {'../three.module.js': 'three'}),
+        ('crowd', 'js/crowd.js', {'../three.module.js': 'three', './blocks.js': 'blocks'}),
         ('skins', 'js/skins.js', {'../three.module.js': 'three', './models.js': 'models', './guns.js': 'guns'}),
         ('finishers', 'js/finishers.js', {'../three.module.js': 'three'}),
         ('shop', 'js/shop.js', {'../three.module.js': 'three', './rot.js': 'rot', './skins.js': 'skins', './finishers.js': 'finishers'}),
@@ -20,7 +22,7 @@ mods = [('three', 'three.module.js', {}),
         ('account', 'js/account.js', {'./cloud.js': 'cloud'}),
         ('story', 'js/story.js', {}),
         ('motion', 'js/motion.js', {'../three.module.js': 'three'}),
-        ('main', 'js/main.js', {'./story.js': 'story', '../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './blocks.js': 'blocks', './motion.js': 'motion', './guns.js': 'guns', './maps.js': 'maps', './shop.js': 'shop', './rot.js': 'rot', './p2p.js': 'p2p', './account.js': 'account'})]
+        ('main', 'js/main.js', {'./story.js': 'story', '../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './blocks.js': 'blocks', './crowd.js': 'crowd', './motion.js': 'motion', './guns.js': 'guns', './maps.js': 'maps', './shop.js': 'shop', './rot.js': 'rot', './p2p.js': 'p2p', './account.js': 'account'})]
 blocks = []
 for name, path, deps in mods:
     src = (root / path).read_text(encoding='utf-8').replace('</script', '<\\/script')
@@ -29,7 +31,7 @@ loader = """<script>
 // tiny module loader: each inlined module becomes a blob URL; imports are rewritten to point at them
 (() => {
   const urls = {};
-  for (const name of ['three', 'sfx', 'audio', 'models', 'guns', 'levels', 'mega', 'maps', 'rot', 'blocks', 'skins', 'finishers', 'shop', 'p2p', 'cloud', 'account', 'story', 'motion', 'main']) {
+  for (const name of __ORDER__) {
     const el = document.getElementById('mod-' + name), deps = JSON.parse(el.dataset.deps);
     let src = el.textContent;
     for (const [spec, dep] of Object.entries(deps)) src = src.split("'" + spec + "'").join("'" + urls[dep] + "'");
@@ -39,6 +41,7 @@ loader = """<script>
   s.textContent = "import '" + urls.main + "';"; document.body.appendChild(s);
 })();
 </script>"""
+loader = loader.replace('__ORDER__', json.dumps([m[0] for m in mods]))
 out = html.replace('<script type="module" src="js/main.js"></script>', '\n'.join(blocks) + '\n' + loader)
 assert out != html
 (root / 'blitz-duel-standalone.html').write_text(out, encoding='utf-8')

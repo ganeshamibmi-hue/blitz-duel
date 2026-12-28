@@ -456,6 +456,12 @@ function playSample(entry, pos) {
   src.start(c.currentTime + .003);
   src.onended = () => { try { tail.disconnect(); src.disconnect(); } catch (e) { } };
 }
+// takes are baked one at a time while the browser has nothing better to do, never in the middle of a frame
+const JOBS = []; let pumping = false;
+const idle = f => window.requestIdleCallback ? requestIdleCallback(f, { timeout: 2500 }) : setTimeout(f, 60);
+function pumpJobs() { if (pumping || !JOBS.length) return; pumping = true; idle(() => { pumping = false; const j = JOBS.shift(); if (j && A.ctx && !j[4].fail) renderSample(...j); setTimeout(pumpJobs, 45); }); }
+// the sounds every fight needs, baked in the lobby
+export function bakeSounds(list) { if (!A.ctx || A.baked || typeof OfflineAudioContext === 'undefined') return; A.baked = true; for (const [k, args, b] of list) { if (!RAW[k]) continue; const pos = b >= 0 ? { x: 0, y: 0, z: 0 } : null, a = args.map(x => x === '@' ? pos : x); let key = keyOf(k, a).key; if (pos) key = key.replace(/@\d/, '@' + b); if (A.cache.has(key)) continue; const e = { bufs: [], rev: 0, slap: 0, fail: false }; A.cache.set(key, e); JOBS.push([k, a, pos, b, e]); } pumpJobs(); }
 for (const k of Object.keys(S)) {
   const f = RAW[k];
   S[k] = function (...a) {
@@ -472,7 +478,7 @@ for (const k of Object.keys(S)) {
     let e = A.cache.get(key);
     if (!e && A.cache.size < 700 && A.pending < 24 && typeof OfflineAudioContext !== 'undefined') {
       e = { bufs: [], rev: 0, slap: 0, fail: false }; A.cache.set(key, e);
-      renderSample(k, a, pos, b, e); renderSample(k, a, pos, b, e);
+      const p0 = pos && { x: 0, y: 0, z: 0 }, a0 = pos ? a.map(x => x === pos ? p0 : x) : a; JOBS.push([k, a0, p0, b, e], [k, a0, p0, b, e]); pumpJobs();
     }
     try {
       if (e && e.bufs.length) return playSample(e, pos);
@@ -481,6 +487,7 @@ for (const k of Object.keys(S)) {
   };
 }
 // ---- recorded samples ------------------------------------------------------------------------------
+export const RECNAMES = () => Object.keys(REC);
 export const SMP = { ok: false, b: {}, last: {}, load: null, n: 0 };
 export function loadSamples() {
   if (SMP.load || !A.ctx) return SMP.load;

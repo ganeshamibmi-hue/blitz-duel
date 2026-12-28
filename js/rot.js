@@ -37,6 +37,13 @@ function mats() {
   const iris = new THREE.MeshBasicMaterial({ map: tex((g, s) => { const c = s / 2, gr = g.createRadialGradient(c, c, 20, c, c, c); gr.addColorStop(0, '#f4ff8a'); gr.addColorStop(.45, '#9be81a'); gr.addColorStop(.85, '#2c5a08'); gr.addColorStop(1, '#0a1402'); g.fillStyle = gr; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(20,40,0,.5)'; g.lineWidth = 4; for (let i = 0; i < 60; i++) { const a = i / 60 * 6.283; g.beginPath(); g.moveTo(c + Math.cos(a) * 60, c + Math.sin(a) * 60); g.lineTo(c + Math.cos(a) * 240, c + Math.sin(a) * 240); g.stroke(); } g.fillStyle = '#050802'; g.beginPath(); g.ellipse(c, c, 44, 190, 0, 0, 7); g.fill(); }) });
   return MAT = { flesh, bone, boil, slime, vine, white, iris };
 }
+// awakened: the same growth burnt black, lit from inside in crimson
+let AWK = null;
+function awkMats() {
+  if (AWK) return AWK; const M = mats(), c = (m, o) => { const q = m.clone(); Object.assign(q, o); return q; }, H = h => new THREE.Color(h);
+  return AWK = { ...M, flesh: c(M.flesh, { color: H(0x8a6a86), emissive: H(0xff2048), emissiveIntensity: 1.6, roughness: .25 }), bone: c(M.bone, { color: H(0x17101c), roughness: .16, metalness: .5, clearcoat: 1 }), boil: c(M.boil, { color: H(0x9a0a22), emissive: H(0x8a0418) }), slime: c(M.slime, { color: H(0x8a0a24), emissive: H(0xb00828) }), vine: c(M.vine, { color: H(0x0c060c) }), iris: c(M.iris, { color: H(0xff5a5a) }), edge: new THREE.MeshBasicMaterial({ color: 0xff3a60 }), halo: new THREE.MeshBasicMaterial({ color: 0xff4a6a, transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false }) };
+}
+export const irisMat = () => awkMats().iris, awkBone = () => awkMats().bone, awkFlesh = () => awkMats().flesh;
 const n3 = (x, y, z) => Math.sin(x * 61 + y * 23) * Math.sin(y * 71 - z * 19 + 1.3) * Math.sin(z * 47 + x * 31 + .7) + .5 * Math.sin(x * 143 + z * 87) * Math.sin(y * 131 - z * 97 + 2);
 const _v = new V3(), _n = new V3();
 // swell a part: subdivide boxes, push vertices out along smooth normals with noise that is continuous across the weapon
@@ -87,7 +94,7 @@ function tube(pts, r, m, seg = 28, rs = 7) {
 }
 export function growRot(model, o = {}) {
   const root = model.root; if (ROT.has(root)) return ROT.get(root);
-  const M = mats(), keep = o.keep || (() => false), pv = root.visible;
+  const M = o.awake ? awkMats() : mats(), keep = o.keep || (() => false), pv = root.visible;
   root.updateWorldMatrix(true, true); const inv = root.matrixWorld.clone().invert(), meshes = [];
   root.traverse(x => { if (x.isMesh && x.geometry && x.geometry.attributes.position && x.geometry.attributes.normal) meshes.push(x); });
   const swapped = [], solid = [];
@@ -98,7 +105,7 @@ export function growRot(model, o = {}) {
   }
   // ---- growths ----
   const box = new THREE.Box3(), tb = new THREE.Box3(); for (const x of solid) { x.geometry.computeBoundingBox(); box.union(tb.copy(x.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, x.matrixWorld))); }
-  const parts = [], R = { anim: [], eyes: [], boils: [], drips: [], parts, swapped, hurt: 0 }, L = box.max.z - box.min.z, sightY = model.sightY || 9;
+  const parts = [], R = { M, anim: [], eyes: [], boils: [], drips: [], parts, swapped, hurt: 0 }, L = box.max.z - box.min.z, sightY = model.sightY || 9;
   const rc = new THREE.Raycaster(), rm = root.matrixWorld;
   const cast = (from, dir) => { rc.set(from.clone().applyMatrix4(rm), dir.clone().transformDirection(rm)); rc.near = 0; rc.far = 3; const h = rc.intersectObjects(solid, false)[0]; if (!h) return null; return { p: h.point.clone().applyMatrix4(inv), n: h.face.normal.clone().transformDirection(h.object.matrixWorld).transformDirection(inv), o: h.object }; };
   const holders = new Map();
@@ -132,6 +139,11 @@ export function growRot(model, o = {}) {
   // slime hanging off the underside
   for (let i = 0; i < 9; i++) { const z = rand(box.min.z + .05, box.max.z - .05), h = cast(new V3(rand(-.02, .02), box.min.y - .2, z), new V3(0, 1, 0)); if (!h || nearGrip(h.p, .05)) continue; const len = rand(.03, .085), g = new THREE.Group(); g.position.copy(h.p); g.userData.dyn = true; const s = new THREE.Mesh(new THREE.CylinderGeometry(.0042, .0013, len, 6), M.slime); s.geometry.translate(0, -len / 2, 0); const d = new THREE.Mesh(new THREE.SphereGeometry(.0052, 8, 7), M.slime); d.position.y = -len; d.scale.y = 1.5; g.add(s, d); hold(h.o).add(g); R.drips.push({ g, ph: rand(0, 6), len }); }
   for (const g of holders.values()) mergeStatic(g);
+  if (o.awake) { // splinters of itself hang in the air beside it, and a ring of light turns round the front
+    const zf = box.min.z + L * .16, g = new THREE.Group(); g.userData.rotFx = true; g.userData.dyn = true; root.add(g); parts.push(g); R.shards = [];
+    for (let i = 0; i < 9; i++) { const s = i % 2 ? 1 : -1, k = i / 9, a = -.25 - (i % 3) * .55, h = rand(.035, .07), q = new THREE.Group(), c = new THREE.Mesh(new THREE.OctahedronGeometry(1), M.bone), e = new THREE.Mesh(new THREE.OctahedronGeometry(1), M.edge); c.scale.set(.009, h, .013); e.scale.set(.0035, h * 1.06, .0145); q.add(c, e); g.add(q); q.userData = { s, a, z: box.min.z + L * (.06 + k * .42), r: .085 + (i % 3) * .022, ph: i * 1.7 }; R.shards.push(q); }
+    const cy = model.muzzle ? model.muzzle.getWorldPosition(new V3()).applyMatrix4(inv).y : 0; R.halo = []; for (let i = 0; i < 2; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(.062 + i * .014, .0016, 5, 5 + i * 3), M.halo); t.position.set(0, cy, zf - i * .05); g.add(t); R.halo.push(t); }
+  }
   root.traverse(x => { if (x.isMesh) x.frustumCulled = false; });
   ROT.set(root, R); root.visible = pv; return R;
 }
@@ -144,11 +156,12 @@ export function stockCopy(root) {
 }
 export const rotKick = root => { const R = ROT.get(root); if (R) R.hurt = 1; };
 export function rotTick(root, dt, sway = 0) {
-  const R = ROT.get(root); if (!R) return; const t = T.t += dt, M = mats(); R.hurt = Math.max(0, R.hurt - dt * 4);
+  const R = ROT.get(root); if (!R) return; const t = T.t += dt, M = R.M; R.hurt = Math.max(0, R.hurt - dt * 4);
   const beat = Math.pow(Math.max(0, Math.sin(t * 4.2)), 6) + .6 * Math.pow(Math.max(0, Math.sin(t * 4.2 - .9)), 8);
   M.flesh.emissiveIntensity = .75 + beat * 1.5 + R.hurt * 3; M.boil.emissiveIntensity = .7 + beat * .8 + R.hurt * 2;
   for (const q of R.boils) q.b.scale.setScalar(1 + Math.sin(t * q.sp + q.ph) * .16 + R.hurt * .4);
   for (const q of R.drips) { const k = 1 + Math.sin(t * 1.7 + q.ph) * .22; q.g.scale.set(1 / Math.sqrt(k), k, 1 / Math.sqrt(k)); q.g.rotation.set(Math.sin(t * 2.3 + q.ph) * .12, 0, Math.sin(t * 1.9 + q.ph) * .14 + sway); }
+  if (R.shards) { for (const q of R.shards) { const u = q.userData, a = u.a + Math.sin(t * 1.1 + u.ph) * .3, r = u.r + Math.sin(t * 2.3 + u.ph) * .008 + R.hurt * .06; q.position.set(u.s * Math.cos(a) * r, Math.sin(a) * r, u.z + Math.sin(t * .9 + u.ph) * .02); q.rotation.set(-1.2 + Math.sin(t + u.ph) * .2, t * .7 + u.ph, u.s * .5); } R.halo.forEach((h, i) => { h.rotation.z = t * (i ? -1.6 : 1.1); h.scale.setScalar(1 + beat * .06 + R.hurt * .35); }); }
   if (R.jaw) { const o = -1.15 + Math.sin(t * 1.8) * .1 + R.hurt * .95; for (const j of R.jaw) j.rotation.x = o; R.lip.scale.setScalar(1 + R.hurt * .25 + beat * .04); }
   for (const e of R.eyes) {
     if ((e.next -= dt) <= 0) { e.next = rand(.25, 1.9); e.to = [rand(-.55, .55), rand(-.5, .5)]; } const k = 1 - Math.exp(-18 * dt); e.look[0] += (e.to[0] - e.look[0]) * k; e.look[1] += (e.to[1] - e.look[1]) * k; e.spin.rotation.set(e.look[1], e.look[0], 0);

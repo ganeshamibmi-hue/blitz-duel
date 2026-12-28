@@ -6,10 +6,12 @@ const rng = s => () => { s = Math.imul(s ^ s >>> 15, 1 | s); s ^= s + Math.imul(
 const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
 
 // a list of blocks -> one geometry. Block: w,h,d, colour, x,y,z, { c: bevel, g: glow 0..1, r: [rx,ry,rz] }
+let LITE = false; // the far version of a body: plain cubes, no bevels, none of the tiny pieces
 function mesh(list, unitY) {
+  if (LITE) list = list.filter(b => Math.max(b[0], b[1], b[2]) > .06 || (b[7] && b[7].g));
   const P = [], N = [], K = [], a = new V3(), b = new V3(), n = new V3();
   for (const [w, h, d, col, x = 0, y = 0, z = 0, o = {}] of list) {
-    const H = [w / 2, h / 2, d / 2], c = Math.min(o.c ?? .014, H[0] * .45, H[1] * .45, H[2] * .45), eu = o.r && new THREE.Euler(...o.r); C.set(col);
+    const H = [w / 2, h / 2, d / 2], c = LITE ? 0 : Math.min(o.c ?? .014, H[0] * .45, H[1] * .45, H[2] * .45), eu = o.r && new THREE.Euler(...o.r); C.set(col);
     const v = (s, ax) => { const q = [0, 1, 2].map(i => s[i] * (i === ax ? H[i] : H[i] - c)); return new V3(...q); };
     const poly = ps => { a.subVectors(ps[1], ps[0]); b.subVectors(ps[2], ps[0]); n.crossVectors(a, b).normalize(); const m = ps.reduce((t, p) => t.add(p), new V3()); if (n.dot(m) < 0) { ps.reverse(); n.negate(); } const nn = n.clone(); if (eu) nn.applyEuler(eu); const q = ps.map(p => { const r = p.clone(); if (eu) r.applyEuler(eu); return r; }); for (let i = 1; i + 1 < q.length; i++) for (const p of [q[0], q[i], q[i + 1]]) { P.push(p.x + x, p.y + y, p.z + z); N.push(nn.x, nn.y, nn.z); K.push(C.r, C.g, C.b, o.g || 0); } };
     for (let ax = 0; ax < 3; ax++) { const u = (ax + 1) % 3, w2 = (ax + 2) % 3; for (const s of [-1, 1]) poly([[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([p, q]) => { const g = []; g[ax] = s; g[u] = p; g[w2] = q; return v(g, ax); }));
@@ -33,7 +35,7 @@ function face(L, Z, boss, seed, s = 1, X = 0, Y = 0, F = -.176, brow = 0x15110e,
 
 function make(s, team) {
   const f = s.fit, Z = !!s.z, R = rng((s.seed || 1) * 7919 + 13), big = (s.bulk || 1) > 1.15, fus = s.boss === 'fusion', thin = s.boss === 'coach', arm = !!f.armor, G = {};
-  const W = big ? 1.26 : 1, skin = Z ? mix(s.skin ?? 0x9aa48a, 0x5f9a3c, .55) : s.skin ?? 0xe3bc96, skinD = mix(skin, 0x1d2a12, .4), grim = c => Z ? mix(c, 0x2a2c20, .28) : c;
+  const W = big ? 1.26 : 1, skin = fus ? 0x3b2030 : Z ? mix(s.skin ?? 0x9aa48a, 0x5f9a3c, .55) : s.skin ?? 0xe3bc96, skinD = mix(skin, 0x1d2a12, .4), grim = c => fus ? mix(c, 0x140c16, .72) : Z ? mix(c, 0x2a2c20, .28) : c;
   const top = arm ? team : grim(f.top), pants = grim(f.pants ?? f.skirt ?? 0x333333), shoe = grim(f.shoe ?? 0x222222), hair = f.hair ?? 0x15110e, legC = f.skirt != null ? skin : pants, shinC = f.skirt != null ? grim(f.sock ?? 0xe8e8ea) : pants, GEAR = 0x2b3038, POD = 0xa6ff2e;
   const tw = .45 * W, td = .235 * W, aw = .15 * (big ? 1.3 : thin ? .85 : 1), lw = .196 * (big ? 1.25 : 1);
   // rot growths: little glowing cubes
@@ -101,6 +103,8 @@ function make(s, team) {
 
 const DONE = new Map();
 function body(s, team) { const k = JSON.stringify(s) + (s.fit.armor ? team : ''); let g = DONE.get(k); if (!g) DONE.set(k, g = make(s, team)); return g; }
+const PARTS = ['hips', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR', 'torso', 'head', 'upR', 'foR', 'handR', 'upL', 'foL', 'handL'];
+export function bodyParts(s, lite) { let G; if (lite) { LITE = true; try { G = make(s, 0xffffff); } finally { LITE = false; } } else G = body(s, 0xffffff); return PARTS.map(k => G[k]); }
 // builds a few figures at a time while you are in the lobby, so starting a match never waits for them
 export function preblock(specs, team = 0xffffff) { const q = specs.slice(), step = () => { const s = q.shift(); if (s) { body(s, team); setTimeout(step, 40); } }; step(); }
 function mat() {
@@ -111,12 +115,12 @@ function mat() {
 }
 const nothing = new THREE.BufferGeometry(); nothing.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
 export function buildBlocks(s, team) {
-  const G = body(s, team), m = mat(), g = new THREE.Group(), parts = [], big = (s.bulk || 1) > 1.15;
-  const grp = (p, x, y, z) => { const o = new THREE.Group(); o.position.set(x, y, z); p.add(o); return o; }, put = (p, k, sh = true) => { const o = new THREE.Mesh(G[k], m); o.castShadow = sh; o.receiveShadow = true; p.add(o); if (sh) parts.push(o); return o; };
+  const G = body(s, team), m = mat(), g = new THREE.Group(), parts = [], all = [], big = (s.bulk || 1) > 1.15;
+  const grp = (p, x, y, z) => { const o = new THREE.Group(); o.position.set(x, y, z); p.add(o); return o; }, put = (p, k, sh = true) => { const o = new THREE.Mesh(G[k], m); o.castShadow = sh; o.receiveShadow = true; p.add(o); if (sh) parts.push(o); all[PARTS.indexOf(k)] = o; return o; };
   const hips = grp(g, 0, .95, 0); put(hips, 'hips'); const mass = G.mass ? put(g, 'mass') : null, legs = [], knees = [], feet = []; g.rotation.order = 'YXZ';
   for (const q of [-1, 1]) { const L = q > 0 ? 'R' : 'L', hip = grp(g, q * (big ? .14 : .105), .9, 0); hip.rotation.order = 'ZYX'; put(hip, 'thigh' + L); const knee = grp(hip, 0, -.4, 0); put(knee, 'shin' + L); const foot = grp(knee, 0, -.42, 0); put(foot, 'foot' + L, false); legs.push(hip); knees.push(knee); feet.push(foot); }
   const torso = grp(g, 0, 1, 0); put(torso, 'torso'); const head = grp(g, 0, 1.62, 0); put(head, 'head'); const arms = grp(g, 0, 1.38, 0), shx = big ? .38 : .295;
   const arm = q => { const L = q > 0 ? 'R' : 'L', e = () => { const o = new THREE.Mesh(nothing, m); o.visible = false; arms.add(o); return o; }, hand = grp(arms, 0, 0, 0); put(hand, 'hand' + L, false); return { up: put(arms, 'up' + L), fo: put(arms, 'fo' + L), el: e(), pad: e(), hand, sh: new V3(q * shx, .03, 0) }; };
   const armR = arm(1), armL = arm(-1); let lod = 0;
-  return { g, hips, feet, hipW: big ? .14 : .105, shX: shx, legs, knees, head, torso, arms, armR, armL, mats: [m], visor: null, human: true, G, mat: m, mass, setLod(n) { if (n === lod) return; lod = n; for (const p of parts) p.castShadow = n < 2; } };
+  return { g, hips, feet, hipW: big ? .14 : .105, shX: shx, legs, knees, head, torso, arms, armR, armL, mats: [m], visor: null, human: true, all, G, mat: m, mass, setLod(n) { if (n === lod) return; lod = n; for (const p of parts) p.castShadow = n < 2; } };
 }

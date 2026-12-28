@@ -1,6 +1,7 @@
 // Arena maps: themed geometry + collision boxes
 import * as THREE from '../three.module.js';
 import { mergeStatic, fuse } from './models.js';
+import { ANNEX_ROOMS, YARD, buildAnnex } from './annex.js';
 import { createLevels } from './levels.js';
 import { buildMega, MEGA } from './mega.js';
 const V3 = THREE.Vector3;
@@ -290,10 +291,16 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
     const g = new THREE.Group(); g.position.set(x, y0, z); group.add(g);
     const parts = [];
     if (kind === 'shutter' || kind === 'wood') {
-      const wood = kind === 'wood', m = new THREE.Mesh(worldBox(w, h, d, 1), wood ? new THREE.MeshStandardMaterial({ color: 0x7a5434, roughness: .75 }) : mat('metal')); m.position.y = h / 2; g.add(m); parts.push({ m, off: new V3(0, h - .3, 0), base: m.position.clone() });
+      if (kind === 'wood') { // sliding school doors: framed leaves with a glass light and a sunk handle, they run into the wall
+        const wm = new THREE.MeshStandardMaterial({ color: 0x8a6038, roughness: .7 }), fm = new THREE.MeshStandardMaterial({ color: 0x5c3d22, roughness: .7 }), gm = new THREE.MeshStandardMaterial({ color: 0x9ab8c8, roughness: .1, metalness: .3 }), n = Math.max(2, Math.round(w / 1.5)), lw = w / n, bx = (g, w, h, d, m, x, y, z = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); };
+        for (const s of [-1, 1]) { const half = new THREE.Group(); half.position.set(s * w / 4, h / 2, 0); g.add(half);
+          for (let i = 0; i < n / 2; i++) { const x = (i + .5) * lw - w / 4, z = (i % 2) * .03; bx(half, lw - .01, h, d * .55, wm, x, 0, z); for (const q of [-1, 1]) { bx(half, .1, h, d * .8, fm, x + q * (lw / 2 - .05), 0, z); bx(half, lw - .01, .14, d * .8, fm, x, q * (h / 2 - .07), z); } bx(half, lw - .01, .08, d * .8, fm, x, .12, z); bx(half, lw * .62, h * .24, d * .62, gm, x, h * .26, z); bx(half, .05, .3, d * .9, MS.steel, x - s * lw * .34, -h * .12, z); }
+          mergeStatic(half); parts.push({ m: half, off: new V3(s * (w / 2 - .02), 0, 0), base: half.position.clone() }); }
+      } else {
+      const wood = false, m = new THREE.Mesh(worldBox(w, h, d, 1), wood ? new THREE.MeshStandardMaterial({ color: 0x7a5434, roughness: .75 }) : mat('metal')); m.position.y = h / 2; g.add(m); parts.push({ m, off: new V3(0, h - .3, 0), base: m.position.clone() });
       if (wood) { const along = w > d, L = Math.max(w, d), win = new THREE.Mesh(new THREE.BoxGeometry(along ? L * .3 : d + .04, h * .25, along ? d + .04 : L * .3), new THREE.MeshStandardMaterial({ color: 0x9ab8c8, roughness: .1, metalness: .3 })); win.position.y = h * .22; m.add(win); const kn = new THREE.Mesh(new THREE.BoxGeometry(along ? .08 : d + .14, .08, along ? d + .14 : .08), MS.steel); kn.position.set(along ? L * .38 : 0, -h * .05, along ? 0 : L * .38); m.add(kn); }
-      else { for (let i = 1; i < 8; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(w + (w < d ? .04 : 0), .05, d + (w < d ? 0 : .04)), MS.trim); r.position.y = -h / 2 + i * h / 8; m.add(r); }
-        const st = new THREE.Mesh(new THREE.BoxGeometry(w + .02, .2, d + .06), DOOR.warn); st.position.y = -h / 2 + .1; m.add(st); }
+      { for (let i = 1; i < 8; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(w + (w < d ? .04 : 0), .05, d + (w < d ? 0 : .04)), MS.trim); r.position.y = -h / 2 + i * h / 8; m.add(r); }
+        const st = new THREE.Mesh(new THREE.BoxGeometry(w + .02, .2, d + .06), DOOR.warn); st.position.y = -h / 2 + .1; m.add(st); } }
     } else {
       for (const sd of [-1, 1]) {
         const m = new THREE.Group(); m.position.set(sd * w / 4, 0, 0); g.add(m);
@@ -512,14 +519,14 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           [-2, 2, -14, -8, 3.8], [-9, 9, -18, -14, 3.8], [-9, -6, -26, -18, 3.8], [6, 9, -26, -18, 3.8], [-2, 2, -20, -18, 3.8], [-4, 4, -24, -20, 5], // fork round the reactor
           [-12, 12, -38, -26, 5.4], [-18, -12, -32, -28, 3.8], [12, 18, -32, -28, 3.8], // briefing room, cross streets
           [-27, -22, -28, -24, 3.8], [-41, -27, -36, -16, 5.4], [22, 27, -28, -24, 3.8], [27, 41, -36, -16, 5.4], // armoury and lab behind airlocks
-          [-3, 3, -48, -38, 3.8], [-36, -32, -48, -36, 3.8], [32, 36, -48, -36, 3.8], [-41, 41, -140, -48, 0],
+          [-3, 3, -48, -38, 3.8], [-36, -32, -48, -36, 3.8], [32, 36, -48, -36, 3.8], [...YARD, 0], ...ANNEX_ROOMS,
         ];
-        info.bounds = [-41, 41, -140, 20];
-        const ftex = mat('baseFloor').map.clone(); ftex.needsUpdate = true; ftex.repeat.set(28, 56);
+        info.bounds = [-76, 76, -180, 20];
+        const ftex = mat('baseFloor').map.clone(); ftex.needsUpdate = true; ftex.repeat.set(52, 70);
         const fm = new THREE.MeshStandardMaterial({ map: ftex, roughness: .3, metalness: .15 }); fm.envMapIntensity = .9;
-        const fl = new THREE.Mesh(new THREE.PlaneGeometry(84, 164), fm); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, -61); fl.receiveShadow = true; group.add(fl);
-        const rangeTex = mat('fConcrete').map.clone(); rangeTex.needsUpdate = true; rangeTex.repeat.set(36, 46);
-        const rf = new THREE.Mesh(new THREE.PlaneGeometry(82, 92), new THREE.MeshStandardMaterial({ map: rangeTex, roughness: .6 })); rf.rotation.x = -Math.PI / 2; rf.position.set(0, .005, -94); rf.receiveShadow = true; group.add(rf);
+        const fl = new THREE.Mesh(new THREE.PlaneGeometry(156, 210), fm); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, -80); fl.receiveShadow = true; group.add(fl);
+        const rangeTex = mat('fConcrete').map.clone(); rangeTex.needsUpdate = true; rangeTex.repeat.set(67, 66);
+        const rf = new THREE.Mesh(new THREE.PlaneGeometry(152, 132), new THREE.MeshStandardMaterial({ map: rangeTex, roughness: .6 })); rf.rotation.x = -Math.PI / 2; rf.position.set(0, .005, -114); rf.receiveShadow = true; group.add(rf);
         const roofM = new THREE.MeshStandardMaterial({ color: 0x6b7078, roughness: .8, metalness: .1 }), stripM = new THREE.MeshBasicMaterial({ color: 0xd4ecff }), ribM = new THREE.MeshStandardMaterial({ color: 0x4a4f58, roughness: .6, metalness: .3 });
         const pilM = new THREE.MeshStandardMaterial({ color: 0x3b4250, roughness: .5, metalness: .35 }), scrM = (a, b, c) => new THREE.MeshBasicMaterial({ map: textTex(a, b, c), transparent: true });
         for (const [x0, x1, z0, z1, h] of ROOMS) if (h) {
@@ -531,7 +538,7 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           for (let i = 0; i < n; i++) { const t = -L / 2 + (i + .5) * L / n; for (const o of Wd > 6 ? [-Wd / 4, Wd / 4] : [0]) dbox(cx + (lng ? o : t), h - .06, cz + (lng ? t : o), lng ? .5 : L / n * .55, .05, lng ? L / n * .55 : .5, stripM, false); }
           if (Wd <= 4) for (const sd of [-1, 1]) { const o = sd * (Wd / 2 - .2); pipeRun(lng ? cx + o : x0 + .3, lng ? z0 + .3 : cz + o, lng ? cx + o : x1 - .3, lng ? z1 - .3 : cz + o, h - .42, .07, sd < 0 ? MS.steel : MS.barrelY); }
         }
-        carve(ROOMS, -44, -142, 88, 164, (cx, cz, w, d, top, open) => {
+        carve(ROOMS, -80, -184, 160, 208, (cx, cz, w, d, top, open) => {
           const H = open ? 8 : top + .4, m = addBox(cx, 0, cz, w, H, d, open ? 'wall' : 'baseWall');
           if (!open) { m.castShadow = false; dbox(cx, 0, cz, w + .1, .34, d + .1, MS.trim, false); dbox(cx, 1.02, cz, w + .05, .1, d + .05, pilM, false); dbox(cx, 1.15, cz, w + .04, .03, d + .04, MS.glowT, false);
             // buttresses break up long walls
@@ -603,7 +610,7 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         // ---- lab: rot specimens in tanks ----
         { const liq = new THREE.MeshPhysicalMaterial({ color: 0x9aff2a, emissive: 0x3f9a08, emissiveIntensity: .8, transparent: true, opacity: .38, roughness: .05, depthWrite: false }), core = new THREE.MeshStandardMaterial({ color: 0x3a1218, roughness: .4, emissive: 0x4a8a10, emissiveIntensity: .5 });
           [[30.5, -19], [34, -19], [37.5, -19], [30.5, -33], [37.5, -33]].forEach(([x, z], i) => { mesh(new THREE.CylinderGeometry(.95, 1.05, .6, 24), pilM, x, .3, z); mesh(new THREE.CylinderGeometry(.95, .95, .45, 24), pilM, x, 3.5, z); mesh(new THREE.CylinderGeometry(.82, .82, 2.7, 24), liq, x, 1.95, z, false); collide(x, 0, z, 1.9, 3.7, 1.9); const c = mesh(new THREE.IcosahedronGeometry(.34 + (i % 3) * .06, 1), core, x, 1.9, z, false); c.userData.dyn = true; const p = c.geometry.attributes.position; for (let k = 0; k < p.count; k++) { const q = 1 + .35 * Math.sin(p.getX(k) * 19 + i) * Math.sin(p.getY(k) * 17); p.setXYZ(k, p.getX(k) * q, p.getY(k) * q, p.getZ(k) * q); } c.geometry.computeVertexNormals(); anims.push(t => { c.position.y = 1.9 + Math.sin(t * .8 + i) * .22; c.rotation.y = t * .3 + i; c.scale.setScalar(1 + Math.pow(Math.max(0, Math.sin(t * 2.6 + i)), 6) * .16); }); });
-          addBox(34, 0, -26, 4.4, .95, 1.6, 'lobbyWall'); for (const x of [32.6, 34, 35.4]) mesh(new THREE.CylinderGeometry(.07, .07, .3, 12), liq, x, 1.1, -26, false); board(40.9, 3.2, -26, -Math.PI / 2, '부패의 씨앗', '무기에 심으면 되돌릴 수 없다', TG, 4.4); }
+          addBox(34, 0, -26, 4.4, .95, 1.6, 'lobbyWall'); for (const x of [32.6, 34, 35.4]) mesh(new THREE.CylinderGeometry(.07, .07, .3, 12), liq, x, 1.1, -26, false); board(40.9, 3.2, -26, -Math.PI / 2, '부패의 씨앗', '하나 더 심으면 깨어난다', TG, 4.4); }
         // ---- armoury: every weapon on show; main.js fills the stands ----
         { const st = info.racks = [], stand = (x, z, ry) => { st.push({ x, z, ry }); };
           for (let i = 0; i < 9; i++) stand(-40.5, -34.4 + i * 2.05, Math.PI / 2); for (const x of [-39, -37.1, -30.9, -29]) stand(x, -35.5, 0); // primaries: west and north walls
@@ -656,14 +663,15 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         // firing line under a canopy: booths with counters you can walk between
         dbox(0, 4.4, -51.5, 60, .25, 7, new THREE.MeshStandardMaterial({ color: 0x7a808a, roughness: .7, metalness: .1 })); collide(0, 4.4, -51.5, 60, .25, 7); dbox(0, 4.3, -55, 60, .35, .12, MS.glowT, false);
         for (let x = -30; x <= 30; x += 6) { addBox(x, 0, -53.6, .22, 2.4, 2.6, 'metal'); dbox(x, 2.4, -53.6, .3, .06, 2.7, MS.glowO, false); addBox(x, 0, -54.8, .35, 4.4, .35, 'dark'); if (x < 30) { dbox(x + 3, 4.25, -51.5, 3.4, .05, .4, new THREE.MeshBasicMaterial({ color: 0xd4ecff }), false); if (Math.abs(x + 3) > 4) { addBox(x + 1.6, 0, -54.6, 2.2, 1, .7, 'dark'); dbox(x + 1.6, 1, -54.6, 2.3, .06, .8, MS.pallet, false); } const m = scrM('LANE ' + ((x + 36) / 6), '', '#7af7a8'), o = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .6), m); o.position.set(x + 3, 3.75, -54.95); group.add(o); } }
-        for (let x = -30; x <= 30; x += 6) paint(x, -98, .1, 84, MS.paintW);
+        for (let x = -30; x <= 30; x += 6) paint(x, -116, .1, 122, MS.paintW);
         // earth berm and target wall at the far end
-        for (let k = 0; k < 4; k++) addBox(0, k * 1.2, -139 + k * .5 - .5, 80, 1.2, 3.4 - k * .7, 'sandBrick');
+        for (let k = 0; k < 4; k++) addBox(0, k * 1.2, -179 + k * .5 - .5, 150, 1.2, 3.4 - k * .7, 'sandBrick');
         // two-storey shoot house
         { const X = 24, Z = -100; for (const [x, z, w, d] of [[-5, 0, .3, 12], [5, -3.6, .3, 4.8], [5, 3.6, .3, 4.8], [-3.3, -6, 3.4, .3], [3.3, -6, 3.4, .3], [-3.3, 6, 3.4, .3], [3.3, 6, 3.4, .3], [0, -1.8, .3, 5.2], [-2.6, 1.6, 2.4, .3]]) addBox(X + x, 0, Z + z, w, 2.95, d, 'wall2'); addBox(X, 2.95, Z, 10.4, .25, 12.4, 'plat'); for (let i = 0; i < 6; i++) addBox(X - 10.7 + i, 0, Z + 4, 1, (i + 1) * .46, 2.2, 'plat');
           for (const [x, z, w, d] of [[5, 0, .2, 12], [0, -6, 10, .2], [0, 6, 10, .2], [-5, -2.2, .2, 7.4]]) addBox(X + x, 3.2, Z + z, w, .95, d, 'low'); addBox(X + 1, 3.2, Z, 1.6, 1.3, 1.6, 'crate'); label('실내 훈련장', '2층 구조', '#ff8a3a', X, 5.6, Z, 3); info.dummies.push({ p: new V3(X + 2.5, 0, Z - 3), yaw: 0 }, { p: new V3(X - 2.5, 3.2, Z - 3), yaw: 0 }); }
         lamp(-40, -70, 5, Math.PI / 2); lamp(40, -90, 5, -Math.PI / 2); lamp(-40, -110, 5, Math.PI / 2); lamp(40, -130, 5, -Math.PI / 2);
-        skylineCity(110); clouds(10, 80);
+        buildAnnex(info, { addBox, dbox, mesh, collide, label, board, door, group, MS, mat, anims, paint, floorText, scrM, mergeStatic, padZone });
+        { const n = group.children.length; skylineCity(140); for (const o of group.children.slice(n)) o.position.z -= 80; } clouds(10, 80);
         info.spawn = { p: new V3(0, 0, 16), yaw: 0 }; info.spawnRange = { p: new V3(0, 0, -51), yaw: 0 };
       } },
     { kind: 'story', theme: { sky: [0x120a16, 0x4a2030, 0x20141a], fog: [0x18141a, 26, 115], sun: [0xff9a6a, 1.05, 40, 45, -30], hemi: [0xb8b4cc, 0x4a4850, 1.6] }, shadow: 60,
@@ -674,9 +682,9 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         const ROOMS = []; // [x0, x1, z0, z1, floorY, ceilH (0 = open sky), floor texture]
         const R = (x0, x1, z0, z1, y, ch, fk = 'lino') => { ROOMS.push([x0, x1, z0, z1, y, ch, fk]); };
         // 1F: 3-A, 3-B, corridor, east hall, south hall, side rooms (ambush doors), stair A up
-        R(-9, 9, 6, 20, F1, 4.2, 'wood'); R(-1.2, 1.2, 4, 6, F1, 4.2);
-        R(16, 34, 6, 20, F1, 4.2, 'wood'); R(23.8, 26.2, 4, 6, F1, 4.2);
-        R(-34, -16, 6, 20, F1, 4.2, 'wood'); R(-26.2, -23.8, 4, 6, F1, 4.2);
+        R(-9, 9, 6, 20, F1, 4.2, 'wood'); R(-1, 1, 4, 6, F1, 4.2);
+        R(16, 34, 6, 20, F1, 4.2, 'wood'); R(24, 26, 4, 6, F1, 4.2);
+        R(-34, -16, 6, 20, F1, 4.2, 'wood'); R(-26, -24, 4, 6, F1, 4.2);
         R(-40, 44, -2, 4, F1, 4.2);
         R(38, 44, -70, -2, F1, 4.2); R(-40, 44, -76, -70, F1, 4.2);
         R(26, 36, -34, -24, F1, 4.2); R(36, 38, -30, -28, F1, 4.2);
@@ -689,9 +697,9 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         R(-126, -76, -60, -14, F2, 8.5, 'gymWood'); R(-104, -98, -68, -60, F2, 4.2);
         R(-84, -78, -14, -2, F2, 8.7, 'stone');
         // the rooms that carry the longer story: broadcast room (2F), library (3F), science lab (4F)
-        R(-74, -58, -66, -48, F2, 4.2, 'wood'); R(-67.2, -64.8, -68, -66, F2, 4.2);
-        R(-118, -88, -12, 4, F3, 4.2, 'wood'); R(-103.2, -100.8, 4, 6, F3, 4.2);
-        R(-95, -83, 24, 46, F4, 4.4); R(-90.2, -87.8, 46, 48, F4, 4.4);
+        R(-74, -58, -66, -48, F2, 4.2, 'wood'); R(-67, -65, -68, -66, F2, 4.2);
+        R(-118, -88, -12, 4, F3, 4.2, 'wood'); R(-103, -101, 4, 6, F3, 4.2);
+        R(-95, -83, 24, 46, F4, 4.4); R(-90, -88, 46, 48, F4, 4.4);
         // 3F: landing, corridor, multipurpose gym (boss), cafeteria, stair C
         R(-84, -78, -2, 6, F3, 4.2); R(-138, -56, 6, 12, F3, 4.2);
         R(-80, -56, 14, 40, F3, 6.5, 'gymWood'); R(-71, -65, 12, 14, F3, 4.2);
@@ -778,10 +786,11 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         // a row of things along a wall: every `st` metres, the next kind from the list
         const along = (axis, c, a0, a1, y, ry, st, kinds, skip = []) => { let n = 0; for (let a = a0; a <= a1; a += st, n++) { if (skip.some(([p, q]) => a > p - 1.4 && a < q + 1.4)) continue; const k = kinds[n % kinds.length], [x, z] = axis === 'x' ? [a, c] : [c, a]; if (k) k(x, y, z, ry); } };
         // door openings: frame, lintel up to the ceiling, threshold
-        const doorway = (x, z, ax, w, y, ch, h = 3.05) => { const T = 2; if (ax === 'z') { addBox(x, y + h, z, w, ch - h, T, 'schoolWall', 4.5); for (const s of [-1, 1]) { deco(x + s * (w / 2 - .05), y, z, .1, h, T + .16, birchD); } deco(x, y + h - .1, z, w, .1, T + .16, birchD); } else { addBox(x, y + h, z, T, ch - h, w, 'schoolWall', 4.5); for (const s of [-1, 1]) deco(x, y, z + s * (w / 2 - .05), T + .16, h, .1, birchD); deco(x, y + h - .1, z, T + .16, .1, w, birchD); } };
-        for (const x of [0, 25, -25]) doorway(x, 5, 'z', 2.4, F1, 4.2);
+        const plain = m => { const u = m.geometry.attributes.uv; let mx = .01; for (let i = 0; i < u.count; i++) mx = Math.max(mx, u.getY(i)); const k = Math.min(1, .5 / mx); for (let i = 0; i < u.count; i++) u.setY(i, .46 + u.getY(i) * k); }; // only the painted upper half of the wall texture
+        const doorway = (x, z, ax, w, y, ch, h = 3.05) => { const T = 2; if (ax === 'z') { plain(addBox(x, y + h, z, w, ch - h, T, 'schoolWall', 4.5)); for (const s of [-1, 1]) { deco(x + s * (w / 2 - .05), y, z, .1, h, T + .16, birchD); } deco(x, y + h - .1, z, w, .1, T + .16, birchD); } else { plain(addBox(x, y + h, z, T, ch - h, w, 'schoolWall', 4.5)); for (const s of [-1, 1]) deco(x, y, z + s * (w / 2 - .05), T + .16, h, .1, birchD); deco(x, y + h - .1, z, T + .16, .1, w, birchD); } };
+        for (const x of [0, 25, -25]) doorway(x, 5, 'z', 2, F1, 4.2);
         doorway(37, -29, 'x', 2, F1, 4.2); doorway(37, -57, 'x', 2, F1, 4.2); doorway(0, -69, 'z', 2, F1, 4.2); doorway(-28, -69, 'z', 2, F1, 4.2);
-        doorway(-66, -67, 'z', 2.4, F2, 4.2); doorway(-102, 5, 'z', 2.4, F3, 4.2); doorway(-89, 47, 'z', 2.4, F4, 4.4);
+        doorway(-66, -67, 'z', 2, F2, 4.2); doorway(-102, 5, 'z', 2, F3, 4.2); doorway(-89, 47, 'z', 2, F4, 4.4);
         doorway(-101, -61, 'z', 6, F2, 4.2, 3.65); doorway(-68, 13, 'z', 6, F3, 4.2, 3.4); doorway(-113, 13, 'z', 4, F3, 4.2, 3.4);
         // corridors
         { const W = win_, N = notice_, P = (x, y, z, ry) => pilaster(x, y, z, ry, 4.15), P4 = (x, y, z, ry) => pilaster(x, y, z, ry, 4.75);
@@ -802,7 +811,7 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           along('z', -138, 27, 45, F4, Math.PI / 2, 4.5, [N, W]);
           cable(-39.8, 37.8, 3.95, -1.7); cable(-129.8, -58.2, F2 + 3.95, -75.7); cable(-137.8, -56.2, F3 + 3.95, 6.3); cable(-137.8, -60.2, F4 + 4.5, 48.4); }
         // exit signs over the ways out
-        for (const [x, y, z, ax] of [[37.8, 3.3, 1, 'x'], [41, 3.3, -69.6, 'z'], [-39.6, 3.3, -73, 'x'], [-81, F2 + 3.4, -14.3, 'z'], [-135, F3 + 3.4, 11.7, 'z'], [-63, F4 + 3.7, 65.7, 'z'], [-101, F2 + 3.8, -67.8, 'z']]) { deco(x, y, z, ax === 'x' ? .1 : .9, .3, ax === 'x' ? .9 : .1, MS.black); deco(x, y + .04, z, ax === 'x' ? .13 : .82, .22, ax === 'x' ? .82 : .13, greenGlow); }
+        for (const [x, y, z, ax] of [[37.8, 3.3, 1, 'x'], [41, 3.3, -69.6, 'z'], [-39.6, 3.3, -73, 'x'], [-63, F4 + 3.7, 65.7, 'z'], [-101, F2 + 3.8, -67.8, 'z']]) { deco(x, y, z, ax === 'x' ? .1 : .9, .3, ax === 'x' ? .9 : .1, MS.black); deco(x, y + .04, z, ax === 'x' ? .13 : .82, .22, ax === 'x' ? .82 : .13, greenGlow); }
         // stairwells: windows on the outer wall, tiled landings, wall rails
         const rail_ = (x0, y0, z0, x1, y1, z1) => { const a = new V3(x0, y0, z0), b = new V3(x1, y1, z1), c = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, a.distanceTo(b), 6), birchD); c.position.copy(a).lerp(b, .5); c.quaternion.setFromUnitVectors(new V3(0, 1, 0), b.clone().sub(a).normalize()); group.add(c); };
         for (const s of [-75.88, -70.12]) rail_(-41, F1 + 1, s, -52, F2 + 1, s);
@@ -966,9 +975,14 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           for (const y of [1, 1.6]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, .08), tapeM); m.position.set(-36.5, y, 1); m.rotation.y = Math.PI / 2; m.rotation.x = (y - 1.3) * .1; group.add(m); }
         }
         // gates: classroom doors, the stair shutters, auditorium doors, the roof door
+        // the wall carries on over the wide doors and shutters, so nothing shows through round the edges
+        for (const [x, y, z, w, d, h, top] of [[-101, F2, -64, 6, .6, 3.6, 4.2], [-81, F2, -13.6, 6, .6, 4.2, 8.7], [-135, F3, 12.4, 6, .6, 4.2, 8.7], [-63, RF, 85.6, 6, .6, 3.2, 3.4]]) {
+          plain(addBox(x, y + h, z, w, top - h, d, 'schoolWall', 4.5));
+          if (h < 4) { deco(x, y + h - .05, z, w, .1, d + .12, frameM); for (const s of [-1, 1]) deco(x + s * (w / 2 - .04), y, z, .08, h, d + .12, frameM); deco(x, y, z, w, .02, d, MS.steel); }
+        }
         const G = {
-          A: gate(info, 0, 5, 2.4, .25, 3, 'wood'), B: gate(info, 25, 5, 2.4, .25, 3, 'wood'),
-          C: gate(info, -25, 5, 2.4, .25, 3, 'wood'), bc: gate(info, -66, -67, 2.4, .25, 3, 'wood', F2), lib: gate(info, -102, 5, 2.4, .25, 3, 'wood', F3), lab: gate(info, -89, 47, 2.4, .25, 3, 'wood', F4),
+          A: gate(info, 0, 5, 2.4, .25, 3.06, 'wood'), B: gate(info, 25, 5, 2.4, .25, 3.06, 'wood'),
+          C: gate(info, -25, 5, 2.4, .25, 3.06, 'wood'), bc: gate(info, -66, -67, 2.4, .25, 3.06, 'wood', F2), lib: gate(info, -102, 5, 2.4, .25, 3.06, 'wood', F3), lab: gate(info, -89, 47, 2.4, .25, 3.06, 'wood', F4),
           stairA: gate(info, -53, -73, .3, 6, 4.2, 'shutter', F2),
           aud: gate(info, -101, -64, 6, .3, 3.6, 'wood', F2), back: gate(info, -81, -13.6, 6, .3, 4.2, 'shutter', F2),
           stairB: gate(info, -81, -1.5, 6, .3, 4.2, 'shutter', F3), stairC: gate(info, -135, 12.4, 6, .3, 4.2, 'shutter', F3), roof: gate(info, -63, 85.6, 6, .3, 3.2, 'shutter', RF),

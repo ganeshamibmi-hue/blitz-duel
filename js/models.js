@@ -189,7 +189,9 @@ export const UTILS = {
   flash: () => utilBase(UTIL_ITEMS.flash), smoke: () => utilBase(UTIL_ITEMS.smoke), horn: () => { const m = utilBase(UTIL_ITEMS.horn); m.rh.position.set(.07, -.02, 0); return m; },
   molotov: () => utilBase(UTIL_ITEMS.molotov), mine: () => utilBase(UTIL_ITEMS.mine), iceray: () => utilBase(iceRayItem),
 };
-export function thrownModel(kind) {
+const THROWN = new Map(); // built once, copied after that
+export function thrownModel(kind) { let g = THROWN.get(kind); if (!g) THROWN.set(kind, g = makeThrown(kind)); return g.clone(true); }
+function makeThrown(kind) {
   const g = new THREE.Group();
   if (kind === 'dagger') { const k = kunai(g); k.scale.setScalar(1.6); return g; }
   if (kind === 'pebble') return pebbleModel();
