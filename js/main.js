@@ -3380,8 +3380,8 @@ const ZK = {
   brute: { name: '거구', hp: 850, spd: 3.9, dmg: 30, inf: 9, reach: 2.05, cd: 1.6, scale: 1.38 },
   coach: { name: '김 선생', hp: 1e6, spd: 13.2, dmg: 28, inf: 9, reach: 1.8, cd: 1.1, scale: 1.06 },
   pe: { name: '체육선생님', hp: 4600, spd: 3.9, dmg: 36, inf: 9, reach: 2.5, cd: 1.6, scale: 1.6 },
-  clone: { name: '분신', hp: 620, spd: 5.4, dmg: 18, inf: 9, reach: 2.1, cd: 1.3, scale: 1.4 },
-  shard: { name: '핵 조각', hp: 1e6, spd: 0, dmg: 18, inf: 9, reach: 1.3, cd: 1, scale: .8 },
+  clone: { name: '분신', hp: 300, spd: 4.6, dmg: 11, inf: 9, reach: 2.1, cd: 1.3, scale: 1.4 },
+  shard: { name: '핵 조각', hp: 1e6, spd: 0, dmg: 11, inf: 9, reach: 1.3, cd: 1, scale: .8 },
   fusion: { name: '융합체', hp: 9000, spd: 8, dmg: 30, inf: 9, reach: 2.9, cd: 1.1, scale: 2.2 },
 };
 // chapters, lines and scenes live in story.js
@@ -3518,7 +3518,9 @@ function bossUI() {
   const b = story.boss, el = $('bossBar');
   if (!b || !b.alive || story.cut) { if (!el.hidden) el.hidden = true; return; }
   { const r = $('stObj').getBoundingClientRect(); el.style.top = Math.round(r.bottom + 10) + 'px'; }
-  el.hidden = false; const k = b.zkind === 'coach' ? 1 : clamp(b.hp / b.maxHp, 0, 1);
+  el.hidden = false; let k = b.zkind === 'coach' ? 1 : clamp(b.hp / b.maxHp, 0, 1), more = 0;
+  if (b.zkind === 'fusion') { const q = Math.min(b.phase || 1, 3), hi = [1, .62, .3][q - 1], lo = [.62, .3, 0][q - 1]; k = clamp((k - lo) / (hi - lo), 0, 1); more = 3 - q; }
+  if (el.dataset.m !== '' + more) { el.dataset.m = more; $('bossL').innerHTML = '<u></u>'.repeat(more); }
   const t = `${b.zk.name}${b.zkind === 'coach' ? ' · 쓰러뜨릴 수 없다' : ''}${b.zkind !== 'fusion' ? '' : b.ph === 'down' ? ` · 회복제를 꽂아라 ${Math.max(0, Math.ceil(b.phT))}초` : b.ph === 'inject' ? '' : ` · ${b.phase}페이즈${b.ph === 'rest' ? ' · 핵 노출!' : b.ph === 'split' ? ' · 회복 중' : ''}`}`;
   if (el.dataset.t !== t) { el.dataset.t = t; $('bossN').textContent = t; }
   $('bossF').style.width = (k * 100).toFixed(1) + '%'; el.classList.toggle('core', b.zkind === 'fusion' && b.ph === 'rest'); el.classList.toggle('coach', b.zkind === 'coach');
@@ -3973,19 +3975,20 @@ function shockwave(p, r, dmg, att, col = 0xa0ff60) {
 }
 function updateRings(dt) { for (let i = story.rings.length - 1; i >= 0; i--) { const q = story.rings[i]; q.t += dt; const k = q.t / .55; q.m.scale.setScalar(.3 + q.r * Math.min(1, k)); q.m.material.opacity = Math.max(0, .8 * (1 - k)); if (k >= 1) { scene.remove(q.m); q.m.geometry.dispose(); q.m.material.dispose(); story.rings.splice(i, 1); } } }
 // acid blobs spat by the fusion
+const ACID_RG = new THREE.RingGeometry(.85, 1.1, 24), ACID_RM = new THREE.MeshBasicMaterial({ color: 0x9aff2a, transparent: true, opacity: .75, side: THREE.DoubleSide, depthWrite: false });
 const ACID_G = new THREE.SphereGeometry(.22, 10, 8), ACID_M = new THREE.MeshBasicMaterial({ color: 0x9aff2a });
 function spitAcid(b, at, src) {
-  if (story.acid.length > 44) return; const from = src ? src.clone() : new V3(b.pos.x, b.pos.y + 3.4, b.pos.z), T = .95, v = new V3((at.x - from.x) / T, 0, (at.z - from.z) / T); v.y = (at.y + .9 - from.y) / T + 12 * T / 2;
-  const m = new THREE.Mesh(ACID_G, ACID_M); m.position.copy(from); scene.add(m); story.acid.push({ m, v, t: 0, b }); S.squelch(from);
+  if (story.acid.length > 44) return; const from = src ? src.clone() : new V3(b.pos.x, b.pos.y + 3.4, b.pos.z), T = src ? 1.35 : .95, v = new V3((at.x - from.x) / T, 0, (at.z - from.z) / T); v.y = (at.y + .9 - from.y) / T + 12 * T / 2;
+  const m = new THREE.Mesh(ACID_G, ACID_M); m.position.copy(from); scene.add(m); const r = new THREE.Mesh(ACID_RG, ACID_RM); r.rotation.x = -Math.PI / 2; r.position.set(at.x, FY[4] + .05, at.z); scene.add(r); story.acid.push({ m, r, v, t: 0, b, dmg: src ? 7 : 13 }); S.squelch(from);
 }
-function clearAcid() { for (const a of story.acid) scene.remove(a.m); story.acid.length = 0; for (const q of story.rings || []) { scene.remove(q.m); q.m.geometry.dispose(); q.m.material.dispose(); } story.rings = []; }
+function clearAcid() { for (const a of story.acid) { scene.remove(a.m); scene.remove(a.r); } story.acid.length = 0; for (const q of story.rings || []) { scene.remove(q.m); q.m.geometry.dispose(); q.m.material.dispose(); } story.rings = []; }
 function updateAcid(dt) {
   for (let i = story.acid.length - 1; i >= 0; i--) {
     const a = story.acid[i]; a.t += dt; a.v.y -= 12 * dt; a.m.position.addScaledVector(a.v, dt);
     if (Math.random() < .6) spark(a.m.position, new V3(rand(-.5, .5), rand(-.5, .5), rand(-.5, .5)), 0x9aff2a, .3, 2);
     const p = a.m.position; let hit = false;
-    for (const e of [player, ...story.students]) if (e.alive && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 1.1 && p.y - e.pos.y < 2 && p.y - e.pos.y > -.4) { hurt(e, 13, a.b, { name: '산성 체액', p: botChest(e) }); hit = true; break; }
-    if (hit || p.y < FY[4] + .05 || a.t > 3) { burst(p, 26, new V3(0, 1, 0), 5, 0x9aff2a, .6); puff(p, new V3(0, .6, 0), .4, 1.6, .9, .45, 0x5a8a2a); S.squelch(p); scene.remove(a.m); story.acid.splice(i, 1); }
+    for (const e of [player, ...story.students]) if (e.alive && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 1.1 && p.y - e.pos.y < 2 && p.y - e.pos.y > -.4) { hurt(e, a.dmg, a.b, { name: '산성 체액', p: botChest(e) }); hit = true; break; }
+    if (hit || p.y < FY[4] + .05 || a.t > 3) { burst(p, 26, new V3(0, 1, 0), 5, 0x9aff2a, .6); puff(p, new V3(0, .6, 0), .4, 1.6, .9, .45, 0x5a8a2a); S.squelch(p); scene.remove(a.m); scene.remove(a.r); story.acid.splice(i, 1); }
   }
 }
 const coreW = new V3();
@@ -4000,7 +4003,6 @@ function bossDmg(b, dmg, p, byPlayer) {
     if (b.trans || b.ph === 'trans' || b.ph === 'inject' || b.sink > .5) return 0;
     if (b.ph === 'down') { if (byPlayer && now - (b.noT || -9) > 2) { b.noT = now; hint('총으로는 못 죽인다! 회복제를 꽂아라', 2); } return 0; }
     if (b.ph === 'sky') return dmg;
-    if (b.ph === 'split') { if (byPlayer && now - (b.noT || -9) > 2) { b.noT = now; hint('분신부터 없애라!', 1.8); } return 0; }
     if (b.ph === 'rest' && !b.coreHit && p) { b.fx.core.getWorldPosition(coreW); if (p.distanceTo(coreW) < .75) { b.coreHit = true; const d = b.maxHp * .2; worldFlash(coreW, 0xff4020, 14, .4, 18); burst(coreW, 60, null, 9, 0xff4020, .8); S.roar(b.pos, 2.4); shake = Math.max(shake, .3); message('핵 적중!', '−20%', 1.4); b.phT = Math.min(b.phT, .6); return d; } }
     if (Math.random() < .5) { if (byPlayer) dmgNumber(p || botChest(b), '무효', false); return 0; }
     return dmg;
@@ -4200,13 +4202,13 @@ function splitStart(b) {
   });
 }
 function healTick(b, dt, n) {
-  if (!n) return; b.hp = Math.min(b.maxHp * .62, b.hp + 75 * n * dt);
+  if (!n) return; b.hp = Math.min(b.maxHp * .62, b.hp + 22 * n * dt);
   for (const c of story.clones) if (c.alive && Math.random() < dt * 26) { const p = botChest(c), v = botChest(b).sub(p).multiplyScalar(1.6); spark(p, v, 0x60ff8a, .6, 0); }
 }
 // phase changes, the sky phase, the fall and the cure. Returns true while it runs the show.
 function fuseLate(b, dt, t) {
   const Y = FY[4], climb = (max, every) => { b.spT -= dt; if (b.spT > 0) return; b.spT = every * rand(.7, 1.3); let n = 0; for (const z of story.pool) if (z.alive && !z.special) n++; if (n < max) { const z = spawnZombie(Math.random() < .6 ? 'runner' : 'walker'); if (z) z.stageId = -1; } };
-  if (b.trans === 1) { b.trans = 2; b.ph = 'trans'; b.phT = b.phase === 3 ? 0 : 2.4; b.sink = 0; b.air = false; if (story.mark) story.mark.visible = false; if (b.phase < 3) { S.roar(b.pos, 2.8); S.sting(); shake = Math.max(shake, .4); } }
+  if (b.trans === 1) { b.trans = 2; for (const c of story.clones) if (c.alive) { burst(botChest(c), 40, null, 7, 0x9adf3a, .7); parkZombie(c); } b.ph = 'trans'; b.phT = b.phase === 3 ? 0 : 2.4; b.sink = 0; b.air = false; if (story.mark) story.mark.visible = false; if (b.phase < 3) { S.roar(b.pos, 2.8); S.sting(); shake = Math.max(shake, .4); } }
   if (b.ph === 'trans') {
     b.phT -= dt; const k = 1 - b.phT / 2.4;
     if (b.phase < 3) { b.vel.set(0, b.vel.y - 21 * dt, 0); moveEntity(b, dt); shake = Math.max(shake, .08 + k * .1); zPose(b, dt, -1 - Math.sin(now * 30) * .15, -.1); fusionAnim(b, dt, k); b.g.scale.setScalar(b.zk.scale * (1 + Math.sin(now * 28) * .02 + k * .08)); if (Math.random() < .5) spark(botChest(b), new V3(rand(-5, 5), rand(0, 6), rand(-5, 5)), 0xff4020, .5, 5); }
@@ -4221,8 +4223,8 @@ function fuseLate(b, dt, t) {
     b.skyA += dt * .38; const cx = -70 + Math.cos(b.skyA) * 15, cz = 109 + Math.sin(b.skyA * 1.3) * 11, tx = t ? lerp(cx, t.pos.x, .35) : cx, tz = t ? lerp(cz, t.pos.z, .35) : cz;
     b.pos.x = damp(b.pos.x, tx, 1.2, dt); b.pos.z = damp(b.pos.z, tz, 1.2, dt); b.pos.y = damp(b.pos.y, Y + 3.6 + Math.sin(now * 1.3) * .9, 2, dt); b.vel.set(0, 0, 0); b.g.position.copy(b.pos); b.g.rotation.set(0, now * .7, 0);
     const o = b.fx.sky, fl = b.hitFlash > 0; b.hitFlash -= dt; o.scale.setScalar(1 + Math.sin(now * 7) * .07); o.userData.m.emissiveIntensity = fl ? 4 : 1.8 + Math.sin(now * 7) * .5; if (Math.random() < dt * 18) spark(new V3(b.pos.x, b.pos.y + 2.4, b.pos.z), new V3(rand(-2, 2), rand(-3, 0), rand(-2, 2)), 0xff5030, .5, 6);
-    b.acT -= dt; if (b.acT <= 0 && t) { b.acT = rand(1.3, 2); const from = new V3(b.pos.x, b.pos.y + 2, b.pos.z); for (let i = 0; i < 9; i++) spitAcid(b, new V3(t.pos.x + t.vel.x * .5 + rand(-5, 5), Y, t.pos.z + t.vel.z * .5 + rand(-4, 4)), from); }
-    climb(17, .42); b.groanT -= dt; if (b.groanT <= 0) { b.groanT = rand(2, 4); S.groan(b.pos, 2.4); } return true;
+    b.acT -= dt; if (b.acT <= 0 && t) { b.acT = rand(3, 4.2); const from = new V3(b.pos.x, b.pos.y + 2, b.pos.z); for (let i = 0; i < 4; i++) spitAcid(b, new V3(t.pos.x + t.vel.x * .5 + rand(-5, 5), Y, t.pos.z + t.vel.z * .5 + rand(-4, 4)), from); }
+    climb(13, .7); b.groanT -= dt; if (b.groanT <= 0) { b.groanT = rand(2, 4); S.groan(b.pos, 2.4); } return true;
   }
   if (b.ph === 'down') {
     b.phT -= dt; b.vel.x = damp(b.vel.x, 0, 6, dt); b.vel.z = damp(b.vel.z, 0, 6, dt); b.vel.y -= 21 * dt; const was = b.onGround; moveEntity(b, dt); if (!was && b.onGround) { shockwave(b.pos, 5, 0, b, 0xff6040); }
@@ -4247,19 +4249,19 @@ function fuseLate(b, dt, t) {
 function startSky(b) {
   story.fph = 3; b.ph = 'sky'; b.phT = 0; b.skyA = Math.atan2(b.pos.z - 109, b.pos.x + 70); b.acT = 2; b.spT = 0; b.trans = 0; const c = botChest(b); burst(c, 120, null, 12, 0xff4020, 1); burst(c, 60, null, 9, 0x9adf3a, .9); worldFlash(c, 0xff4020, 14, .5, 24); S.squelch(c); S.sting(); fuseBody(b, false); b.pos.y += 1; b.r = .5;
   message('3페이즈', '핵이 갈라졌다! 하늘을 쏴라', 2.8);
-  story.shards.forEach((s, i) => { reviveBot(s); s.pooled = false; s.name = '핵 조각'; s.hp = s.maxHp = 1e6; s.hs = .8; s.g.scale.setScalar(1); s.g.visible = true; for (const q of s.g.children) q.visible = q === s.orb; s.st = 'orbit'; s.dv = 2 + i * 1.1; s.ac = 1 + i * .5; placeEnt(s, c.clone(), 0); });
+  story.shards.forEach((s, i) => { reviveBot(s); s.pooled = false; s.name = '핵 조각'; s.hp = s.maxHp = 1e6; s.hs = .8; s.g.scale.setScalar(1); s.g.visible = true; for (const q of s.g.children) q.visible = q === s.orb; s.st = 'orbit'; s.dv = 3 + i * 1.6; s.ac = 3 + i * 1.8; placeEnt(s, c.clone(), 0); });
 }
 function shardTick(s, dt) {
   const f = story.bosses.fusion, i = story.shards.indexOf(s); if (!s.alive) return; if (!f.alive || f.ph !== 'sky') { parkZombie(s); return; }
   s.vel.set(0, 0, 0); s.prot = 0; s.burnT = 0; const a = now * .95 + i * Math.PI / 2, R = 5 + Math.sin(now * .8 + i) * 1.8, home = _bm.set(f.pos.x + Math.cos(a) * R, f.pos.y + 1.6 + Math.sin(now * 1.7 + i * 2) * 1.1, f.pos.z + Math.sin(a) * R); let hot = 1;
   if (s.st === 'orbit') {
     s.pos.x = damp(s.pos.x, home.x, 3, dt); s.pos.y = damp(s.pos.y, home.y, 3, dt); s.pos.z = damp(s.pos.z, home.z, 3, dt);
-    s.ac -= dt; if (s.ac <= 0) { s.ac = rand(1.6, 2.8); const t = Math.random() < .7 && player.alive ? player : zTarget(f); if (t) spitAcid(f, new V3(t.pos.x + rand(-3, 3), FY[4], t.pos.z + rand(-3, 3)), new V3(s.pos.x, s.pos.y + .7, s.pos.z)); }
-    s.dv -= dt; if (s.dv <= 0) { s.st = 'aim'; s.at = .6; s.tg = Math.random() < .75 && player.alive ? player : zTarget(f); S.beep(420, .2, .15); }
+    s.ac -= dt; if (s.ac <= 0) { s.ac = rand(6, 9); const t = Math.random() < .7 && player.alive ? player : zTarget(f); if (t) spitAcid(f, new V3(t.pos.x + rand(-3, 3), FY[4], t.pos.z + rand(-3, 3)), new V3(s.pos.x, s.pos.y + .7, s.pos.z)); }
+    s.dv -= dt; if (s.dv <= 0) { s.st = 'aim'; s.at = .85; s.tg = Math.random() < .75 && player.alive ? player : zTarget(f); S.beep(420, .2, .15); }
   } else if (s.st === 'aim') { s.at -= dt; hot = 2.6; s.pos.y += dt * 1.5; if (s.at <= 0) { const t = s.tg; if (!t || !t.alive) { s.st = 'orbit'; s.dv = 2; } else { s.st = 'dive'; s.at = 1.4; s.dir = new V3(t.pos.x - s.pos.x, t.pos.y + .35 - s.pos.y, t.pos.z - s.pos.z).normalize(); S.whoosh(s.pos, .8); } } }
   else { s.at -= dt; hot = 2; s.pos.addScaledVector(s.dir, 19 * dt); spark(new V3(s.pos.x, s.pos.y + .75, s.pos.z), new V3(0, 0, 0), 0xff5030, .35, 0);
     for (const e of [player, ...story.students]) if (e.alive && s.at > 0 && Math.hypot(e.pos.x - s.pos.x, e.pos.z - s.pos.z) < 1.15 && Math.abs(e.pos.y + .5 - s.pos.y) < 1.4) { hurt(e, ZK.shard.dmg, f, { name: '핵 조각', p: botChest(e) }); e.vel.addScaledVector(s.dir, 6); e.vel.y = Math.max(e.vel.y, 3); s.at = 0; }
-    if (s.pos.y < FY[4] + .1) { burst(s.pos, 22, new V3(0, 1, 0), 6, 0xff5030, .5); s.at = 0; } if (s.at <= 0) { s.pos.y = Math.max(s.pos.y, FY[4] + .2); s.st = 'orbit'; s.dv = rand(2.6, 4.6); } }
+    if (s.pos.y < FY[4] + .1) { burst(s.pos, 22, new V3(0, 1, 0), 6, 0xff5030, .5); s.at = 0; } if (s.at <= 0) { s.pos.y = Math.max(s.pos.y, FY[4] + .2); s.st = 'orbit'; s.dv = rand(4.5, 7); } }
   s.flash = (s.flash || 0) - dt; s.g.position.copy(s.pos); s.orb.rotation.set(now * 2 + i, now * 3, 0); s.orb.scale.setScalar(1 + (hot - 1) * .25 + Math.sin(now * 9 + i) * .06); s.orb.userData.m.emissiveIntensity = s.flash > 0 ? 4 : 1.8 * hot; s.mf.visible = false;
 }
 function fallDown(b) {
