@@ -304,7 +304,7 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
       }
     }
     const solid = { min: new V3(x - w / 2, y0, z - d / 2), max: new V3(x + w / 2, y0 + h + 6, z + d / 2) }; solids.push(solid);
-    const o = { k: 0, isOpen: false, jit: 0, c: new V3(x, y0 + h / 2, z),
+    const o = { k: 0, isOpen: false, jit: 0, solid, y0, c: new V3(x, y0 + h / 2, z),
       open() { if (o.isOpen) return; o.isOpen = true; const i = solids.indexOf(solid); if (i >= 0) solids.splice(i, 1); },
       close() { o.isOpen = false; o.k = 0; o.jit = 0; if (!solids.includes(solid)) solids.push(solid); for (const p of parts) { p.m.visible = true; p.m.position.copy(p.base); p.m.rotation.set(0, 0, 0); } },
       // forced up by hand, a little at a time (0..1): it sinks back as soon as nobody holds it
@@ -910,10 +910,11 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         // the rescue helicopter (flown in by main.js)
         { const g = new THREE.Group(); g.visible = false; group.add(g); g.userData.dyn = true;
           const bodyM = new THREE.MeshStandardMaterial({ color: 0xd8dce2, roughness: .4, metalness: .4 }), redM = new THREE.MeshStandardMaterial({ color: 0xc02020, roughness: .5 }), glassH = new THREE.MeshStandardMaterial({ color: 0x223040, roughness: .1, metalness: .6 });
-          const b = new THREE.Mesh(new THREE.SphereGeometry(1.8, 16, 12), bodyM); b.scale.set(1, .85, 1.7); b.position.y = 1.8; g.add(b);
-          const gl = new THREE.Mesh(new THREE.SphereGeometry(1.5, 16, 12), glassH); gl.scale.set(.95, .7, .8); gl.position.set(0, 2, -1.7); g.add(gl);
-          const st = new THREE.Mesh(new THREE.BoxGeometry(3.7, .25, 1.2), redM); st.position.set(0, 1.4, 0); g.add(st);
-          const tail = new THREE.Mesh(new THREE.CylinderGeometry(.18, .45, 6, 10), bodyM); tail.rotation.x = Math.PI / 2; tail.position.set(0, 2.2, 5.2); g.add(tail);
+          const inM = new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: .8 }), bx = (w, h, d, x, y, z, m, rx = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.x = rx; o.castShadow = true; g.add(o); return o; };
+          bx(2.7, .16, 4.4, 0, .78, 0, inM); bx(2.74, .1, 4.44, 0, .68, 0, redM); bx(2.7, .22, 4.6, 0, 3.12, 0, bodyM); bx(1.5, .36, 2.4, 0, 3.36, .3, bodyM); // floor, roof, engine
+          bx(2.7, 2.3, .14, 0, 1.95, 2.24, bodyM); bx(2.5, 2, .05, 0, 1.9, 2.15, inM); for (const s of [-1, 1]) { bx(.12, 2.3, .3, s * 1.3, 1.95, 2.05, bodyM); bx(.12, 2.3, .3, s * 1.3, 1.95, -2.05, bodyM); bx(.05, .05, 3.8, s * 1.22, 2.92, 0, MS.steel); bx(.5, .1, .5, s * .7, 1.2, -2.75, inM); bx(.5, .7, .1, s * .7, 1.5, -2.5, inM); }
+          bx(2.7, .9, 1.7, 0, 1.15, -3, bodyM); bx(2.3, .7, .9, 0, 1.05, -4.1, bodyM); bx(2.5, 1.25, .08, 0, 2.2, -3.75, glassH, -.45); bx(2.72, .2, 1.5, 0, 3.02, -2.85, bodyM); for (const s of [-1, 1]) bx(.08, 1.3, 1.2, s * 1.31, 2.2, -2.85, glassH); bx(2.76, .26, .5, 0, 1.3, 2.05, redM); bx(2.72, .2, 1.72, 0, 1.3, -3, redM);
+          const tail = new THREE.Mesh(new THREE.CylinderGeometry(.45, .18, 6, 4, 1, false, Math.PI / 4), bodyM); tail.rotation.x = -Math.PI / 2; tail.position.set(0, 2.4, 5.2); g.add(tail);
           const fin = new THREE.Mesh(new THREE.BoxGeometry(.12, 1.4, .9), redM); fin.position.set(0, 2.8, 8); g.add(fin);
           for (const sx of [-1.1, 1.1]) { const sk = new THREE.Mesh(new THREE.BoxGeometry(.12, .12, 4.4), MS.black); sk.position.set(sx, .1, 0); g.add(sk); for (const z of [-1.2, 1.2]) { const l = new THREE.Mesh(new THREE.BoxGeometry(.08, .9, .08), MS.black); l.position.set(sx * .9, .55, z); g.add(l); } }
           const rotor = new THREE.Group(); rotor.position.y = 3.55; g.add(rotor); for (let i = 0; i < 4; i++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(.3, .05, 11), MS.black); bl.rotation.y = i * Math.PI / 2 + .3; rotor.add(bl); }
