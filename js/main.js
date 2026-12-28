@@ -3518,9 +3518,7 @@ function bossUI() {
   const b = story.boss, el = $('bossBar');
   if (!b || !b.alive || story.cut) { if (!el.hidden) el.hidden = true; return; }
   { const r = $('stObj').getBoundingClientRect(); el.style.top = Math.round(r.bottom + 10) + 'px'; }
-  el.hidden = false; let k = b.zkind === 'coach' ? 1 : clamp(b.hp / b.maxHp, 0, 1), more = 0;
-  if (b.zkind === 'fusion') { const q = Math.min(b.phase || 1, 3), hi = [1, .62, .3][q - 1], lo = [.62, .3, 0][q - 1]; k = clamp((k - lo) / (hi - lo), 0, 1); more = 3 - q; }
-  if (el.dataset.m !== '' + more) { el.dataset.m = more; $('bossL').innerHTML = '<u></u>'.repeat(more); }
+  el.hidden = false; const k = b.zkind === 'coach' ? 1 : clamp(b.hp / b.maxHp, 0, 1);
   const t = `${b.zk.name}${b.zkind === 'coach' ? ' · 쓰러뜨릴 수 없다' : ''}${b.zkind !== 'fusion' ? '' : b.ph === 'down' ? ` · 회복제를 꽂아라 ${Math.max(0, Math.ceil(b.phT))}초` : b.ph === 'inject' ? '' : ` · ${b.phase}페이즈${b.ph === 'rest' ? ' · 핵 노출!' : b.ph === 'split' ? ' · 회복 중' : ''}`}`;
   if (el.dataset.t !== t) { el.dataset.t = t; $('bossN').textContent = t; }
   $('bossF').style.width = (k * 100).toFixed(1) + '%'; el.classList.toggle('core', b.zkind === 'fusion' && b.ph === 'rest'); el.classList.toggle('coach', b.zkind === 'coach');
@@ -3672,7 +3670,7 @@ function fusionCut(retry) {
   S.music(null);
   for (const z of story.pool) if (z.alive) parkZombie(z);
   const b = spawnBoss('fusion', new V3(CLIMB.x0, Y - 7, 112)); b.cutRise = 1; b.yaw = Math.PI / 2; b.climbT = null;
-  const go = () => { if (!story.on) return; b.cutRise = 0; placeEnt(b, bp(st, st.bossAt), Math.PI / 2); if (story.fph > 1) { b.hp = b.maxHp * (story.fph === 2 ? .62 : .3); b.phase = story.fph - 1; b.trans = 1; } story.phase = 'intro'; story.t = 0; S.music('boss'); storySay(SCRIPT.fusion.intro); };
+  const go = () => { if (!story.on) return; b.cutRise = 0; placeEnt(b, bp(st, st.bossAt), Math.PI / 2); if (story.fph > 1) { b.phase = story.fph - 1; b.hp = 1; b.trans = 1; } story.phase = 'intro'; story.t = 0; S.music('boss'); storySay(SCRIPT.fusion.intro); };
   if (retry) { go(); return; }
   playCut([
     { p: [-64.5, Y + 2.1, 90.5], p2: [-63.6, Y + 2, 91.5], look: [-50, Y + 1.3, 106], d: 2.6, say: [['지호', '…벽 쪽에서 무슨 소리야?']], fn: () => S.groan(new V3(-40, Y, 112), 2) },
@@ -4175,10 +4173,10 @@ function fuseBody(b, on) { // in the sky only the heart is left of it
 }
 function clearFinale() { for (const s of story.shards || []) parkZombie(s); for (const d of story.drops || []) scene.remove(d.g); story.drops = []; for (const z of story.pool) dropCarrier(z); story.vial = false; story.canInject = false; if (story.mark) story.mark.visible = false; }
 function dropCarrier(z) { z.carrier = false; if (z.vial) z.vial.visible = false; }
-// each phase has a floor the health cannot be shot through
+// emptying the bar ends a phase; the next one starts with a full bar again
 function fuseCap(b, dmg) {
   if (b.fin) return dmg; if (b.trans) return 0;
-  const lo = b.phase === 1 ? b.maxHp * .62 : b.phase === 2 ? b.maxHp * .3 : 1, d = Math.min(dmg, b.hp - lo); if (b.hp - d <= lo + .5) b.trans = 1; return Math.max(0, d);
+  const lo = 1, d = Math.min(dmg, b.hp - lo); if (b.hp - d <= lo + .5) b.trans = 1; return Math.max(0, d);
 }
 const roofClamp = p => { p.x = clamp(p.x, -97, -43); p.z = clamp(p.z, 90, 127); return p; };
 // phase 2: under the floor, then out of it beneath you
@@ -4202,7 +4200,7 @@ function splitStart(b) {
   });
 }
 function healTick(b, dt, n) {
-  if (!n) return; b.hp = Math.min(b.maxHp * .62, b.hp + 22 * n * dt);
+  if (!n) return; b.hp = Math.min(b.maxHp, b.hp + 22 * n * dt);
   for (const c of story.clones) if (c.alive && Math.random() < dt * 26) { const p = botChest(c), v = botChest(b).sub(p).multiplyScalar(1.6); spark(p, v, 0x60ff8a, .6, 0); }
 }
 // phase changes, the sky phase, the fall and the cure. Returns true while it runs the show.
@@ -4211,7 +4209,7 @@ function fuseLate(b, dt, t) {
   if (b.trans === 1) { b.trans = 2; for (const c of story.clones) if (c.alive) { burst(botChest(c), 40, null, 7, 0x9adf3a, .7); parkZombie(c); } b.ph = 'trans'; b.phT = b.phase === 3 ? 0 : 2.4; b.sink = 0; b.air = false; if (story.mark) story.mark.visible = false; if (b.phase < 3) { S.roar(b.pos, 2.8); S.sting(); shake = Math.max(shake, .4); } }
   if (b.ph === 'trans') {
     b.phT -= dt; const k = 1 - b.phT / 2.4;
-    if (b.phase < 3) { b.vel.set(0, b.vel.y - 21 * dt, 0); moveEntity(b, dt); shake = Math.max(shake, .08 + k * .1); zPose(b, dt, -1 - Math.sin(now * 30) * .15, -.1); fusionAnim(b, dt, k); b.g.scale.setScalar(b.zk.scale * (1 + Math.sin(now * 28) * .02 + k * .08)); if (Math.random() < .5) spark(botChest(b), new V3(rand(-5, 5), rand(0, 6), rand(-5, 5)), 0xff4020, .5, 5); }
+    if (b.phase < 3) { b.hp = Math.max(1, b.maxHp * clamp(k * 1.15, 0, 1)); b.vel.set(0, b.vel.y - 21 * dt, 0); moveEntity(b, dt); shake = Math.max(shake, .08 + k * .1); zPose(b, dt, -1 - Math.sin(now * 30) * .15, -.1); fusionAnim(b, dt, k); b.g.scale.setScalar(b.zk.scale * (1 + Math.sin(now * 28) * .02 + k * .08)); if (Math.random() < .5) spark(botChest(b), new V3(rand(-5, 5), rand(0, 6), rand(-5, 5)), 0xff4020, .5, 5); }
     if (b.phT > 0) return true;
     b.g.scale.setScalar(b.zk.scale); b.trans = 0; b.did = 0; b.cyc = 0; b.coreHit = false; b.phase++;
     if (b.phase === 2) { story.fph = 2; b.ph = 'burrow'; b.phT = 3.5; message('2페이즈', '바닥을 조심하고, 분신을 없애라', 2.6); shockwave(b.pos, 7, 14, b, 0xff6040); }
@@ -4284,11 +4282,11 @@ function injectBoss() {
   const b = story.bosses.fusion; if (!b.alive || b.ph !== 'down') return; story.vial = false; story.canInject = false; usePrompt(false); b.ph = 'inject'; b.phT = 2.6; vmImpulse([0, .04, -.22, .1, 0, 0]); S.stab(); S.squelch(b.pos); S.roar(b.pos, 3); burst(botChest(b), 50, null, 7, 0x40ffa0, .8); message('주입!', '물러서라!', 1.8);
 }
 // ---- the ride: the helicopter lifts off with the dead hanging from it ----
-const RIDE_MANY = 5, RIDE_N = 24, RIDE_MAX = 10, RIDE_SLOT = []; for (const x of [-1, 1]) for (const z of [-1.7, -.85, 0, .85, 1.7]) RIDE_SLOT.push([x * 1.62, -.62, z]); for (const x of [-1, 1]) for (const z of [-1.3, 1.3]) RIDE_SLOT.push([x * 2, -1.2, z]);
+const RIDE_MANY = 5, RIDE_N = 16, RIDE_SLOT = []; for (const x of [-1, 1]) for (const z of [-1.7, -.85, 0, .85, 1.7]) RIDE_SLOT.push([x * 1.62, -.62, z]); for (const x of [-1, 1]) for (const z of [-1.3, 0, 1.3]) RIDE_SLOT.push([x * 2, -1.2, z]);
 function boardHeli(retry) {
   const si = storyInfo(), H = si.heli; story.rideCk = true; story.phase = 'ride'; story.t = 0; clearAcid(); S.music('heli'); input.keys = retry ? {} : input.keys;
   H.g.visible = true; H.g.position.copy(si.heliPad); H.g.rotation.set(0, Math.PI, 0); player.slideT = player.dashT = 0; if (!retry) player.hp = Math.max(player.hp, 70); updateHP(); story.inf = Math.min(story.inf, 40);
-  story.ride = { t: 0, on: 0, killed: 0, sent: 0, total: RIDE_N, next: 1.2, over: 0, alt: 0, z: 0, tilt: 0, lx: 0, lz: 0, crash: 0, slot: RIDE_SLOT.map(() => null) };
+  story.ride = { t: 0, on: 0, killed: 0, sent: 0, total: RIDE_N, open: true, next: .8, run: 0, over: 0, alt: 0, z: 0, tilt: 0, lx: 0, lz: 0, crash: 0, slot: RIDE_SLOT.map(() => null) };
   for (const z of story.pool) if (z.alive && z.wallT != null) parkZombie(z);
   message('이륙!', '매달린 좀비를 모두 떨쳐내라', 3); storySay([['무전', '너무 무겁다! 매달린 것들을 떼어내!'], ['민준', '양쪽 문이야! 떨어뜨려!!']], true);
 }
@@ -4303,24 +4301,25 @@ function ridePlayer(dt) {
 function rideTick(dt) {
   const R = story.ride, si = storyInfo(), H = si.heli.g, pad = si.heliPad; if (!R) return; R.t += dt;
   R.on = 0; for (let i = 0; i < R.slot.length; i++) { const z = R.slot[i]; if (!z) continue; if (!z.alive || z.cling == null) { if (!z.alive) R.killed++; R.slot[i] = null; } else R.on++; }
-  const left = R.total - R.killed;
   if (!R.crash && story.phase === 'ride') {
-    // more of them: the ones on the roof jump for it, later ones climb over the others
-    R.next -= dt; if (R.next <= 0 && R.sent < R.total && R.on < RIDE_MAX) {
-      const free = R.slot.map((z, i) => z ? -1 : i).filter(i => i >= 0); if (free.length) { const i = free[(Math.random() * free.length) | 0]; let z = null, bd = 16; for (const q of story.pool) if (q.alive && !q.special && !q.cling && q.wallT == null && q.zkind !== 'brute') { const d = q.pos.distanceTo(H.position); if (d < bd) { bd = d; z = q; } }
-        if (!z) { const sl = RIDE_SLOT[i], w = H.localToWorld(new V3(sl[0] * 1.6, sl[1] - 3.5, sl[2])); for (const q of story.pool) if (R.alt > 6 && q.alive && !q.cling) { parkZombie(q); break; } z = spawnZombie(Math.random() < .5 ? 'runner' : 'walker', w); }
-        if (z) { z.wallT = null; dropCarrier(z); z.stageId = -1; z.hp = z.maxHp = 110; z.cling = { i, t: 0, from: z.pos.clone(), up: 0, cd: rand(1, 2.5) }; z.fallV = 0; z.fallX = RIDE_SLOT[i][0] * -1.2; R.slot[i] = z; R.sent++; R.next = R.sent < 7 ? .4 : rand(1, 1.9); } else R.next = .4; }
+    if (R.open) {
+      // the ones on the roof run for it and jump up from right beside it
+      R.next -= dt; R.run -= dt; const near = story.pool.filter(q => q.alive && !q.special && !q.cling && q.wallT == null && q.zkind !== 'brute');
+      if (R.next <= 0 && R.t > 1) { let bi = -1, bz = null, bd = 3.3; R.slot.forEach((o, i) => { if (o) return; const w = H.localToWorld(new V3(...RIDE_SLOT[i])); for (const q of near) { const d = Math.hypot(q.pos.x - w.x, q.pos.z - w.z); if (d < bd) { bd = d; bi = i; bz = q; } } });
+        if (bz) { const z = bz; dropCarrier(z); z.stageId = -1; z.hp = z.maxHp = 110; z.cling = { i: bi, t: 0, from: z.pos.clone(), up: 0, cd: rand(1, 2.5) }; z.fallV = 0; z.fallX = RIDE_SLOT[bi][0] * -1.2; R.slot[bi] = z; R.sent++; R.next = .28; } }
+      if (R.run <= 0 && near.length < R.total - R.sent) { R.run = .25; const a = rand(0, TAU), q = roofClamp(new V3(pad.x + Math.cos(a) * 12, FY[4] + .02, pad.z + Math.sin(a) * 12)); if (!overlapAny(q.x, q.y + .3, q.z, .45, 1.4)) spawnZombie('runner', q); }
+      if (R.sent >= RIDE_N || R.t > 9 && R.sent) { R.open = false; R.total = R.sent; }
     }
-    const many = R.on >= RIDE_MANY; R.over = clamp(R.over + (many ? dt : -dt), 0, 31); if (many && R.over > 15 && !R.said) { R.said = true; storySay([['무전', '고도가 안 올라간다! 이대로면 추락한다!']], true); }
+    const many = R.on >= RIDE_MANY; R.over = R.open ? 0 : clamp(R.over + (many ? dt : -dt), 0, 31); if (many && R.over > 15 && !R.said) { R.said = true; storySay([['무전', '고도가 안 올라간다! 이대로면 추락한다!']], true); }
     if (many && Math.random() < dt * 1.2) S.beep(880, .12, .18);
     if (R.over >= 30) { R.crash = .001; story.phase = 'fail'; story.failT = 5.2; S.music(null); S.sting(); message('추락', '좀비를 너무 오래 매달고 있었다', 4); }
-    else if (left <= 0) { story.kills = 0; message('모두 떨쳐냈다!', '', 1.6); storyClear(); return; }
+    else if (!R.open && R.killed >= R.total) { story.kills = 0; message('모두 떨쳐냈다!', '', 1.6); storyClear(); return; }
   }
-  const pr = R.killed / R.total;
+  const pr = R.open ? 0 : R.killed / R.total;
   if (R.crash) {
     R.crash += dt; const k = R.crash; R.alt += (-1 - k * 5) * dt; R.spin = (R.spin || 0) + k * 2.2 * dt; R.tilt = damp(R.tilt, .55, 1.5, dt); shake = Math.max(shake, .15 + k * .06); if (Math.random() < .6) puff(H.position.clone().add(new V3(0, 3, 0)), new V3(rand(-1, 1), 2, rand(-1, 1)), .5, 3, 1, .6, 0x2a2624);
     if (R.alt < .3 && !R.boom) { R.boom = true; R.alt = .3; const c = H.position.clone().add(new V3(0, 1, 0)); worldFlash(c, 0xffa050, 20, .7, 40); burst(c, 120, null, 16, 0xff8030, 1.1); for (let i = 0; i < 22; i++) puff(c, new V3(rand(-6, 6), rand(1, 7), rand(-6, 6)), .8, 4, 1.4, .6, i % 2 ? 0xff7a30 : 0x2a2624); S.doorBreak(c); shake = 1; if (player.alive) { player.hp = 0; player.alive = false; player.deathT = 0; stopSaw(); stopFlame(); stopSpin(); updateHP(); } for (const z of R.slot) if (z) parkZombie(z); }
-  } else { const want = 4.6 + pr * 26 - Math.max(0, R.on - 4) * .25; R.alt = damp(R.alt, Math.max(3.4, want), .7, dt); R.z = damp(R.z, pr * 34, .4, dt); let bal = 0; for (let i = 0; i < R.slot.length; i++) if (R.slot[i]) bal += Math.sign(RIDE_SLOT[i][0]); R.tilt = damp(R.tilt, clamp(bal * .022, -.16, .16) + Math.sin(now * 1.7) * .02 * (1 + R.on * .12), 2, dt); }
+  } else { const want = R.open ? 1.75 : 9 + pr * 24 - Math.max(0, R.on - 4) * .3; R.alt = damp(R.alt, want, R.open ? 1.2 : .5, dt); R.z = damp(R.z, R.open ? 0 : 6 + pr * 30, .4, dt); let bal = 0; for (let i = 0; i < R.slot.length; i++) if (R.slot[i]) bal += Math.sign(RIDE_SLOT[i][0]); R.tilt = damp(R.tilt, clamp(bal * .022, -.16, .16) + Math.sin(now * 1.7) * .02 * (1 + R.on * .12), 2, dt); }
   H.visible = true; H.position.set(pad.x + Math.sin(now * .6) * .7 * Math.min(1, R.t / 3), pad.y + R.alt + Math.sin(now * 1.9) * .1, pad.z + R.z); H.rotation.set(Math.sin(now * 1.1) * .025, Math.PI + Math.sin(now * .35) * .12 + (R.spin || 0), R.tilt); H.updateMatrixWorld(true);
   if (!story.heliSnd || now - story.heliSnd > .9) { story.heliSnd = now; S.whoosh(H.position, .35); }
 }
@@ -4526,7 +4525,7 @@ function updateInfUI() {
 let stTxt = '';
 function updateStoryUI() {
   const st = BEATS[story.stage]; let sub = st.obj, pg = -1, bad = false;
-  if (story.phase === 'ride' && story.ride) { const R = story.ride; pg = Math.min(1, R.over / 30); bad = R.on >= RIDE_MANY; sub = `좀비를 떨쳐내라 · 매달림 ${R.on} · 남음 ${R.total - R.killed}${R.over > 0 ? ` · 추락 위험 ${Math.floor(R.over)}/30초` : ''}`; }
+  if (story.phase === 'ride' && story.ride) { const R = story.ride; pg = Math.min(1, R.over / 30); bad = R.on >= RIDE_MANY; sub = `좀비를 떨쳐내라 · 매달림 ${R.on} · 남음 ${R.open ? '…' : R.total - R.killed}${R.over > 0 ? ` · 추락 위험 ${Math.floor(R.over)}/30초` : ''}`; }
   else if (story.phase === 'move') sub = st.type === 'heli' ? '헬기에 타라! →' : st.next ? st.next + ' →' : '…';
   else if (story.phase === 'breach') sub = '문이 버티는 동안 자리를 잡아라';
   else if (story.phase === 'fight') {
