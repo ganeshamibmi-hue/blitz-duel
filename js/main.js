@@ -431,10 +431,10 @@ const WD = [
   { id: 'molotov', slot: 'u', name: '화염병', en: 'MOLOTOV', desc: '6초간 불바다', type: 'util', util: 'molotov', mag: 2 },
   { id: 'mine', slot: 'u', name: '지뢰', en: 'LANDMINE', desc: '밟으면 폭발', type: 'util', util: 'mine', mag: 2 },
   // ---- hidden: rewards for clearing the secret story ----
-  { id: 'warp', slot: 'p', hidden: 'story', name: '왜곡', en: 'DISTORTION', desc: '일직선 관통 · 둔화', type: 'semi', pierce: true,
-    dmg: 44, head: 1.45, rate: .4, mag: 8, reload: 1.8, spread: .004, adsSpread: 0, moveSpread: .012, range: 140,
+  { id: 'warp', slot: 'p', hidden: 'story', name: '왜곡', en: 'DISTORTION', desc: '일직선 관통 · 강한 둔화 · 우클릭 붕괴', type: 'auto', pierce: true, noAds: true, slowT: 3, collapse: { t: 5, dmg: 50, cd: 10 },
+    dmg: 44, head: 1.45, rate: .27, mag: 12, reload: 1.8, spread: .004, adsSpread: 0, moveSpread: .012, range: 140,
     adsFov: 60, adsSpeed: 11, recoil: .03, recoilYaw: .008, kick: .06, kickR: .2, equip: .36, hip: [.17, -.18, -.42], tracer: 0xc48aff, speed: 1.0,
-    snd: { crackF: 3400, crack: .45, bodyF: 900, bodyD: .3, body: 1.0, thumpF: 45, thump: 1.2, thumpD: .25, rev: .7, vol: .6 }, stats: [70, 45, 90, 80],
+    snd: { crackF: 3400, crack: .45, bodyF: 900, bodyD: .3, body: 1.0, thumpF: 45, thump: 1.2, thumpD: .25, rev: .7, vol: .6 }, stats: [85, 65, 90, 80],
     events: AR_EVENTS },
   { id: 'dual', slot: 's', hidden: 'story', name: '더블 피스톨', en: 'TWIN FANGS', desc: '양손 연사', type: 'auto', dual: true,
     dmg: 19, head: 1.5, rate: .1, mag: 24, reload: 1.6, spread: .02, moveSpread: .008, range: 100, fall: [16, 45, .65],
@@ -449,7 +449,7 @@ const WD = [
 const BAL = {
   ar: { dmg: 14.6, rate: .1 }, sg: { dmg: 13.5, rate: .8, spread: .062, adsSpread: .045, fall: [8, 24, .3] }, br: { dmg: 20 }, sn: { dmg: 70, head: 1.75, inflate: .22, bolt: .85, recoil: .085, recoilYaw: .02, camKick: 1, kick: .12, kickR: .3 }, bw: { dmg: 27, dmgMax: 115 },
   gb: { dmg: 27, swordDmg: 48 }, mg: { dmg: 7.4, rate: .05, spread: .045, adsSpread: .026, speed: .72, fireSlow: .72, stats: [30, 100, 45, 15] },
-  ft: { dmg: 6, range: 8, speed: .85, fireSlow: .82, stats: [55, 95, 12, 40] }, xb: { dmg: 74, adsFov: 40 }, rp: { speed: .92 }, warp: { dmg: 42 },
+  ft: { dmg: 6, range: 8, speed: .85, fireSlow: .82, stats: [55, 95, 12, 40] }, xb: { dmg: 74, adsFov: 40 }, rp: { speed: .92 }, warp: { dmg: 54 },
   pistol: { dmg: 20 }, uzi: { dmg: 9, rate: .065, spread: .042, adsSpread: .021, moveSpread: .013, stats: [30, 95, 30, 95] }, revolver: { dmg: 50 }, dual: { dmg: 13.5, stats: [35, 90, 45, 95] },
   shorty: { dmg: 12.5, spread: .085, adsSpread: .07 }, daggers: { dmg: 40 }, flare: { dmg: 32 }, sling: { dmg: 17 },
   fists: { dmg: 25 }, knife: { dmg: 44 }, hammer: { dmg: 88 }, scythe: { dmg: 58, dashDmg: 35 }, bat: { dmg: 60 }, katana: { dmg: 47 }, spear: { dmg: 58 }, saw: { dmg: 8 },
@@ -748,11 +748,26 @@ function fireWarp(w) {
     const p = _o.clone().addScaledVector(d, h.t);
     burst(p, 12, null, 5, 0xc48aff, .4); puff(p, new V3(), .2, 1.6, .3, .6, 0xb46bff, true, TX.ring);
     damageBot(b, w.dmg * (h.head ? w.head : 1), h.head, w, p);
-    if (b.alive) b.warpT = 1.4;
+    if (b.alive) b.warpT = Math.max(b.warpT || 0, w.slowT * rk(w));
   }
   if (hm) { decal(hm.p, hm.n, .14); puff(hm.p.clone().addScaledVector(hm.n, .05), new V3(), .2, 1.2, .35, .55, 0xb46bff, true, TX.ring); burst(hm.p, 8, hm.n, 4, 0xc48aff, .35); }
   worldFlash(muz, 0xb46bff, 5, .08, 6); S.warp(null);
   return hits.length > 0;
+}
+// right click: every enemy still slowed is crushed by its own distortion, 50 health over 5 seconds
+const COLLAPSE = { name: '왜곡 붕괴', slowT: .8 };
+function warpCollapse(w) {
+  if (w._dcd > 0) return; const v = bots.filter(b => b.alive && isEnemy(player, b) && b.warpT > 0 && !(b.prot > 0));
+  if (!v.length) { hint('둔화된 적이 없다', 1.2); return; }
+  w._dcd = w.collapse.cd; vmImpulse([0, .02, .05, .12, 0, .1]); S.warp(null); S.whoosh(null, .8);
+  for (const b of v) { b.crushN = 10; b.crushT = .5; b.warpT = Math.max(b.warpT, w.collapse.t); const c = botChest(b); puff(c, new V3(), 3, .3, .45, .8, 0xb46bff, true, TX.ring); burst(c, 24, null, 6, 0xc48aff, .6); worldFlash(c, 0xb46bff, 6, .25, 9); }
+  hint(`왜곡 붕괴 · ${v.length}명`, 1.4);
+}
+function crushTick(b, dt) {
+  b.crushT -= dt; const c = botChest(b);
+  if (Math.random() < dt * 20) { const o = new V3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(); spark(c.clone().addScaledVector(o, 1.3), o.multiplyScalar(-4), 0xc48aff, .3, 0); }
+  if (b.crushT > 0) return; b.crushT += .5; b.crushN--;
+  puff(c, new V3(), 1.6, .2, .3, .6, 0xb46bff, true, TX.ring); damageBot(b, 5, false, COLLAPSE, c, false, true); b.hitFlash = 0;
 }
 const ICE_MAT = new THREE.MeshPhysicalMaterial({ color: 0xbfeeff, roughness: .08, metalness: 0, transparent: true, opacity: .55, clearcoat: 1, depthWrite: false });
 const ICE_GEO = new THREE.IcosahedronGeometry(1, 1);
@@ -781,7 +796,7 @@ function rotTrail(a, b, main = true) {
 }
 const rk = w => isRotW(w) ? 1.2 : 1; // everything a rotted item does is 1.2x: damage, blast, duration, healing, lift, handling
 const isRotW = w => !!(w && w.id && shop && shop.isRot && shop.isRot(w.id));
-const rotSlow = e => (e && e.rotUntil > now ? .8 : 1);
+const rotSlow = e => (e && e.rotUntil > now ? .8 : 1) * (e && e.warpT > 0 ? (e.bossKind ? .65 : .3) : 1);
 function fireHitscan(w) {
   if (w.pierce) return fireWarp(w);
   aimBasis();
@@ -959,6 +974,7 @@ function updateWeapon(dt) {
   if (input.rPress > 0) {
     if (w.type === 'gunblade' && w.mode === 'sword' && wc.trans > .9) { input.rPress = 0; tryDash(w, w.swordDash); }
     else if (w.dash) { input.rPress = 0; tryDash(w, w.dash); }
+    else if (w.collapse) { input.rPress = 0; warpCollapse(w); }
     else if (w.reflect) { input.rPress = 0; startReflect(w); }
   }
   if (wc.burstLeft > 0) {
@@ -1473,7 +1489,7 @@ function reviveBot(b) {
   b.hp = 100; b.alive = true; b.deathT = 0; b.see = false; b.seeT = 0; b.hasSeen = false; b.blind = 0; b.burnT = 0; b.target = null; b.targetT = 0;
   b.g.visible = true; b.g.rotation.set(0, 0, 0); b.hitFlash = 0; b.mats.forEach(m => m.emissive.setHex(0)); b._em = 0; b.wanderT = 0; b.tagTxt = '';
   resetBotCombat(b);
-  b.frozenT = 0; b.warpT = 0; if (b.ice) b.ice.visible = false;
+  b.frozenT = 0; b.warpT = 0; b.crushN = 0; if (b.ice) b.ice.visible = false;
   if (!b.dummy && !b.zombie && !b.student) setBotKit(b);
 }
 // ---------- two-bone IK (shared by bot arms and first-person arms) ----------
@@ -1685,7 +1701,7 @@ function damageBot(b, dmg, head, w, p, melee, quiet) {
   if (isRotW(w)) { dmg *= 1.2; b.rotUntil = now + 5; burst(p || new V3(b.pos.x, b.pos.y + 1, b.pos.z), 6, null, 3, 0x9aff2a, .45); if (Math.random() < .3) S.squelch(p || b.pos); }
   if (ADM.on && ADM.dmg != null) dmg = ADM.dmg;
   dmg = Math.max(1, Math.round(dmg)); if (b.zkind === 'fusion' && (dmg = fuseCap(b, dmg)) <= 0) return;
-  if (b.net) { netSend({ t: 'hit', to: b.net, dmg, h: !!head, w: w ? w.name : '', r: isRotW(w) ? 1 : 0 }); b.hitFlash = .1; dmgNumber(p || b.pos, dmg, head); hitmarker(head, false); S.hit(head); return; }
+  if (b.net) { netSend({ t: 'hit', to: b.net, dmg, h: !!head, w: w ? w.name : '', r: isRotW(w) ? 1 : 0, s: w && w.slowT || 0 }); b.hitFlash = .1; dmgNumber(p || b.pos, dmg, head); hitmarker(head, false); S.hit(head); return; }
   b.hp -= dmg; b.hitFlash = .1;
   if (!b.dummy) { noticeNoise(b, player); b.seeT = Math.max(b.seeT, DIFF[game.diff].react * .6); if (!b.target || !b.target.alive) b.target = player; }
   else { b.regenT = 2.5; pdmg.push({ t: now, d: dmg }); }
@@ -1767,7 +1783,7 @@ function updateBot(b, dt) {
     return;
   }
   if (b.ice && b.ice.visible) b.ice.visible = false;
-  if (b.warpT > 0) b.warpT -= dt;
+  if (b.warpT > 0) b.warpT -= dt; if (b.crushN > 0 && b.alive) { crushTick(b, dt); if (!b.alive) return; }
   if (b.zombie) { updateZombie(b, dt); return; }
   if (b.student) { updateStudent(b, dt); return; }
   if (b.dummy) { updateDummy(b, dt); return; }
@@ -1886,7 +1902,6 @@ function updateBot(b, dt) {
   // ---- locomotion: real acceleration, weapon weight, sprint, saw rush ----
   let spd = 6.0 * (w.speed || 1) * (b.sprinting ? 1.32 : 1) * (b.buffT > 0 ? 1.3 : 1) * rotSlow(b);
   if (b.sawOn) spd *= w.useSpeed || 1;
-  if (b.warpT > 0) spd *= .5;
   if (w.spin && b.spinK > 0) spd *= lerp(1, w.fireSlow || .8, b.spinK);
   if (w.type === 'flame' && now - b.lastFire < .2) spd *= w.fireSlow || .85;
   if (b.reflectT > 0) spd *= .85;
@@ -2211,7 +2226,7 @@ function updateHP() { const v = Math.max(0, Math.ceil(player.hp)); $('hpN').text
 let lastAmmoStr = '';
 function updateAmmoUI(force) {
   const w = cur(); if (!w) return;
-  const dashCd = w.type === 'gunblade' ? (w.mode === 'sword' ? Math.ceil(Math.max(0, w._dcd) * 10) : -1) : (w.dash || w.reflect) ? Math.ceil(Math.max(0, w._dcd) * 10) : -1;
+  const dashCd = w.type === 'gunblade' ? (w.mode === 'sword' ? Math.ceil(Math.max(0, w._dcd) * 10) : -1) : (w.dash || w.reflect || w.collapse) ? Math.ceil(Math.max(0, w._dcd) * 10) : -1;
   const s = [w.id, Math.ceil(w.ammo), w.mode, dashCd, !!wc.c4, player.reflectT > 0].join('|');
   if (s === lastAmmoStr && !force) return; lastAmmoStr = s;
   $('wName').textContent = w.name; $('wEn').textContent = w.en;
@@ -2225,6 +2240,7 @@ function updateAmmoUI(force) {
   let txt = '', cls = '';
   if (w.type === 'gunblade') { const lk = w.ammo <= 0; cls = lk ? 'lock' : w.mode; txt = lk ? '총 모드 고정 · 장전 필요' : w.mode === 'sword' ? (dashCd > 0 ? `검 모드 · 대쉬 ${(dashCd / 10).toFixed(1)}초` : '검 모드 · 우클릭 대쉬') : '총 모드'; }
   else if (w.dash) { cls = dashCd > 0 ? 'lock' : 'gun'; txt = dashCd > 0 ? `대쉬 ${(dashCd / 10).toFixed(1)}초` : '우클릭 대쉬 준비'; }
+  else if (w.collapse) { cls = dashCd > 0 ? 'lock' : 'gun'; txt = dashCd > 0 ? `붕괴 ${(dashCd / 10).toFixed(1)}초` : '우클릭 붕괴 · 둔화된 적 −50'; }
   else if (w.reflect) { cls = player.reflectT > 0 ? 'sword' : dashCd > 0 ? 'lock' : 'gun'; txt = player.reflectT > 0 ? '반사 중!' : dashCd > 0 ? `반사 ${(dashCd / 10).toFixed(1)}초` : '우클릭·Q 총알 반사'; }
   else if (w.backstab) { cls = 'gun'; txt = '백스탭 한방 · 이속 +10%'; }
   else if (w.dj) { cls = 'gun'; txt = '더블 점프 가능'; }
@@ -2287,7 +2303,7 @@ function updateHUD(dt) {
     b.tag.style.display = vis ? 'block' : 'none';
     if (vis) {
       b.tag.style.left = pr.x + 'px'; b.tag.style.top = pr.y + 'px'; b.tag.querySelector('b').style.width = Math.max(0, b.hp / (b.maxHp || 100) * 100) + '%';
-      const t = (b.dummy ? `훈련용 더미${b.move ? ' · 이동' : ''}` : b.student && b === story.worker ? `🔧 ${STUDENT_NAMES[b.idx]} · ${story.work.down ? '부상' : Math.round(story.prog * 100) + '%'}` : b.zombie || b.student ? b.name : `${b.name}${ffaLike() ? '' : ally ? ' · 아군' : ''}${b.blind > 0 ? ' · 실명' : ''}`) + (b.burnT > 0 ? ' · 화상' : '') + (b.frozenT > 0 ? ' · 빙결' : '');
+      const t = (b.dummy ? `훈련용 더미${b.move ? ' · 이동' : ''}` : b.student && b === story.worker ? `🔧 ${STUDENT_NAMES[b.idx]} · ${story.work.down ? '부상' : Math.round(story.prog * 100) + '%'}` : b.zombie || b.student ? b.name : `${b.name}${ffaLike() ? '' : ally ? ' · 아군' : ''}${b.blind > 0 ? ' · 실명' : ''}`) + (b.warpT > 0 ? ' · 둔화' : '') + (b.burnT > 0 ? ' · 화상' : '') + (b.frozenT > 0 ? ' · 빙결' : '');
       if (t !== b.tagTxt) { b.tagTxt = t; b.tag.querySelector('span').textContent = t; }
     }
   }
@@ -2356,7 +2372,7 @@ function refill(list) { for (const w of list) { w.ammo = w.mag; w.over = false; 
 function setGGKit() { applyLoadout(); refill(kit); equip(0, true); updateScoreUI(); }
 function resetPlayerState() {
   player.hitOrder = [];
-  Object.assign(player, { hp: admMaxHp(), alive: true, slideT: 0, airLock: 0, dashT: 0, buffT: 0, flashT: 0, airJumped: false, prot: 0, respawnT: 0, sprinting: false, pitch: 0, deathT: 0 });
+  Object.assign(player, { hp: admMaxHp(), alive: true, slideT: 0, airLock: 0, dashT: 0, buffT: 0, flashT: 0, warpT: 0, airJumped: false, prot: 0, respawnT: 0, sprinting: false, pitch: 0, deathT: 0 });
   player.vel.set(0, 0, 0);
   Object.assign(wc, { state: 'idle', cd: 0, burstLeft: 0, draw: 0, drawing: false, nockP: 1, boltP: 1, pumpP: 1, swing: -1, trans: 0, transTo: 0, pendingMode: null, autoReload: false, bloom: 0, c4: null, sprintK: 0, spinK: 0 });
   stopSaw(); stopFlame();
@@ -2635,7 +2651,7 @@ function updatePlayer(dt) {
   const myaw = ADM.on && ADM.aim && ADM.lockT ? player.moveYaw : player.yaw;
   const cy = Math.cos(myaw), sy = Math.sin(myaw);
   const wx = fx * cy + fz * sy, wz = -fx * sy + fz * cy;
-  player.reflectT = Math.max(0, player.reflectT - dt); if (player.alive) updateBurn(player, dt);
+  player.reflectT = Math.max(0, player.reflectT - dt); if (player.warpT > 0) player.warpT -= dt; if (player.alive) updateBurn(player, dt);
   player.airLock -= dt; player.slideCd -= dt; player.jumpBuf -= dt; player.buffT = Math.max(0, player.buffT - dt); player.flashT = Math.max(0, player.flashT - dt); player.prot = Math.max(0, player.prot - dt);
   // sprint (Shift): faster, weapon raised, no attacks
   const wasSprint = player.sprinting;
@@ -3796,7 +3812,7 @@ function updateZombie(b, dt) {
       b.atkCd = Z.cd;
     }
   } else if (t && fight && dist < Z.reach && b.atkCd <= 0 && b.frozenT <= 0) { b.atk = b.zkind === 'brute' ? .55 : .36; b.atkT0 = now; }
-  const spd = Z.spd * (b.spdMul || 1) * (b.warpT > 0 ? .5 : 1) * (b.burnT > 0 ? .85 : 1) * rotSlow(b);
+  const spd = Z.spd * (b.spdMul || 1) * (b.burnT > 0 ? .85 : 1) * rotSlow(b);
   const k = b.onGround ? 10 : 2;
   b.vel.x = damp(b.vel.x, mv.x * spd, k, dt); b.vel.z = damp(b.vel.z, mv.z * spd, k, dt); b.vel.y -= 21 * dt; b.jumpCd -= dt;
   moveEntity(b, dt);
@@ -4490,7 +4506,7 @@ function storyClear() {
 }
 function storyReward(r, nAlive) {
   S.music(null);
-  const items = [['🌱 부패의 씨앗 ×1', '원하는 무기에 심으면 부패 스킨 · 이펙트 · 효과음 · 데미지 1.2배 · 맞은 적 5초간 0.8배 속도'], ['왜곡', '히든 주무기 · 일직선 관통 광선'], ['더블 피스톨', '히든 보조무기 · 양손 연사'], ['창', '히든 근접무기 · 긴 찌르기 · 돌진'], ['얼음광선', '히든 유틸리티 · 5초 빙결']];
+  const items = [['🌱 부패의 씨앗 ×1', '원하는 무기에 심으면 부패 스킨 · 이펙트 · 효과음 · 데미지 1.2배 · 맞은 적 5초간 0.8배 속도'], ['왜곡', '히든 주무기 · 관통 광선 · 강한 둔화 · 우클릭 붕괴'], ['더블 피스톨', '히든 보조무기 · 양손 연사'], ['창', '히든 근접무기 · 긴 찌르기 · 돌진'], ['얼음광선', '히든 유틸리티 · 5초 빙결']];
   const el = $('storyEnd');
   el.innerHTML = `<h2>탈출 성공!</h2><div class="dim">학생 ${nAlive}명과 함께 해오름고를 빠져나왔다</div><ul>${items.map(([a, b]) => `<li><b>${a}</b> · ${b}</li>`).join('')}<li><b>부패 테마 래핑 5종</b> · 이끼 · 녹 · 역병 · 뼈 · 진액</li><li><b>🪙 ${(r.coins || 0).toLocaleString()} 코인</b>${r.first ? ' · 첫 클리어 보너스' : ''}</li></ul><div class="dim">씨앗은 상점 → 보관함에서 무기를 골라 심을 수 있어요 (보유 ${r.seeds || 0}개)</div><div class="row" style="justify-content:center;margin-top:12px"><button class="big" id="seOk">본부로 돌아가기</button></div>`;
   el.hidden = false; game.paused = true; input.L = input.R = false; input.keys = {}; unlock();
@@ -4790,7 +4806,7 @@ function netOn(m) {
   }
   if (m.t === 'chat') { chatAdd(b.name, String(m.m || '').slice(0, 120)); return; }
   if (m.t === 'boom') { const p = m.p; if (!Array.isArray(p) || !p.every(Number.isFinite)) return; const cfg = BLASTS[m.n] || ROCKET_BLAST; const hp0 = player.hp; explode(new V3(p[0], p[1], p[2]), null, { ...cfg, dmg: cfg.dmg * (m.r ? 1.2 : 1), owner: b, remote: true }); if (m.r && player.hp < hp0) player.rotUntil = now + 5; return; }
-  if (m.t === 'hit') { if (m.to !== net.id) return; const d = clamp(+m.dmg || 0, 0, 200); hurtPlayer(d, b.pos.clone(), false, String(m.w || '').slice(0, 20), b); if (m.r) player.rotUntil = now + 5; return; }
+  if (m.t === 'hit') { if (m.to !== net.id) return; const d = clamp(+m.dmg || 0, 0, 200); hurtPlayer(d, b.pos.clone(), false, String(m.w || '').slice(0, 20), b); if (m.r) player.rotUntil = now + 5; if (m.s) player.warpT = Math.max(player.warpT || 0, clamp(+m.s || 0, 0, 4)); return; }
   if (m.t === 'died') {
     const killer = m.by === net.id ? player : net.peers.get(m.by) || null;
     if (b.alive || b.hp > 0) killBot(b, String(m.w || '').slice(0, 20), !!m.h, killer); else onKill(killer, b, String(m.w || ''), !!m.h);
