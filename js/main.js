@@ -668,7 +668,9 @@ function settleReload() {
   if (p >= RELOAD_KEEP && w.ammo < w.mag && (!LONG_RL.has(w.id) || (wc.relT || 0) >= 1)) { w.ammo = w.mag; if (w.type === 'rocket') w.m.P.rocket.visible = true; updateAmmoUI(); hint('장전 완료'); return true; }
   return false;
 }
+const meleeOnly = () => !!(base && base.live && base.live.melee); // blades-only bouts: every other slot stays shut
 function equip(slot, force, fast = 0, keepQuick = false) {
+  if (meleeOnly() && kit[slot] && kit[slot].slot !== 'm') { hint('근접 무기만 쓸 수 있어요'); slot = kit.findIndex(w => w.slot === 'm'); if (slot < 0 || slot === wc.slot) return; }
   if (slot < 0 || slot >= kit.length || (slot === wc.slot && !force)) return;
   settleReload();
   if (!keepQuick) wc.quick = null;
@@ -932,7 +934,28 @@ function tryDash(w, cfg) {
   if (player.dashDir.y > 0) { player.onGround = false; player.coyote = 0; } player.airLock = player.dashT + .05; S.dash(); shake = Math.max(shake, .08);
   updateAmmoUI(true);
 }
+// tap: open or move that gate. hold: take it back.
+function gateInput(w, dt) {
+  const h = wc.gh || (wc.gh = [0, 0]);
+  for (const [k, b, i] of [['press', 'L', 0], ['rPress', 'R', 1]]) {
+    const G = gates.G[i];
+    if (input[k] > 0) { input[k] = 0; if (G) h[i] = 1e-4; else gateFire(w, i); }
+    else if (h[i] > 0) {
+      if (!G) h[i] = 0;
+      else if (!input[b]) { h[i] = 0; G.hold = 0; gateFire(w, i); }
+      else if ((h[i] += dt) >= .4) { h[i] = 0; gates.remove(i); w.ammo = Math.min(w.mag, w.ammo + 1); updateAmmoUI(true); }
+      else G.hold = clamp((h[i] - .12) / .28, 0, 1);
+    }
+  }
+}
+function gateFire(w, i) {
+  if (wc.cd > 0) return; if (w.ammo < 1) { S.empty(); return; }
+  wc.cd = w.rate; aimBasis(); const mz = muzzleWorld(w), h = rayMap(_o, _f, 70), e = h ? h.p : _o.clone().addScaledVector(_f, 70); tracer(mz, e, i ? 0xff5ab4 : 0x2de2c9, 260, .05); doRecoil(w); S.xbow();
+  if (gates.place(i, _o.clone(), _f.clone())) { w.ammo--; w._rf = 0; wc.lastShot = now; hint(gates.G[1 - i] ? '꾹 누르면 그 게이트가 사라져요' : i ? '왼쪽 클릭으로 다른 게이트' : '오른쪽 클릭으로 다른 게이트'); } else { S.empty(); hint('여기엔 열 수 없어요'); }
+  updateAmmoUI(true);
+}
 function updateWeapon(dt) {
+  if (wc.gh && (wc.gh[0] || wc.gh[1]) && (cur().type !== 'gate' || !player.alive || player.sprinting || game.menuOpen)) { wc.gh[0] = wc.gh[1] = 0; for (const g of gates.G) if (g) g.hold = 0; }
   const w = cur(); if (!w) return;
   fuelTick(dt);
   wc.cd -= dt; wc.bloom = Math.max(0, wc.bloom - dt * .08);
@@ -1044,7 +1067,7 @@ function updateWeapon(dt) {
       if ((input.L || input.press > 0) && wc.cd <= 0 && wc.swing < 0) { input.press = 0; wc.cd = w.rate; startAction(.42, .32, 'throw'); S.throwIt(); }
       return;
     case 'util': updateUtil(w); return;
-    case 'gate': for (const [k, i] of [['press', 0], ['rPress', 1]]) if (input[k] > 0) { input[k] = 0; if (wc.cd > 0) return; if (w.ammo < 1) { S.empty(); return; } wc.cd = w.rate; aimBasis(); const mz = muzzleWorld(w), h = rayMap(_o, _f, 70), e = h ? h.p : _o.clone().addScaledVector(_f, 70); tracer(mz, e, i ? 0xff5ab4 : 0x2de2c9, 260, .05); doRecoil(w); S.xbow(); if (gates.place(i, _o.clone(), _f.clone())) { w.ammo--; w._rf = 0; wc.lastShot = now; if (!gates.G[1 - i]) hint(i ? '왼쪽 클릭으로 다른 게이트' : '오른쪽 클릭으로 다른 게이트'); } else { S.empty(); hint('여기엔 열 수 없어요'); } updateAmmoUI(true); return; }
+    case 'gate': gateInput(w, dt);
       return;
   }
   if (w.type === 'gunblade' && w.mode === 'sword') {
@@ -1188,6 +1211,7 @@ function startReflect(w) {
 function quickUse(kind) {
   const canAct = player.alive && (game.state === 'fight' || isFree()) && !game.menuOpen;
   if (!canAct || wc.quick) return;
+  if (kind !== 'm' && meleeOnly()) { hint('근접 무기만 쓸 수 있어요'); return; }
   const si = kit.findIndex(x => x.slot === kind); if (si < 0) { hint(kind === 'm' ? '근접 무기가 없습니다' : '유틸리티가 없습니다'); return; }
   const w = kit[si];
   if (kind === 'u' && !(w.util === 'c4' && wc.c4)) {
@@ -2295,7 +2319,7 @@ function updateAmmoUI(force) {
   else if (w.spin) { cls = 'sword'; txt = '좌클릭 유지 · 회전 후 발사'; }
   wm.hidden = !txt; wm.className = cls; wm.textContent = txt;
 }
-function updateSlots() { $('slots').innerHTML = kit.map((w, i) => `<div class="${i === wc.slot ? 'on' : ''}"><b>${i + 1}</b>${esc(w.name)}${w.type === 'util' ? ` <small>×${w.ammo}</small>` : ''}</div>`).join(''); }
+function updateSlots() { $('slots').innerHTML = kit.map((w, i) => `<div class="${i === wc.slot ? 'on' : ''}"${w.slot !== 'm' && meleeOnly() ? ' style="opacity:.3"' : ''}><b>${i + 1}</b>${esc(w.name)}${w.type === 'util' ? ` <small>×${w.ammo}</small>` : ''}</div>`).join(''); }
 const _pp = new V3();
 function project(p) { _pp.copy(p).project(camera); return { x: (_pp.x * .5 + .5) * innerWidth, y: (-_pp.y * .5 + .5) * innerHeight, ok: _pp.z < 1 && _pp.z > -1 }; }
 let lastSlotsStr = '';
@@ -2323,7 +2347,8 @@ function updateHUD(dt) {
   $('lowhp').style.opacity = player.alive && player.hp < 35 && game.state === 'fight' ? .6 + Math.sin(now * 5) * .2 : 0;
   $('flashOv').style.opacity = clamp(player.flashT, 0, 1);
   const bf = $('buff');
-  if (player.buffT > 0) { bf.hidden = false; bf.textContent = `전쟁의 뿔 · ${player.buffT.toFixed(1)}초`; }
+  if (player.gateT > 0) { bf.hidden = false; bf.textContent = `게이트 가속 · ${player.gateT.toFixed(1)}초`; }
+  else if (player.buffT > 0) { bf.hidden = false; bf.textContent = `${isFree() ? '이동 속도 증가' : '전쟁의 뿔'} · ${player.buffT.toFixed(1)}초`; }
   else if (player.prot > 0) { bf.hidden = false; bf.textContent = `부활 보호 · ${player.prot.toFixed(1)}초`; }
   else if (!player.alive && player.respawnT > 0) { bf.hidden = false; bf.textContent = `부활까지 ${player.respawnT.toFixed(1)}초`; }
   else bf.hidden = true;
@@ -2416,7 +2441,7 @@ function refill(list) { for (const w of list) { w.ammo = w.mag; w.over = false; 
 function setGGKit() { applyLoadout(); refill(kit); equip(0, true); updateScoreUI(); }
 function resetPlayerState() {
   player.hitOrder = [];
-  Object.assign(player, { hp: admMaxHp(), alive: true, slideT: 0, airLock: 0, dashT: 0, buffT: 0, flashT: 0, warpT: 0, airJumped: false, prot: 0, respawnT: 0, sprinting: false, pitch: 0, deathT: 0 });
+  Object.assign(player, { hp: admMaxHp(), alive: true, slideT: 0, airLock: 0, dashT: 0, buffT: 0, gateT: 0, flashT: 0, warpT: 0, airJumped: false, prot: 0, respawnT: 0, sprinting: false, pitch: 0, deathT: 0 });
   player.vel.set(0, 0, 0);
   Object.assign(wc, { state: 'idle', cd: 0, burstLeft: 0, draw: 0, drawing: false, nockP: 1, boltP: 1, pumpP: 1, swing: -1, trans: 0, transTo: 0, pendingMode: null, autoReload: false, bloom: 0, c4: null, sprintK: 0, spinK: 0 });
   stopSaw(); stopFlame();
@@ -2697,13 +2722,13 @@ function updatePlayer(dt) {
   const cy = Math.cos(myaw), sy = Math.sin(myaw);
   const wx = fx * cy + fz * sy, wz = -fx * sy + fz * cy;
   player.reflectT = Math.max(0, player.reflectT - dt); if (player.warpT > 0) player.warpT -= dt; if (player.alive) updateBurn(player, dt);
-  player.airLock -= dt; player.slideCd -= dt; player.jumpBuf -= dt; player.buffT = Math.max(0, player.buffT - dt); player.flashT = Math.max(0, player.flashT - dt); player.prot = Math.max(0, player.prot - dt);
+  player.airLock -= dt; player.slideCd -= dt; player.jumpBuf -= dt; player.buffT = Math.max(0, player.buffT - dt); player.gateT = Math.max(0, (player.gateT || 0) - dt); player.flashT = Math.max(0, player.flashT - dt); player.prot = Math.max(0, player.prot - dt);
   // sprint (Shift): faster, weapon raised, no attacks
   const wasSprint = player.sprinting;
   player.sprinting = canMove && !!(k.ShiftLeft || k.ShiftRight) && len > 0 && fz <= 0 && wc.state !== 'reload' && wc.swing < 0 && !wc.drawing && !wc.flameOn && !wc.sawOn && wc.spinK <= 0 && player.slideT <= 0 && player.dashT <= 0 && !(input.R && !w.noAds);
   if (player.sprinting && !wasSprint) { S.sprint(); wc.burstLeft = 0; }
   wc.sprintK = damp(wc.sprintK, player.sprinting ? 1 : 0, player.sprinting ? 9 : 12, dt); if (wc.sprintK < .002) wc.sprintK = 0;
-  let speed = 8.2 * w.speed * SB('speed') * (ADM.on ? ADM.speed : 1) * (player.buffT > 0 ? player.buffK || 1.35 : 1) * (base.wet ? .62 : 1) * (player.sprinting ? 1.38 : 1) * rotSlow(player);
+  let speed = 8.2 * w.speed * SB('speed') * (ADM.on ? ADM.speed : 1) * (player.buffT > 0 ? player.buffK || 1.35 : 1) * (player.gateT > 0 ? 1.35 : 1) * (base.wet ? .62 : 1) * (player.sprinting ? 1.38 : 1) * rotSlow(player);
   if (wc.ads > .5) speed *= w.type === 'bolt' ? .55 : .72;
   if (w.type === 'bow' && wc.drawing) speed *= .75;
   // heavy weapons drag you down, more so while firing; a running chainsaw pulls you forward
@@ -2799,7 +2824,7 @@ function updatePlayer(dt) {
     camera.rotation.set(player.pitch + wc.ck + Math.sin(ph * 2) * .0035 * bk * sp, player.yaw + wc.cr * .5, (player.alive ? 0 : .5) + Math.sin(ph) * .0075 * bk * sp + player.landDip * .15 * camShake + wc.cr);
   }
   const af = ease(wc.ads);
-  const tf = lerp(BASE_FOV + (player.slideT > 0 || player.dashT > 0 ? (player.dashDmg ? 14 : 6) : 0) - (wc.chg > 0 ? wc.chg * 7 : 0) + (player.buffT > 0 ? 4 : 0) + wc.sprintK * 5, scopedW(w) ? Math.min(w.adsFov, 40) : w.adsFov, af);
+  const tf = lerp(BASE_FOV + (player.slideT > 0 || player.dashT > 0 ? (player.dashDmg ? 14 : 6) : 0) - (wc.chg > 0 ? wc.chg * 7 : 0) + (player.buffT > 0 || player.gateT > 0 ? 4 : 0) + wc.sprintK * 5, scopedW(w) ? Math.min(w.adsFov, 40) : w.adsFov, af);
   if (Math.abs(camera.fov - tf) > .01) { camera.fov = tf; camera.updateProjectionMatrix(); }
   const vf = lerp(VM_FOV, w.type === 'bolt' ? 42 : scopedW(w) ? 46 : 54, af);
   if (Math.abs(vmCam.fov - vf) > .01) { vmCam.fov = vf; vmCam.updateProjectionMatrix(); }
@@ -5475,7 +5500,7 @@ shop = createShop({ canBuy: () => NPC.sell, onAwake: w => awakenFx(w), camera, o
 await tickle();
 TH.push(...WD.map(w => w.id)); setQualMode(qual.mode);
 gates = createGates({ player, scene, S, puff, burst, spark, rayMap, overlapAny, ground: groundAt, worldFlash, TX, rand, now: () => now, send: m => { if (net.on) netSend(m); }, busy: () => !!(story.cut || (base && base.holding())), flash: c => flashScreen(c) });
-base = createBase({ player, game, S, $, hint, message, puff, spark, burst, tracer, worldFlash, camera, scene, bots, input, projs, TX, byId, rayMap, overlapAny, placeEnt, makeBot, setBotKit, heldGun, hurtPlayer, updateHP, hideVM, hitmarker: () => hitmarker(false, true), now: () => now, map: () => mapInfo, shop: () => shop, maxHp: () => admMaxHp(), refill: () => { refill(WD); updateAmmoUI(true); },
+base = createBase({ player, game, S, $, hint, message, puff, spark, burst, tracer, worldFlash, camera, scene, bots, input, projs, TX, byId, rayMap, overlapAny, placeEnt, makeBot, setBotKit, heldGun, hurtPlayer, updateHP, hideVM, hitmarker: () => hitmarker(false, true), now: () => now, map: () => mapInfo, clearWorld: clearWorldObjects, heldSlot: () => wc.slot, equipAt: i => equip(i, true), shop: () => shop, maxHp: () => admMaxHp(), refill: () => { refill(WD); updateAmmoUI(true); },
   removeBot: b => { const i = bots.indexOf(b); if (i >= 0) bots.splice(i, 1); scene.remove(b.g); scene.remove(b.mf); scene.remove(b.guardFx); if (b.ice) scene.remove(b.ice); b.tag.remove(); }, equipSlot: s => { const i = kit.findIndex(w => w.slot === s); if (i >= 0) equip(i, true); },
   openMenu: t => { setTimeout(() => { openMenu(t); unlock(); }, 40); }, freeze: (on, keep) => { if (on) { game.menuOpen = true; input.keys = {}; input.L = input.R = false; stopSaw(); stopFlame(); stopSpin(); player.sprinting = false; $('useP').classList.remove('on'); unlock(); } else { game.menuOpen = false; if (!keep) lock(); } },
   setFov: f => { if (Math.abs(camera.fov - f) > .01) { camera.fov = f; camera.updateProjectionMatrix(); } }, hudShow: on => { $('hud').style.opacity = on ? '' : '0'; }, flash: () => flashScreen(0xff3040), setTheme: (t, quiet) => { maps.theme(t, mapInfo); qual.redraw = true; shadowOf = null; rebuildEnv(); },
