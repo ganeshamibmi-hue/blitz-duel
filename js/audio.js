@@ -295,6 +295,11 @@ export const S = {
     const M = A.mus = { kind, bus, nodes: [], timers: [] }, keep = n => (M.nodes.push(n), n);
     const drone = (f, type, cut, g0) => { const o = keep(c.createOscillator()); o.type = type; o.frequency.value = f; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cut; const g = c.createGain(); g.gain.value = g0; o.connect(lp); lp.connect(g); g.connect(bus); o.start(); const l = keep(c.createOscillator()); l.frequency.value = rand(.07, .2); const lg = c.createGain(); lg.gain.value = cut * .45; l.connect(lg); lg.connect(lp.frequency); l.start(); return g; };
     const every = (ms, fn) => { fn(); M.timers.push(setInterval(() => { if (A.ctx && A.ctx.state === 'running') fn(); }, ms)); };
+    if (kind.startsWith('juke')) { // the jukebox: three small loops written for it
+      const st = { juke1: [420, [[220, 277, 330], [196, 247, 294], [175, 220, 262], [196, 247, 330]], 'triangle'], juke2: [240, [[165, 247, 330], [147, 220, 294], [131, 196, 262], [147, 220, 330]], 'sawtooth'], juke3: [300, [[262, 330, 392], [220, 262, 330], [175, 220, 262], [196, 247, 294]], 'square'] }[kind]; let n = 0;
+      every(st[0], () => { const t = T(), ch = st[1][(n >> 3) % 4], o = c.createGain(); o.gain.value = .32; o.connect(bus); const s = n % 8; if (s % 4 === 0) tone(o, t, 'sine', 90, 44, .003, .9, .18); if (s % 4 === 2) noiseHit(o, t, 'highpass', 5200, .7, .002, .12, .05); if (s === 0) ch.forEach(f => tone(o, t, 'sine', f, f, .06, .16, st[0] / 1000 * 7)); if ([0, 2, 3, 5, 6].includes(s)) { const f = ch[(n * 5 + (n >> 2)) % 3] * (n % 3 ? 2 : 1); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; lp.connect(o); tone(lp, t, st[2], f, f, .008, .13, st[0] / 1000 * 1.4); } if (s % 2 === 0) tone(o, t, 'triangle', ch[0] / 2, ch[0] / 2, .01, .4, .28); n++; });
+      return;
+    }
     if (kind === 'horror') {
       drone(43.6, 'sawtooth', 300, .32); drone(46.2, 'sawtooth', 260, .26); drone(1318, 'sine', 4000, .018); drone(1396, 'sine', 4000, .015);
       let beat = 0; every(380, () => { beat++; const t = T(), o = c.createGain(); o.gain.value = .8; o.connect(bus); if (beat % 2 === 0) { tone(o, t, 'sine', 64, 38, .004, 1, .16); tone(o, t + .17, 'sine', 56, 34, .004, .7, .18); } if (Math.random() < .07) { const s = c.createGain(); s.gain.value = .5; s.connect(bus); [1, 1.059, 1.414].forEach(r => tone(s, t, 'sawtooth', 900 * r, 1800 * r, .2, .09, 1.2)); } });
@@ -361,6 +366,8 @@ export const S = {
     S.hiss(null);
   },
   zip() { S.slide(1500, 4000, .18, .25); },
+  note(f, d = 1.1, g = .4) { if (!A.ctx) return; const t = T(), o = out(null, .35, g); tone(o, t, 'triangle', f, f, .004, .6, d); tone(o, t, 'sine', f * 2, f * 2, .003, .2, d * .5); tone(o, t, 'sine', f * 3, f * 3, .002, .07, d * .25); },
+  splash(p = null, g = .5) { if (!A.ctx) return; const t = T(), o = out(p, .3, g); noiseHit(o, t, 'lowpass', 1400, .6, .01, .9, .35); noiseHit(o, t + .06, 'bandpass', 2600, 1, .02, .4, .3); },
   heal() { if (!A.ctx) return; const t = T(), o = out(null, .3, .35); [660, 880, 1320].forEach((f, i) => tone(o, t + i * .07, 'sine', f, f, .005, .4, .35)); noiseHit(o, t, 'highpass', 4000, 1, .05, .3, .3); },
   sawStart() {
     if (!A.ctx || A.saw) return;

@@ -447,6 +447,14 @@ function buildFlare() { // signal pistol
   P.brl = brl; const sh = G(r); C(sh, .018, .018, .06, M.red, 0, 0, 0, 18); C(sh, .0195, .0195, .012, M.brass, 0, 0, .03, 18); sh.visible = false; P.shells = sh;
   return mk(r, P, { sightY: .068, adsZ: .38, muzzle: anchor(r, 0, .03, -.27), eject: anchor(r, 0, .03, -.05), rh: anchor(r, 0, -.06, .06), lh: anchor(r, -.012, -.08, .07), lhRest: new V3(-.012, -.08, .07) });
 }
+function buildWarper() { // gate projector: a stubby pistol grip under a six-sided emitter
+  const r = new THREE.Group(), P = {}, tq = M.glowT || new THREE.MeshBasicMaterial({ color: 0x2de2c9 }), pk = new THREE.MeshBasicMaterial({ color: 0xff5ab4 }), sh = phys(0xe4e8ee, .1, .35, .7, .15);
+  X(r, .046, [[.07, .05, .012], [.05, .072, .01], [-.1, .072, .012], [-.13, .055, .01], [-.13, .0, .012], [-.08, -.016, .01], [.06, -.012, .012]], sh, { b: .005 }); X(r, .05, [[.045, .03, .004], [-.09, .03, .004], [-.09, .018, .004], [.045, .018, .004]], M.gun, { b: .001 });
+  X(r, .034, [[.03, -.01], [.054, -.004, .01], [.072, -.05, .03], [.088, -.108, .008], [.048, -.118, .008], [.036, -.06, .03], [.022, -.02]], M.poly, { rd: 1, b: .009 }); guard(r, -.034, .034, -.05, -.014, .011, M.gun); trig(r, .004, -.018, M.gunL);
+  for (let i = 0; i < 3; i++) { const o = new THREE.Mesh(new THREE.TorusGeometry(.04 + i * .007, .006, 6, 6), i === 1 ? M.gun : M.gunL); o.position.set(0, .032, -.14 - i * .024); o.rotation.z = Math.PI / 6; r.add(o); } const core = new THREE.Mesh(new THREE.CylinderGeometry(.014, .02, .07, 6), tq); core.rotation.x = Math.PI / 2; core.position.set(0, .032, -.15); r.add(core);
+  for (const [x, m] of [[-.026, tq], [.026, pk]]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, .1, 10), m); t.rotation.x = Math.PI / 2; t.position.set(x, .056, -.03); r.add(t); } for (const a of [0, 1, 2]) { const o = new THREE.Mesh(new THREE.BoxGeometry(.008, .008, .07), M.gun); const q = a * Math.PI * 2 / 3 + Math.PI / 2; o.position.set(Math.cos(q) * .05, .032 + Math.sin(q) * .05, -.165); r.add(o); }
+  return mk(r, P, { sightY: .08, adsZ: .38, muzzle: anchor(r, 0, .032, -.21), eject: anchor(r, .02, .045, -.04), rh: anchor(r, 0, -.06, .05), lh: anchor(r, -.012, -.08, .06), lhRest: new V3(-.012, -.08, .06) });
+}
 function buildDual() { // a matched pair of compensated pistols
   const r = new THREE.Group(), P = {};
   const one = (x, mirror) => {
@@ -802,7 +810,7 @@ export const VARIANTS = {
 };
 export const BUILD = {
   ar: buildAR, sg: buildSG, br: buildBR, sn: buildSN, bw: buildBW, rp: buildRP, gb: buildGB, mg: buildMG, ft: buildFT, xb: buildXB, warp: buildWarp,
-  pistol: buildPistol, uzi: buildUzi, revolver: buildRevolver, shorty: buildShorty, daggers: buildDaggers, sling: buildSling, flare: buildFlare, dual: buildDual,
+  pistol: buildPistol, uzi: buildUzi, revolver: buildRevolver, shorty: buildShorty, daggers: buildDaggers, sling: buildSling, flare: buildFlare, warper: buildWarper, dual: buildDual,
   fists: buildFists, knife: buildKnife, hammer: buildHammer, saw: buildSaw, scythe: buildScythe, katana: buildKatana, bat: buildBat, spear: buildSpear, ...UTILS,
 };
 // the drawing kit, shared with skins.js

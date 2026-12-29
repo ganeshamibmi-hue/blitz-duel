@@ -20,19 +20,24 @@ mods = [('three', 'three.module.js', {}),
         ('levels', 'js/levels.js', {'../three.module.js': 'three'}),
         ('mega', 'js/mega.js', {'../three.module.js': 'three', './models.js': 'models'}),
         ('annex', 'js/annex.js', {'../three.module.js': 'three'}),
-        ('maps', 'js/maps.js', {'./annex.js': 'annex', '../three.module.js': 'three', './models.js': 'models', './levels.js': 'levels', './mega.js': 'mega'}),
+        ('tower', 'js/tower.js', {'../three.module.js': 'three'}),
+        ('facility', 'js/facility.js', {'../three.module.js': 'three'}),
+        ('maps', 'js/maps.js', {'./tower.js': 'tower', './facility.js': 'facility', './annex.js': 'annex', '../three.module.js': 'three', './models.js': 'models', './levels.js': 'levels', './mega.js': 'mega'}),
         ('rot', 'js/rot.js', {'../three.module.js': 'three', './models.js': 'models'}),
         ('blocks', 'js/blocks.js', {'../three.module.js': 'three'}),
         ('crowd', 'js/crowd.js', {'../three.module.js': 'three', './blocks.js': 'blocks'}),
         ('skins', 'js/skins.js', {'../three.module.js': 'three', './models.js': 'models', './guns.js': 'guns'}),
         ('finishers', 'js/finishers.js', {'../three.module.js': 'three'}),
         ('shop', 'js/shop.js', {'../three.module.js': 'three', './rot.js': 'rot', './skins.js': 'skins', './finishers.js': 'finishers'}),
+        ('arcade', 'js/arcade.js', {}),
+        ('base', 'js/base.js', {'../three.module.js': 'three', './arcade.js': 'arcade', './tower.js': 'tower', './maps.js': 'maps'}),
+        ('gate', 'js/gate.js', {'../three.module.js': 'three'}),
         ('p2p', 'js/p2p.js', {}),
         ('cloud', 'js/cloud.js', {}),
         ('account', 'js/account.js', {'./cloud.js': 'cloud'}),
         ('story', 'js/story.js', {}),
         ('motion', 'js/motion.js', {'../three.module.js': 'three'}),
-        ('main', 'js/main.js', {'./story.js': 'story', '../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './blocks.js': 'blocks', './crowd.js': 'crowd', './motion.js': 'motion', './guns.js': 'guns', './maps.js': 'maps', './shop.js': 'shop', './rot.js': 'rot', './p2p.js': 'p2p', './account.js': 'account'})]
+        ('main', 'js/main.js', {'./base.js': 'base', './gate.js': 'gate', './story.js': 'story', '../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './blocks.js': 'blocks', './crowd.js': 'crowd', './motion.js': 'motion', './guns.js': 'guns', './maps.js': 'maps', './shop.js': 'shop', './rot.js': 'rot', './p2p.js': 'p2p', './account.js': 'account'})]
 blocks = []
 for name, path, deps in mods:
     src = (root / path).read_text(encoding='utf-8').replace('</script', '<\\/script')

@@ -4,6 +4,8 @@ import { mergeStatic, fuse } from './models.js';
 import { ANNEX_ROOMS, YARD, buildAnnex } from './annex.js';
 import { createLevels } from './levels.js';
 import { buildMega, MEGA } from './mega.js';
+import { buildTower, TOWER } from './tower.js';
+import { buildRange, buildUses } from './facility.js';
 const V3 = THREE.Vector3;
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -21,6 +23,12 @@ export const LOBBY_MAP = 8, PRACTICE_MAP = 8, STORY_MAP = 9, ONLINE_MAP = 7;
 // seeded random for anything solid, so every player in an online room gets the very same map
 const seeded = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
+// the base by day, at dusk and at night (sleeping in a bed moves the clock)
+export const LOBBY_TIME = {
+  day: { sky: [0x2f7fd0, 0xb4dcf0, 0xb4dcf0], fog: [0xb4dcf0, 140, 390], sun: [0xfff2dc, 2.3, -34, 46, 26], hemi: [0xffffff, 0xa8a49c, 2.7] },
+  sunset: { sky: [0x3a4a8c, 0xf8a47c, 0xf8a47c], fog: [0xf0a080, 130, 390], sun: [0xffc48a, 2.1, -52, 24, 18], hemi: [0xffeedd, 0x968c92, 2.7] },
+  night: { sky: [0x0b1330, 0x2c3862, 0x2c3862], fog: [0x2c3862, 110, 390], sun: [0xc4d4ff, 1.1, -40, 40, 20], hemi: [0xe8ecff, 0x7f8294, 2.5] },
+};
 export function createMaps({ scene, renderer, sky, sun, hemi }) {
   const group = new THREE.Group(); scene.add(group);
   const solids = [];
@@ -93,9 +101,9 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
     fLobby: () => TEX.grid('#2a3140', '#8fa3c4', '#323a4b'), lobbyWall: () => TEX.grid('#d9dee8', '#aab3c4', '#cfd5e0'), metal: () => TEX.grid('#6d7480', '#4b515b', '#646b77'),
     rust: () => TEX.container('#7a4a32', 'rgba(40,15,5,.4)'), windows: () => TEX.windows(),
     fSand: () => TEX.sandGrain(), sandBrick: () => TEX.stone('#d8b27a', '#a07c4c'), fSnow: () => TEX.snowGround(), snowWall: () => TEX.stone('#f1f5f9', '#c6d3df'),
-    ice: () => TEX.ice(), wood: () => TEX.planks('#8a5a36'), woodDark: () => TEX.planks('#5a3a24'), woodLight: () => TEX.planks('#b08a5c'), baseWall: () => TEX.grid('#a9adb3', '#74797f', '#b8bcc2'), schoolWall: () => TEX.schoolWall(), ceilTile: () => TEX.ceilTile(), nightWin: () => TEX.nightWin(), notice: () => TEX.notice(), lino: () => TEX.lino(), gymWood: () => TEX.gymWood(), brick: () => TEX.brick(), chalk: () => TEX.chalk(), gymWall: () => TEX.stone('#c9cfd6', '#9aa3ad'), baseFloor: () => TEX.grid('#62666e', '#474a51', '#6d727a'),
+    ice: () => TEX.ice(), wood: () => TEX.planks('#8a5a36'), woodDark: () => TEX.planks('#5a3a24'), woodLight: () => TEX.planks('#b08a5c'), woodF: () => TEX.planks('#c79a68'), deck: () => TEX.planks('#a98a68'), marbleS: () => canvasTex((g, s) => { g.fillStyle = '#e6e3dc'; g.fillRect(0, 0, s, s); for (let i = 0; i < 16; i++) { g.strokeStyle = `rgba(150,145,138,${rand(.08, .3)})`; g.lineWidth = rand(1, 3); g.beginPath(); let x = rand(0, s), y = rand(0, s); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += rand(-40, 60); y += rand(-20, 50); g.lineTo(x, y); } g.stroke(); } g.strokeStyle = 'rgba(120,116,110,.5)'; g.lineWidth = 2; g.strokeRect(0, 0, s, s); }), baseWall: () => TEX.grid('#a9adb3', '#74797f', '#b8bcc2'), schoolWall: () => TEX.schoolWall(), ceilTile: () => TEX.ceilTile(), nightWin: () => TEX.nightWin(), notice: () => TEX.notice(), lino: () => TEX.lino(), gymWood: () => TEX.gymWood(), brick: () => TEX.brick(), chalk: () => TEX.chalk(), gymWall: () => TEX.stone('#c9cfd6', '#9aa3ad'), baseFloor: () => TEX.grid('#62666e', '#474a51', '#6d727a'),
   };
-  const ROUGH = { woodLight: .6, carpet: .95, arcade: .5, aqua: .25, mallWall: .8, mallWall2: .8, mallWall3: .8, mallFloor: .32, mallFloor2: .3, mallRail: .5, mallShelf: .8,  fSand: .95, sandBrick: .9, fSnow: .7, snowWall: .8, ice: .12, wood: .85, woodDark: .85, baseWall: .5, baseFloor: .35, hedge: 1, stone: .88, stoneDark: .88, sand: .9, crate: .62, low: .55, wall2: .6, plat: .5, dark: .55, metal: .4, rust: .7, lobbyWall: .45, conRed: .5, conBlue: .5, conGreen: .5, conYellow: .5 };
+  const ROUGH = { woodLight: .6, woodF: .4, deck: .7, marbleS: .2, carpet: .95, arcade: .5, aqua: .25, mallWall: .8, mallWall2: .8, mallWall3: .8, mallFloor: .32, mallFloor2: .3, mallRail: .5, mallShelf: .8,  fSand: .95, sandBrick: .9, fSnow: .7, snowWall: .8, ice: .12, wood: .85, woodDark: .85, baseWall: .5, baseFloor: .35, hedge: 1, stone: .88, stoneDark: .88, sand: .9, crate: .62, low: .55, wall2: .6, plat: .5, dark: .55, metal: .4, rust: .7, lobbyWall: .45, conRed: .5, conBlue: .5, conGreen: .5, conYellow: .5 };
   const METAL = { baseWall: .2, metal: .6, plat: .25, conRed: .35, conBlue: .35, conGreen: .35, conYellow: .35, rust: .3, dark: .15 };
   function mat(k) {
     if (!matCache[k]) {
@@ -505,9 +513,9 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         const tex = mat('mallFloor').map.clone(); tex.needsUpdate = true; tex.repeat.set(84, 84);
         const fl = new THREE.Mesh(new THREE.PlaneGeometry(170, 170), new THREE.MeshStandardMaterial({ map: tex, roughness: .38 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = false; group.add(fl);
         const st = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), MS.city); st.rotation.x = -Math.PI / 2; st.position.y = -.3; group.add(st);
-        buildMega(info, { addBox, mesh, MS, mat, group, solids, textTex, anims }); skylineCity(150); clouds(14, 110);
+        buildMega(info, { addBox, mesh, MS, mat, group, solids, textTex, anims, decon }); skylineCity(150); clouds(14, 110);
       } },
-    { kind: 'lobby', theme: { sky: [0x16203f, 0x5a6390, 0x2a2438], fog: [0x22283c, 60, 190], sun: [0xffeedd, 1.8, -30, 40, 22], hemi: [0xfff4e6, 0x8f8c92, 2.9] }, shadow: 30,
+    { kind: 'lobby', theme: LOBBY_TIME.sunset, shadow: 30,
       build(info) {
         // HQ: an indoor base of rooms joined by corridors (several ways round), the shop with its keeper, the ops room for
         // online play, the briefing room for matches, and the shooting range out the back
@@ -524,12 +532,13 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         info.bounds = [-76, 76, -180, 20];
         const ftex = mat('baseFloor').map.clone(); ftex.needsUpdate = true; ftex.repeat.set(52, 70);
         const fm = new THREE.MeshStandardMaterial({ map: ftex, roughness: .3, metalness: .15 }); fm.envMapIntensity = .9;
-        const fl = new THREE.Mesh(new THREE.PlaneGeometry(156, 210), fm); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, -80); fl.receiveShadow = true; group.add(fl);
+        ftex.repeat.set(1, 1); for (const [a, b, c, d] of [[-78, 78, -49, TOWER.z0 - .5], [-78, TOWER.x0 - .5, TOWER.z0 - .5, 25], [TOWER.x0 - .5, TOWER.x1 + .5, TOWER.z1 + .5, 25], [TOWER.x1 + .5, 78, TOWER.z0 - .5, 25]]) { const ge = new THREE.PlaneGeometry(b - a, d - c), uv = ge.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (a + uv.getX(i) * (b - a)) / 3, -(d - uv.getY(i) * (d - c)) / 3); const fl = new THREE.Mesh(ge, fm); fl.rotation.x = -Math.PI / 2; fl.position.set((a + b) / 2, 0, (c + d) / 2); fl.receiveShadow = true; group.add(fl); }
+        for (const [a, b, c, d] of [[-78, 500, -500, -16], [-43, 500, -16, 25]]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(b - a, d - c), new THREE.MeshStandardMaterial({ color: 0x4c5560, roughness: 1 })); o.rotation.x = -Math.PI / 2; o.position.set((a + b) / 2, -.6, (c + d) / 2); group.add(o); }
         const rangeTex = mat('fConcrete').map.clone(); rangeTex.needsUpdate = true; rangeTex.repeat.set(67, 66);
         const rf = new THREE.Mesh(new THREE.PlaneGeometry(152, 132), new THREE.MeshStandardMaterial({ map: rangeTex, roughness: .6 })); rf.rotation.x = -Math.PI / 2; rf.position.set(0, .005, -114); rf.receiveShadow = true; group.add(rf);
         const roofM = new THREE.MeshStandardMaterial({ color: 0x6b7078, roughness: .8, metalness: .1 }), stripM = new THREE.MeshBasicMaterial({ color: 0xd4ecff }), ribM = new THREE.MeshStandardMaterial({ color: 0x4a4f58, roughness: .6, metalness: .3 });
         const pilM = new THREE.MeshStandardMaterial({ color: 0x3b4250, roughness: .5, metalness: .35 }), scrM = (a, b, c) => new THREE.MeshBasicMaterial({ map: textTex(a, b, c), transparent: true });
-        for (const [x0, x1, z0, z1, h] of ROOMS) if (h) {
+        info.rooms = ROOMS; for (const [x0, x1, z0, z1, h] of ROOMS) if (h && h !== TOWER.top) {
           const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, lng = d > w, L = Math.max(w, d), Wd = Math.min(w, d);
           const r = new THREE.Mesh(new THREE.BoxGeometry(w, .4, d), roofM); r.position.set(cx, h + .2, cz); group.add(r); solids.push({ min: new V3(x0, h, z0), max: new V3(x1, h + .4, z1) });
           // coffered ceiling: ribs across, light panels between them
@@ -539,6 +548,7 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           if (Wd <= 4) for (const sd of [-1, 1]) { const o = sd * (Wd / 2 - .2); pipeRun(lng ? cx + o : x0 + .3, lng ? z0 + .3 : cz + o, lng ? cx + o : x1 - .3, lng ? z1 - .3 : cz + o, h - .42, .07, sd < 0 ? MS.steel : MS.barrelY); }
         }
         carve(ROOMS, -80, -184, 160, 208, (cx, cz, w, d, top, open) => {
+          if (Math.abs(top - TOWER.top) < .01) return; // the tower builds its own walls
           const H = open ? 8 : top + .4, m = addBox(cx, 0, cz, w, H, d, open ? 'wall' : 'baseWall');
           if (!open) { m.castShadow = false; dbox(cx, 0, cz, w + .1, .34, d + .1, MS.trim, false); dbox(cx, 1.02, cz, w + .05, .1, d + .05, pilM, false); dbox(cx, 1.15, cz, w + .04, .03, d + .04, MS.glowT, false);
             // buttresses break up long walls
@@ -670,8 +680,9 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         { const X = 24, Z = -100; for (const [x, z, w, d] of [[-5, 0, .3, 12], [5, -3.6, .3, 4.8], [5, 3.6, .3, 4.8], [-3.3, -6, 3.4, .3], [3.3, -6, 3.4, .3], [-3.3, 6, 3.4, .3], [3.3, 6, 3.4, .3], [0, -1.8, .3, 5.2], [-2.6, 1.6, 2.4, .3]]) addBox(X + x, 0, Z + z, w, 2.95, d, 'wall2'); addBox(X, 2.95, Z, 10.4, .25, 12.4, 'plat'); for (let i = 0; i < 6; i++) addBox(X - 10.7 + i, 0, Z + 4, 1, (i + 1) * .46, 2.2, 'plat');
           for (const [x, z, w, d] of [[5, 0, .2, 12], [0, -6, 10, .2], [0, 6, 10, .2], [-5, -2.2, .2, 7.4]]) addBox(X + x, 3.2, Z + z, w, .95, d, 'low'); addBox(X + 1, 3.2, Z, 1.6, 1.3, 1.6, 'crate'); label('실내 훈련장', '2층 구조', '#ff8a3a', X, 5.6, Z, 3); info.dummies.push({ p: new V3(X + 2.5, 0, Z - 3), yaw: 0 }, { p: new V3(X - 2.5, 3.2, Z - 3), yaw: 0 }); }
         lamp(-40, -70, 5, Math.PI / 2); lamp(40, -90, 5, -Math.PI / 2); lamp(-40, -110, 5, Math.PI / 2); lamp(40, -130, 5, -Math.PI / 2);
-        buildAnnex(info, { addBox, dbox, mesh, collide, label, board, door, group, MS, mat, anims, paint, floorText, scrM, mergeStatic, padZone });
-        { const n = group.children.length; skylineCity(140); for (const o of group.children.slice(n)) o.position.z -= 80; } clouds(10, 80);
+        info.uses = []; const use = o => (info.uses.push(o), o), K = { addBox, dbox, mesh, collide, label, board, door, group, MS, mat, anims, paint, floorText, scrM, mergeStatic, padZone, solids, use, canvasTex, decon };
+        buildAnnex(info, K); buildTower(info, K); buildRange(info, K); buildUses(info, K);
+        { const n = group.children.length; skylineCity(140); for (const o of group.children.slice(n)) { o.position.z -= 80; if (o.position.x < -70 || o.position.z > 14) group.remove(o); } } clouds(10, 80);
         info.spawn = { p: new V3(0, 0, 16), yaw: 0 }; info.spawnRange = { p: new V3(0, 0, -51), yaw: 0 };
       } },
     { kind: 'story', theme: { sky: [0x120a16, 0x4a2030, 0x20141a], fog: [0x18141a, 26, 115], sun: [0xff9a6a, 1.05, 40, 45, -30], hemi: [0xb8b4cc, 0x4a4850, 1.6] }, shadow: 60,
@@ -996,6 +1007,27 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         };
       } },
   ];
+  // two boxes whose faces lie in one plane fight over every pixel: push the smaller one a few millimetres proud
+  function decon(root) {
+    const B = [], F = new Map(), a3 = ['x', 'y', 'z'];
+    for (const o of root.children) { if (!o.isMesh || o.geometry.type !== 'BoxGeometry' || o.rotation.x || o.rotation.y || o.rotation.z || o.material.transparent || !o.visible || o.userData.dyn) continue; const g = o.geometry.parameters, s = o.scale, h = [g.width * s.x / 2, g.height * s.y / 2, g.depth * s.z / 2], p = o.position, c = [p.x, p.y, p.z]; const b = { o, h, lo: [0, 1, 2].map(i => c[i] - h[i]), hi: [0, 1, 2].map(i => c[i] + h[i]), out: [0, 0, 0, 0, 0, 0] }; B.push(b);
+      for (let f = 0; f < 6; f++) { const ax = f >> 1, v = f & 1 ? b.hi[ax] : b.lo[ax]; if (f === 2 && v < .002 && v > -.01) continue; const k = f + ':' + Math.round(v * 125 + .1); (F.get(k) || F.set(k, []).get(k)).push(b); } }
+    let n = 0;
+    for (const [k, L] of F) { if (L.length < 2) continue; const f = +k[0], ax = f >> 1, u = (ax + 1) % 3, v = (ax + 2) % 3, A = b => b.h[u] * b.h[v]; L.sort((a, b) => a.lo[u] - b.lo[u]); const pairs = [];
+      for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length && L[j].lo[u] < L[i].hi[u] - .012; j++) { const a = L[i], b = L[j], ov = Math.min(a.hi[v], b.hi[v]) - Math.max(a.lo[v], b.lo[v]); if (ov < .012 || (a.o.material === b.o.material && !a.o.material.map)) continue; pairs.push(A(a) >= A(b) ? [a, b] : [b, a]); }
+      pairs.sort((p, q) => A(q[0]) - A(p[0])); for (const [a, b] of pairs) { if (b.out[f] <= a.out[f]) { b.out[f] = Math.min(4, a.out[f] + 1); n++; } } }
+    for (const b of B) { let any = 0; for (let ax = 0; ax < 3; ax++) { const l = b.out[ax * 2] * .006, r = b.out[ax * 2 + 1] * .006; if (!l && !r) continue; any = 1; const w = b.h[ax] * 2, k = a3[ax]; b.o.scale[k] *= (w + l + r) / w; b.o.position[k] += (r - l) / 2; } if (any) b.o.updateMatrix(); }
+    decon.n = (decon.n || 0) + n; return n;
+  }
+  function theme(t, info) {
+    sky.material.uniforms.top.value.set(t.sky[0]); sky.material.uniforms.mid.value.set(t.sky[1]); sky.material.uniforms.bot.value.set(t.sky[2]);
+    scene.fog.color.set(t.fog[0]); scene.fog.near = t.fog[1] * info.scale; scene.fog.far = t.fog[2] * Math.max(1, info.scale * .9);
+    sun.color.set(t.sun[0]); sun.intensity = t.sun[1]; const FS = info.huge ? 3 : Math.max(1, info.scale); sun.position.set(t.sun[2], t.sun[3], t.sun[4]).multiplyScalar(FS);
+    const S = info.shadow; Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, far: 200 * FS }); sun.shadow.camera.updateProjectionMatrix();
+    const ms = S > 50 ? 2048 : 1024; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld();
+    hemi.color.set(t.hemi[0]); hemi.groundColor.set(t.hemi[1]); hemi.intensity = t.hemi[2];
+  }
   function build(i, scale = 1) {
     i = Math.max(0, Math.min(MAPS.length - 1, i | 0));
     for (const c of [...group.children]) { group.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && !Object.values(matCache).includes(o.material) && !Object.values(MS).includes(o.material)) { if (o.material.map && !Object.values(matCache).some(m => m.map === o.material.map)) o.material.map.dispose(); o.material.dispose(); } }); }
@@ -1005,20 +1037,14 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
     const info = { kind: M.kind || 'arena', zones: [], dummies: [], pads: [], spawn: null, half: 31 * SX, scale: SX, bounds: [-31 * SX, 31 * SX, -31 * SX, 31 * SX], shadow: (M.shadow || 40) * SX }; if (M.huge) { info.half = MEGA.S; info.huge = true; info.bounds = [-MEGA.S, MEGA.S, -MEGA.S, MEGA.S]; }
     info.surface = i === 5 ? 'snow' : i === 2 || i === 4 ? 'grass' : 'concrete';
     try { M.build(info, seeded(1000 + i * 97 + Math.round(SX * 100))); } finally { if (arena) for (const p of info.pads) { p.x *= SX; p.z *= SX; } SX = TV = 1; }
-    const t = M.theme;
-    sky.material.uniforms.top.value.set(t.sky[0]); sky.material.uniforms.mid.value.set(t.sky[1]); sky.material.uniforms.bot.value.set(t.sky[2]);
-    scene.fog.color.set(t.fog[0]); scene.fog.near = t.fog[1] * info.scale; scene.fog.far = t.fog[2] * Math.max(1, info.scale * .9);
-    sun.color.set(t.sun[0]); sun.intensity = t.sun[1]; const FS = info.huge ? 3 : Math.max(1, info.scale); sun.position.set(t.sun[2], t.sun[3], t.sun[4]).multiplyScalar(FS);
-    const S = info.shadow; Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, far: 200 * FS }); sun.shadow.camera.updateProjectionMatrix();
-    const ms = S > 50 ? 2048 : 1024; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-    sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld();
-    hemi.color.set(t.hemi[0]); hemi.groundColor.set(t.hemi[1]); hemi.intensity = t.hemi[2];
+    theme(M.theme, info);
     group.traverse(o => { if (o.isMesh) o.matrixAutoUpdate = true; });
     group.traverse(o => { if (o.isMesh && o.material.vertexColors && !o.geometry.attributes.color) o.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count * 3).fill(1), 3)); });
+    decon(group);
     // lag: static map pieces sharing a material become one draw call
     info.merged = mergeStatic(group, o => o.material.transparent);
     return info;
   }
   const tick = t => { for (const f of anims) f(t); };
-  return { group, solids, build, tick, count: MAP_INFO.length };
+  return { group, solids, build, tick, theme, decon, count: MAP_INFO.length };
 }
