@@ -36,8 +36,8 @@ export function createLevels(K) {
       for (let k = 0; k < N; k++) { const a = (N - k) * tr, b = a - tr, h = (k + 1) * (H / (N + 1)), y0 = Math.max(y, y + h - 1.15);
         const xa = ex - dx * a, xb = ex - dx * b, za = ez - dz * a, zb = ez - dz * b, hw = wd / 2;
         if (dx) box(Math.min(xa, xb), y0, cz - hw, Math.max(xa, xb), y + h, cz + hw, M.stair); else box(cx - hw, y0, Math.min(za, zb), cx + hw, y + h, Math.max(za, zb), M.stair); }
-      // stringers: slim side walls carrying the flight down to its floor, with a glowing edge
-      for (const sg of [-1, 1]) { const hw = wd / 2 - .06, len = N * tr, slope = Math.atan2(H, len); const m = new THREE.Mesh(new THREE.BoxGeometry(.07, .05, Math.hypot(len, H)), M.edge || MS.trim); m.position.set(ex - dx * len / 2 + (dz ? sg * hw : 0), y + H / 2 + .16, ez - dz * len / 2 + (dx ? sg * hw : 0)); m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(dx, dz); m.rotation.x = -slope; K.group.add(m); }
+      // stringers: a glowing strip along the outside of the flight, never buried in the steps
+      for (const sg of [-1, 1]) { const hw = wd / 2 + .03, len = N * tr, rs = H * N / (N + 1), slope = Math.atan2(rs, len); const m = new THREE.Mesh(new THREE.BoxGeometry(.06, .12, Math.hypot(len, rs)), M.edge || MS.trim); m.position.set(ex - dx * len / 2 + (dz ? sg * hw : 0), y + rs / 2 + .2, ez - dz * len / 2 + (dx ? sg * hw : 0)); m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(dx, dz); m.rotation.x = -slope; K.group.add(m); }
       if (y0gap(s)) { /* open underneath */ }
     }
     function y0gap() { return true; }

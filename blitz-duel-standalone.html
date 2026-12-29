@@ -176,7 +176,7 @@ input[type=range]{accent-color:var(--hot);width:140px;height:28px}
 .modec b{font-size:19px;font-weight:900}.modec span:last-child{font-size:13px;color:#c6ccd6;line-height:1.45}
 .modec.on{border-color:var(--hot);background:#ff5a1f1a}
 .modec:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
-.actions{position:sticky;bottom:0;padding:12px 0 4px;background:linear-gradient(transparent,#0c0e13 30%)}
+.actions{position:sticky;bottom:-16px;z-index:2;padding:12px 0 16px;background:linear-gradient(transparent,#0c0e13 30%)}
 #area{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#0d1016e0;padding:7px 16px;border-radius:6px;font-size:14px;color:var(--dim);font-weight:700;white-space:nowrap}
 #area b{color:var(--ink)}#area kbd{font:700 12px "Chakra Petch",monospace;background:#ffffff18;border:1px solid #ffffff30;border-radius:3px;padding:0 5px;color:var(--ink)}
 #dps{position:absolute;top:56px;left:50%;transform:translateX(-50%);font:700 13px "Chakra Petch","Noto Sans KR",monospace;color:#ffd166;background:#0d1016c0;padding:4px 12px;border-radius:5px;white-space:nowrap}
@@ -55213,8 +55213,8 @@ export function createLevels(K) {
       for (let k = 0; k < N; k++) { const a = (N - k) * tr, b = a - tr, h = (k + 1) * (H / (N + 1)), y0 = Math.max(y, y + h - 1.15);
         const xa = ex - dx * a, xb = ex - dx * b, za = ez - dz * a, zb = ez - dz * b, hw = wd / 2;
         if (dx) box(Math.min(xa, xb), y0, cz - hw, Math.max(xa, xb), y + h, cz + hw, M.stair); else box(cx - hw, y0, Math.min(za, zb), cx + hw, y + h, Math.max(za, zb), M.stair); }
-      // stringers: slim side walls carrying the flight down to its floor, with a glowing edge
-      for (const sg of [-1, 1]) { const hw = wd / 2 - .06, len = N * tr, slope = Math.atan2(H, len); const m = new THREE.Mesh(new THREE.BoxGeometry(.07, .05, Math.hypot(len, H)), M.edge || MS.trim); m.position.set(ex - dx * len / 2 + (dz ? sg * hw : 0), y + H / 2 + .16, ez - dz * len / 2 + (dx ? sg * hw : 0)); m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(dx, dz); m.rotation.x = -slope; K.group.add(m); }
+      // stringers: a glowing strip along the outside of the flight, never buried in the steps
+      for (const sg of [-1, 1]) { const hw = wd / 2 + .03, len = N * tr, rs = H * N / (N + 1), slope = Math.atan2(rs, len); const m = new THREE.Mesh(new THREE.BoxGeometry(.06, .12, Math.hypot(len, rs)), M.edge || MS.trim); m.position.set(ex - dx * len / 2 + (dz ? sg * hw : 0), y + rs / 2 + .2, ez - dz * len / 2 + (dx ? sg * hw : 0)); m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(dx, dz); m.rotation.x = -slope; K.group.add(m); }
       if (y0gap(s)) { /* open underneath */ }
     }
     function y0gap() { return true; }
@@ -59282,9 +59282,20 @@ function updateTracers(dt) {
 const decals = []; const decGeo = new THREE.PlaneGeometry(1, 1);
 const decMat = new THREE.MeshBasicMaterial({ map: TX.hole, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
 const scMat = new THREE.MeshBasicMaterial({ map: TX.scorch, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, opacity: .85 });
-for (let i = 0; i < 140; i++) { const m = new THREE.Mesh(decGeo, decMat); m.visible = false; scene.add(m); decals.push(m); }
+for (let i = 0; i < 140; i++) { const m = new THREE.Mesh(decGeo.clone(), decMat); m.visible = m.frustumCulled = false; scene.add(m); decals.push(m); }
 let dIdx = 0;
-function decal(p, n, size, mat = decMat) { const m = decals[dIdx++ % decals.length]; m.material = mat; m.visible = true; m.scale.set(size, size, 1); m.position.copy(p).addScaledVector(n, .012); _tq.copy(m.position).add(n); m.lookAt(_tq); m.rotateZ(rand(0, TAU)); }
+const _dn = new V3(), _dx = new V3(), _dy = new V3(), _do = new V3();
+function decal(p, n, size, mat = decMat) {
+  const m = decals[dIdx++ % decals.length], big = size >= .3; let r = size / 2, u = r, d = r, l = r; m.visible = false; _do.copy(p);
+  if (big) { // a scorch only covers what is really there: never hangs in the air past an edge
+    _dn.copy(n).negate(); const h = rayMap(_do.addScaledVector(n, .3), _dn, .9); if (!h) return; _do.copy(h.p); }
+  m.material = mat; m.position.copy(_do).addScaledVector(n, .012); _tq.copy(m.position).add(n); m.lookAt(_tq);
+  if (big) { const c = m.position, R = size / 2, side = (ax, sg) => { let lo = 0, hi = R; for (let i = 0; i < 6; i++) { const q = i ? (lo + hi) / 2 : R, h = rayMap(_do.copy(c).addScaledVector(ax, q * sg).addScaledVector(n, .1), _dn, .2); if (h && Math.abs(h.t - .112) < .03) { lo = q; if (!i) break; } else hi = q; } return lo; };
+    _dx.set(1, 0, 0).applyQuaternion(m.quaternion); _dy.set(0, 1, 0).applyQuaternion(m.quaternion); r = side(_dx, 1); l = side(_dx, -1); u = side(_dy, 1); d = side(_dy, -1); }
+  const P = m.geometry.attributes.position, U = m.geometry.attributes.uv, a = rand(0, TAU), ca = Math.cos(a) / size, sa = Math.sin(a) / size; // the picture is turned, not the quad
+  for (let i = 0; i < 4; i++) { const x = i & 1 ? r : -l, y = i & 2 ? -d : u; P.setXY(i, x, y); U.setXY(i, .5 + x * ca - y * sa, .5 + x * sa + y * ca); }
+  P.needsUpdate = U.needsUpdate = true; m.visible = true;
+}
 let shake = 0;
 
 // ================= WEAPON DEFINITIONS =================
@@ -59311,7 +59322,7 @@ const WD = [
     events: [[.149, 'magOut'], [.49, 'magIn'], [.551, 'magTap']] },
   { id: 'bw', slot: 'p', name: '활', en: 'WINDREAPER', desc: '당길수록 강해짐 · 더블 점프', type: 'bow', proj: 'arrow',
     dmg: 30, dmgMax: 105, head: 1.8, rate: .1, nock: .5, drawTime: .85, mag: 1, spread: .004, adsSpread: 0, moveSpread: .008, dj: true,
-    adsFov: 52, adsSpeed: 8, recoil: .004, kick: .02, kickR: .02, equip: .45, hip: [-.08, -.06, -.76], hipR: [.03, -.1, -.3], speed: 1.02, stats: [80, 30, 75, 90] },
+    adsFov: 52, adsSpeed: 8, recoil: .004, kick: .02, kickR: .02, equip: .45, hip: [.01, -.08, -.76], hipR: [.03, .3, -.5], speed: 1.02, stats: [80, 30, 75, 90] },
   { id: 'rp', slot: 'p', name: 'RPG', en: 'BLASTER-R', desc: '범위 폭발 · 로켓 점프', type: 'rocket',
     dmg: 100, radius: 5.5, rate: .5, mag: 1, reload: 1.4, spread: .006, adsSpread: 0,
     adsFov: 62, adsSpeed: 7, recoil: .04, recoilYaw: .006, kick: .12, kickR: .12, equip: .6, hip: [.23, -.19, -.5], speed: .95, stats: [100, 10, 50, 75],
@@ -59359,7 +59370,7 @@ const WD = [
     stats: [55, 55, 60, 95], events: [[.4, 'slideRel']] },
   { id: 'sling', slot: 's', name: '슬링샷', en: 'PEBBLE KING', desc: '7번 튕기는 돌', type: 'auto', proj: 'pebble',
     dmg: 16, head: 1.5, rate: .19, nock: .15, mag: 16, reload: 1.5, projSpeed: 58, spread: .014, adsSpread: .006, moveSpread: .008,
-    adsFov: 60, adsSpeed: 10, recoil: .003, kick: .015, kickR: .02, equip: .3, hip: [-.02, -.1, -.5], speed: 1.06, stats: [55, 45, 55, 95] },
+    adsFov: 60, adsSpeed: 10, recoil: .003, kick: .015, kickR: .02, equip: .3, hip: [.12, -.1, -.55], hipR: [0, .4, -.1], speed: 1.06, stats: [55, 45, 55, 95] },
   { id: 'flare', slot: 's', name: '플레어건', en: 'SUNFLARE', desc: '맞으면 불이 붙음', type: 'semi', proj: 'flare',
     dmg: 28, head: 1.3, rate: .3, mag: 1, reload: 1.3, projSpeed: 48, spread: .006, adsSpread: 0, moveSpread: .01,
     adsFov: 62, adsSpeed: 11, recoil: .03, recoilYaw: .006, kick: .05, kickR: .25, equip: .3, hip: [.16, -.17, -.4], speed: 1.06, stats: [50, 30, 50, 95],
@@ -59374,7 +59385,7 @@ const WD = [
     dmg: 72, rate: 1.05, hitAt: .48, range: 3.1, arc: .5, equip: .45, hip: [.24, -.24, -.48], hipR: [.75, -.2, -.25], speed: .95,
     swingKeys: [[0, 0, 0, 0, 0, 0, 0], [.32, .02, .1, .1, .7, 0, .1], [.5, -.06, -.18, -.12, -1.5, 0, .05], [.72, -.06, -.18, -.12, -1.5, 0, .05], [1, 0, 0, 0, 0, 0, 0]] },
   { id: 'saw', slot: 'm', name: '전기톱', en: 'RIPPER', desc: '누르는 동안 연속 피해', type: 'saw',
-    dmg: 6, tick: .1, range: 2.5, arc: .55, equip: .5, hip: [.2, -.25, -.46], speed: .95, useSpeed: 1.3, mag: 100, reload: 2.2,
+    dmg: 6, tick: .1, range: 2.5, arc: .55, equip: .5, hip: [.2, -.3, -.5], hipR: [.25, .6, -.5], speed: .95, useSpeed: 1.3, mag: 100, reload: 2.2,
     events: [[.12, 'cylOut'], [.4, 'refuel'], [.86, 'cylIn']] },
   { id: 'scythe', slot: 'm', name: '낫', en: 'REAPER', desc: '넓은 베기 · 우클릭 대쉬', type: 'melee',
     dmg: 55, rate: .8, hitAt: .38, range: 3.7, arc: .45, dash: { v: 25, t: .34, cd: 3.5 }, dashDmg: 30, equip: .45, hip: [.24, -.22, -.5], hipR: [.55, -.35, -.35], speed: 1.0,
@@ -61439,7 +61450,7 @@ function loadMap(i, scale = 1) { mapInfo = maps.build(i, scale); rebuildEnv(); c
 const NAV = { on: false, fields: new Map(), budget: 0, bt: -1 };
 const NB8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 function buildNav() {
-  NAV.on = false; NAV.fields.clear();
+  NAV.on = false; NAV.fields.clear(); NAVW.ask.clear();
   if (!mapInfo || mapInfo.kind !== 'arena' || (mapInfo.huge && game.mode === 'online')) return; // no bots in the online building
   const bd = mapInfo.bounds, X0 = Math.floor(bd[0]) - 1, Z0 = Math.floor(bd[2]) - 1, NX = Math.ceil(bd[1]) - X0 + 1, NZ = Math.ceil(bd[3]) - Z0 + 1, n = NX * NZ;
   const cellS = new Array(n), near1 = new Array(n), r = .34, R = .85, TOP = mapInfo.huge ? 38.5 : 10.2;
@@ -61498,9 +61509,21 @@ function navRun(J, until) {
 }
 function navKeep(gk, f) { NAV.fields.set(gk, f); if (NAV.fields.size > (NAV.m > 60000 ? 24 : NAV.m > 9000 ? 48 : 96)) NAV.fields.delete(NAV.fields.keys().next().value); return f; }
 const navNew = gk => { const f = new Uint16Array(NAV.m).fill(65535); f[gk] = 0; return { gk, f, buckets: [[gk]], d: 0, i: 0, of: NAV.H }; };
+// the big building's fields are worked out on another thread; if that is not allowed (or it goes quiet) the slices above take over
+const NAVW = { w: null, of: null, id: 0, ask: new Map() };
+const NAVW_SRC = `let g;onmessage=e=>{const m=e.data;if(m.rs){g=m;return}if(!g||m.id!==g.id)return;const{rs,rv,rc,m:n}=g,f=new Uint16Array(n).fill(65535),K=[[m.gk]];f[m.gk]=0;
+for(let d=0;d<K.length;d++){const B=K[d];if(!B)continue;for(let i=0;i<B.length;i++){const u=B[i];if(f[u]!==d)continue;for(let q=rs[u],z=rs[u+1];q<z;q++){const v=rv[q],t=d+rc[q];if(t>=f[v]||t>65000)continue;f[v]=t;(K[t]||(K[t]=[])).push(v)}}K[d]=null}postMessage({gk:m.gk,id:m.id,f},[f.buffer])}`;
+function navAsk(gk) {
+  const W = NAVW; if (W.w === false) return false;
+  if (!W.w) try { const u = URL.createObjectURL(new Blob([NAVW_SRC], { type: 'text/javascript' })); W.w = new Worker(u); W.w.onerror = () => { W.w = false; W.ask.clear(); }; W.w.onmessage = e => { const d = e.data; if (d.id !== W.id || W.of !== NAV.H) return; W.ask.delete(d.gk); navKeep(d.gk, d.f); }; } catch (e) { W.w = false; return false; }
+  if (W.of !== NAV.H) { W.of = NAV.H; W.id++; W.ask.clear(); W.w.postMessage({ id: W.id, m: NAV.m, rs: NAV.rs, rv: NAV.rv, rc: NAV.rc }); }
+  for (const t of W.ask.values()) if (now - t > 1.5 || now < t) return false; // no answer
+  if (!W.ask.has(gk) && W.ask.size < 3) { W.ask.set(gk, now); W.w.postMessage({ id: W.id, gk }); }
+  return true;
+}
 function navField(gk) {
   let f = NAV.fields.get(gk); if (f) { NAV.fields.delete(gk); NAV.fields.set(gk, f); return f; }
-  const big = NAV.m > 30000;
+  const big = NAV.m > 30000; if (big && navAsk(gk)) return null;
   if (NAV.bt !== now) { NAV.bt = now; NAV.budget = NAV.m > 9000 ? 1 : 3; if (big && navJob && navJob.of === NAV.H) { if (navRun(navJob, performance.now() + NAV_MS)) { navKeep(navJob.gk, navJob.f); navJob = null; } } }
   if (big) { if (!navJob || navJob.of !== NAV.H) navJob = navNew(gk); return null; }
   if (NAV.budget-- <= 0) return null; // spread the work over frames
