@@ -1,8 +1,17 @@
 # Bundles the game into ONE offline HTML file (three.js + all modules inlined).
 import json, re, pathlib
 root = pathlib.Path(__file__).parent
-import re
-html = re.sub(r'<link rel="modulepreload"[^>]*>\n', '', (root / 'index.html').read_text(encoding='utf-8'))
+import re, hashlib
+# every module address carries the hash of its content, so a cached old file can never be mixed with a new page
+idx = (root / 'index.html').read_text(encoding='utf-8')
+ver = {f: f + '?v=' + hashlib.sha256((root / f).read_bytes()).hexdigest()[:10] for f in ['three.module.js'] + sorted('js/' + p.name for p in (root / 'js').glob('*.js'))}
+late = {'js/sfx.js', 'js/p2p.js', 'js/cloud.js'}
+tags = '<script type="importmap">' + json.dumps({'imports': {'./' + f: './' + v for f, v in ver.items()}}) + '</script>\n' + '\n'.join(f'<link rel="modulepreload" href="{v}">' for f, v in ver.items() if f not in late)
+idx = re.sub(r'<!--mods-->.*?<!--/mods-->', lambda m: '<!--mods-->' + tags + '<!--/mods-->', idx, flags=re.S)
+idx = re.sub(r'<script type="module" src="js/main.js[^"]*">', lambda m: f'<script type="module" src="{ver["js/main.js"]}">', idx)
+(root / 'index.html').write_text(idx, encoding='utf-8')
+html = re.sub(r'<!--mods-->.*?<!--/mods-->', '', idx, flags=re.S)
+html = re.sub(r'<script type="module" src="js/main.js[^"]*">', '<script type="module" src="js/main.js">', html)
 mods = [('three', 'three.module.js', {}),
         ('sfx', 'js/sfx.js', {}),
         ('audio', 'js/audio.js', {'./sfx.js': 'sfx'}),

@@ -138,24 +138,17 @@ let mapInfo = null;
 // image-based lighting captured from the real map, so metal and gloss reflect the actual sky and surroundings
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envRT = null;
-let envHold = false;
-const tickle = () => new Promise(r => setTimeout(r, 0)), until = async (f, ms) => { const t = performance.now(); while (!f() && performance.now() - t < ms) await new Promise(r => setTimeout(r, 30)); };
-async function envWarm() { // the shaders the capture below will use, without holding the page up
-  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }), tm = renderer.toneMapping;
-  const as = f => { renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(rt); try { f(); } catch (e) { } renderer.setRenderTarget(null); renderer.toneMapping = tm; };
-  if (PAR) { as(() => renderer.compile(scene, camera)); await until(progsReady, 25000); }
-  const q = warmItems(scene, camera); while (q.length) { const t = performance.now(); while (q.length && performance.now() - t < 40) as(() => warmDraw(warmTake(q, PAR ? 6 : 1))); await tickle(); }
-  rt.dispose();
-}
+const tickle = () => new Promise(r => setTimeout(r, 0));
+let envFull = false, envRTw = null, ENVQ = null; // until its shaders are ready the reflections come from the sky alone
+const envAs = f => { const tm = renderer.toneMapping; envRTw ||= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }); renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(envRTw); try { f(); } catch (e) { } renderer.setRenderTarget(null); renderer.toneMapping = tm; };
 function rebuildEnv() {
-  if (envHold) return;
   sky.material.uniforms.sunDir.value.copy(sun.position).sub(sun.target.position).normalize();
   sky.position.set(0, 0, 0);
   scene.environment = null; vmScene.environment = null;
   const py = scene.position.y; scene.position.y = -1.7; scene.updateMatrixWorld(true);
-  const huge = mapInfo && mapInfo.huge; if (huge) maps.group.visible = false; // the big complex is lit by its sky alone
+  const huge = !envFull || (mapInfo && mapInfo.huge), hid = envFull ? [] : bots.map(b => b.g).filter(g => g.visible); hid.forEach(g => g.visible = false); if (huge) maps.group.visible = false; // the big complex is lit by its sky alone
   const rt = pmrem.fromScene(scene, 0.03, 0.1, 650);
-  maps.group.visible = true;
+  maps.group.visible = true; hid.forEach(g => g.visible = true);
   scene.position.y = py; scene.updateMatrixWorld(true);
   if (envRT) envRT.dispose(); envRT = rt;
   scene.environment = rt.texture; vmScene.environment = rt.texture;
@@ -3411,7 +3404,8 @@ function warmShaders() {
 }
 function warmTick() { // true while the loading cover is up
   const t0 = performance.now();
-  if (WARM.wait !== false) { if (!progsReady() && t0 - WARM.t < 25000) return true; WARM.wait = false; }
+  if (WARM.wait !== false) { $('boot').hidden = isFree() && game.menuOpen; if (!progsReady() && t0 - WARM.t < 9000) return true; WARM.wait = false; }
+  $('boot').hidden = isFree() && game.menuOpen;
   let first = WARM.q.length === WARM.n;
   while (WARM.q.length && performance.now() - t0 < 120) { warmDraw(warmTake(WARM.q, PAR ? 4 : 1), first); first = false; }
   if (WARM.q.length) return true;
@@ -3426,9 +3420,15 @@ function warmTick() { // true while the loading cover is up
 const TH = []; let thAsked = false; // weapon pictures still to be taken
 function bgTick() {
   if (BG) {
-    if (!progsReady() && performance.now() - BG.t < 40000) return;
+    if (!progsReady() && performance.now() - BG.t < 30000) return;
     if (BG.q.length) { warmDraw(warmTake(BG.q, 1)); return; }
     if (warmed) scene.remove(warmed); BG = null; return;
+  }
+  if (!envFull && isFree()) { // now the real surroundings for the reflections
+    if (!ENVQ) { ENVQ = { q: warmItems(scene, camera), t: performance.now() }; if (PAR) { scene.environment = null; envAs(() => renderer.compile(scene, camera)); scene.environment = envRT.texture; } return; }
+    if (PAR && !progsReady() && performance.now() - ENVQ.t < 30000) return;
+    if (ENVQ.q.length) { const l = warmTake(ENVQ.q, PAR ? 4 : 1), e = scene.environment; scene.environment = null; envAs(() => warmDraw(l)); scene.environment = e; return; }
+    ENVQ = null; envFull = true; rebuildEnv(); return;
   }
   if (!TH.length || !isFree()) return;
   if (!thAsked) { thAsked = true; if (!PAR) return; const ts = thumbStage(), cam = new THREE.PerspectiveCamera(); try { for (const w of WD) renderer.compile(w.mBase.root, cam, ts); } catch (e) { } return; }
@@ -5445,9 +5445,8 @@ if (ACC.currentAccount()) $('netName').value = ACC.currentAccount();
 
 shop = createShop({ canBuy: () => NPC.sell, onAwake: w => awakenFx(w), camera, onOpenCase: k => openCaseFx(k), key: ACC.shopKey(), WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel: setWeaponModel, thumb: k => thumbFor(k), metreUV });
 await tickle();
-TH.push(...WD.map(w => w.id)); envHold = true; setQualMode(qual.mode); renderer.setSize(16, 16, false); enterFree('lobby'); await tickle();
-await envWarm();
-envHold = false; rebuildEnv(); await tickle();
+TH.push(...WD.map(w => w.id)); setQualMode(qual.mode); enterFree('lobby'); await tickle();
+renderer.setSize(16, 16, false);
 warmShaders();
 openMenu('match');
 window.__bd = { dev: { snap, makeBot, animateBotBody, goDown, removeBot: b => { bots.splice(bots.indexOf(b), 1); scene.remove(b.g); b.tag.remove(); }, playScene, BEATS, BI, SCENES, navNode, navField, sim(n, dt = 1 / 30) { for (let i = 0; i < n; i++) { step(dt); if (shop) shop.updateFx(dt); } }, SKINS, thumbFor, get thumbs() { return thumbs; }, scene, vmScene, bfs, flowNext, dbg: p => { const c = navNode(p.x, p.y, p.z); if (c < 0 || !p._f) return { x: -9, y: 0, z: 0 }; const nx = [0, 1, 2, 3, 4, 5, 6, 7].map(e => NAV.fw[c * 8 + e]).filter(q => q >= 0).sort((a, b) => p._f[a] - p._f[b])[0]; return { x: NAV.H[c], y: p._f[c], z: nx == null ? -1 : NAV.H[nx] }; }, keepIn, rayMap, overlapAny, NAV, navDir, SP, renderer, solids, moveEntity, isRotW, ARM, SMP, blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM, story, enterStory, damageBot, A, BEATS, FY, startStage, startStageKeep, skipCut, freezeEnt, closeNpc, get mapInfo() { return mapInfo; } };
