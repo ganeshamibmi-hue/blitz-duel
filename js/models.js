@@ -150,7 +150,7 @@ const iceGlow = new THREE.MeshBasicMaterial({ color: 0x9fe8ff });
 function iceRayItem(g, P) {
   B(g, .05, .06, .16, M.white); B(g, .052, .02, .12, M.gun, 0, .035, 0); C(g, .02, .03, .07, M.steel, 0, .005, -.11, 12);
   for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(.024, .004, 6, 18), iceGlow); t.position.set(0, .005, -.1 - i * .025); g.add(t); }
-  const cr = new THREE.Mesh(new THREE.OctahedronGeometry(.022), new THREE.MeshPhysicalMaterial({ color: 0xbff4ff, roughness: .05, transmission: .4, transparent: true, opacity: .85 })); cr.position.set(0, .06, .02); g.add(cr); if (P) P.crystal = cr;
+  const cr = new THREE.Mesh(new THREE.OctahedronGeometry(.022), new THREE.MeshPhysicalMaterial({ color: 0xbff4ff, roughness: .05, transparent: true, opacity: .85 })); cr.position.set(0, .06, .02); g.add(cr); if (P) P.crystal = cr;
   B(g, .03, .07, .035, M.poly, 0, -.05, .04, -.25);
   g.position.set(0, .02, -.05);
 }

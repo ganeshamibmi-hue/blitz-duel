@@ -1,7 +1,8 @@
 # Bundles the game into ONE offline HTML file (three.js + all modules inlined).
 import json, re, pathlib
 root = pathlib.Path(__file__).parent
-html = (root / 'index.html').read_text(encoding='utf-8')
+import re
+html = re.sub(r'<link rel="modulepreload"[^>]*>\n', '', (root / 'index.html').read_text(encoding='utf-8'))
 mods = [('three', 'three.module.js', {}),
         ('sfx', 'js/sfx.js', {}),
         ('audio', 'js/audio.js', {'./sfx.js': 'sfx'}),

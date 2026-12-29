@@ -138,7 +138,17 @@ let mapInfo = null;
 // image-based lighting captured from the real map, so metal and gloss reflect the actual sky and surroundings
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envRT = null;
+let envHold = false;
+const tickle = () => new Promise(r => setTimeout(r, 0)), until = async (f, ms) => { const t = performance.now(); while (!f() && performance.now() - t < ms) await new Promise(r => setTimeout(r, 30)); };
+async function envWarm() { // the shaders the capture below will use, without holding the page up
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }), tm = renderer.toneMapping;
+  const as = f => { renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(rt); try { f(); } catch (e) { } renderer.setRenderTarget(null); renderer.toneMapping = tm; };
+  if (PAR) { as(() => renderer.compile(scene, camera)); await until(progsReady, 25000); }
+  const q = warmItems(scene, camera); while (q.length) { const t = performance.now(); while (q.length && performance.now() - t < 40) as(() => warmDraw(warmTake(q, PAR ? 6 : 1))); await tickle(); }
+  rt.dispose();
+}
 function rebuildEnv() {
+  if (envHold) return;
   sky.material.uniforms.sunDir.value.copy(sun.position).sub(sun.target.position).normalize();
   sky.position.set(0, 0, 0);
   scene.environment = null; vmScene.environment = null;
@@ -337,7 +347,7 @@ const WD = [
     adsFov: 68, adsSpeed: 11, recoil: .045, recoilYaw: .008, kick: .07, kickR: .16, equip: .5, hip: [.21, -.21, -.5], tracer: 0xffc070, shell: 'red', speed: 1.04,
     snd: { crackF: 1500, crack: .9, bodyF: 1700, bodyD: .38, body: 1.3, thumpF: 48, thump: 1.4, thumpD: .26, rev: .55, vol: .72 }, stats: [95, 25, 20, 85] },
   { id: 'br', slot: 'p', name: '점사소총', en: 'TRIAD-3', desc: '정밀 3점사', type: 'burst',
-    dmg: 24, head: 1.6, burst: 3, burstGap: .065, rate: .36, mag: 24, reload: 2.5, spread: .016, adsSpread: .002, moveSpread: .014, range: 160, fall: [35, 90, .75],
+    dmg: 24, head: 1.6, burst: 3, burstGap: .065, rate: .36, mag: 24, reload: 2.2, spread: .016, adsSpread: .002, moveSpread: .014, range: 160, fall: [35, 90, .75],
     adsFov: 48, adsSpeed: 9, recoil: .006, recoilYaw: .0018, kick: .018, kickR: .035, equip: .45, hip: [.2, -.21, -.48], tracer: 0x8ff7ff, shell: 'brass',
     snd: { crackF: 3000, crack: .8, bodyF: 3300, bodyD: .13, body: .9, thumpF: 85, thump: .8, thumpD: .1, rev: .4, vol: .48, ring: 1400 }, stats: [65, 60, 85, 80],
     events: AR_EVENTS },
@@ -350,11 +360,11 @@ const WD = [
     dmg: 30, dmgMax: 105, head: 1.8, rate: .1, nock: .5, drawTime: .85, mag: 1, spread: .004, adsSpread: 0, moveSpread: .008, dj: true,
     adsFov: 52, adsSpeed: 8, recoil: .004, kick: .02, kickR: .02, equip: .45, hip: [-.08, -.06, -.76], hipR: [.03, -.1, -.3], speed: 1.02, stats: [80, 30, 75, 90] },
   { id: 'rp', slot: 'p', name: 'RPG', en: 'BLASTER-R', desc: '범위 폭발 · 로켓 점프', type: 'rocket',
-    dmg: 100, radius: 5.5, rate: .5, mag: 1, reload: 2.4, spread: .006, adsSpread: 0,
+    dmg: 100, radius: 5.5, rate: .5, mag: 1, reload: 1.4, spread: .006, adsSpread: 0,
     adsFov: 62, adsSpeed: 7, recoil: .04, recoilYaw: .006, kick: .12, kickR: .12, equip: .6, hip: [.23, -.19, -.5], speed: .95, stats: [100, 10, 50, 75],
     events: [[.5, 'shellIn'], [.72, 'magIn']] },
   { id: 'gb', slot: 'p', name: '총검', en: 'DUALEDGE', desc: '명중하면 총↔검 변신', type: 'gunblade',
-    dmg: 28, head: 1.6, rate: .27, mag: 6, reload: 2.1, spread: .015, adsSpread: .003, moveSpread: .012, range: 120, fall: [25, 60, .75], swordDmg: 52, swordRate: .55,
+    dmg: 28, head: 1.6, rate: .27, mag: 6, reload: 1.6, spread: .015, adsSpread: .003, moveSpread: .012, range: 120, fall: [25, 60, .75], swordDmg: 52, swordRate: .55,
     swordDash: { v: 19, t: .2, cd: 1.6 },
     adsFov: 58, adsSpeed: 10, recoil: .016, recoilYaw: .005, kick: .04, kickR: .08, equip: .45, hip: [.21, -.22, -.5], tracer: 0xff6a6a, shell: 'brass', speed: 1.06,
     snd: { crackF: 2600, crack: .85, bodyF: 2400, bodyD: .22, body: 1.1, thumpF: 60, thump: 1.1, thumpD: .15, rev: .45, vol: .6, ring: 1900 }, stats: [75, 50, 60, 90],
@@ -365,15 +375,15 @@ const WD = [
     snd: { crackF: 2400, crack: .6, bodyF: 2200, bodyD: .1, body: .8, thumpF: 75, thump: .7, thumpD: .08, rev: .3, vol: .4 }, stats: [40, 100, 55, 30],
     events: AR_EVENTS },
   { id: 'ft', slot: 'p', name: '화염방사기', en: 'DRAGONBREATH', desc: '근거리 화염 · 지속 피해', type: 'flame',
-    dmg: 6, tick: .08, range: 9, mag: 100, reload: 2.4, equip: .55, hip: [.22, -.24, -.5], speed: 1.0, noAds: true, stats: [70, 95, 15, 80],
+    dmg: 6, tick: .08, range: 9, mag: 100, reload: 2.9, equip: .55, hip: [.22, -.24, -.5], speed: 1.0, noAds: true, stats: [70, 95, 15, 80],
     events: [[.172, 'magOut'], [.565, 'magIn'], [.635, 'magTap']] },
   { id: 'xb', slot: 'p', name: '석궁', en: 'NIGHTSTING', desc: '강한 헤드샷 · 우클릭 줌', type: 'semi', proj: 'bolt',
-    dmg: 72, head: 2.0, rate: .3, mag: 1, reload: 1.95, projSpeed: 95, spread: .012, adsSpread: 0, moveSpread: .012,
+    dmg: 72, head: 2.0, rate: .3, mag: 1, reload: 1.45, projSpeed: 95, spread: .012, adsSpread: 0, moveSpread: .012,
     adsFov: 36, adsSpeed: 8, recoil: .02, recoilYaw: .004, kick: .04, kickR: .06, equip: .45, hip: [.2, -.21, -.48], speed: 1.0, stats: [85, 20, 85, 85],
     events: [[.3, 'boltBack'], [.62, 'shellIn'], [.8, 'boltFwd']] },
   // ---- secondary ----
   { id: 'pistol', slot: 's', name: '권총', en: 'P9 SIDEKICK', desc: '가볍고 정확함', type: 'semi',
-    dmg: 24, head: 1.6, rate: .15, mag: 12, reload: 1.75, spread: .013, adsSpread: .002, moveSpread: .01, range: 120, fall: [20, 50, .7],
+    dmg: 24, head: 1.6, rate: .15, mag: 12, reload: 1.3, spread: .013, adsSpread: .002, moveSpread: .01, range: 120, fall: [20, 50, .7],
     adsFov: 62, adsSpeed: 12, recoil: .011, recoilYaw: .004, kick: .03, kickR: .09, equip: .3, hip: [.16, -.17, -.4], tracer: 0xffd27a, shell: 'brass', speed: 1.08,
     snd: { crackF: 2800, crack: .75, bodyF: 2600, bodyD: .14, body: .9, thumpF: 90, thump: .8, thumpD: .1, rev: .35, vol: .5 }, stats: [45, 70, 55, 95],
     events: [[.135, 'magOut'], [.55, 'magIn'], [.64, 'magTap'], [.8, 'boltBack'], [.84, 'slideRel']] },
@@ -382,23 +392,23 @@ const WD = [
     adsFov: 66, adsSpeed: 12, recoil: .006, recoilYaw: .004, kick: .014, kickR: .03, equip: .32, hip: [.17, -.18, -.42], tracer: 0xffd27a, shell: 'brass', speed: 1.07,
     snd: { crackF: 3200, crack: .6, bodyF: 3000, bodyD: .1, body: .8, thumpF: 100, thump: .6, thumpD: .08, rev: .3, vol: .42 }, stats: [35, 100, 35, 95], events: AR_EVENTS },
   { id: 'revolver', slot: 's', name: '리볼버', en: 'THUNDER .44', desc: '묵직한 6연발', type: 'semi',
-    dmg: 52, head: 1.8, rate: .5, mag: 6, reload: 2.4, spread: .01, adsSpread: .001, moveSpread: .013, range: 150, fall: [30, 80, .75],
+    dmg: 52, head: 1.8, rate: .5, mag: 6, reload: 2.0, spread: .01, adsSpread: .001, moveSpread: .013, range: 150, fall: [30, 80, .75],
     adsFov: 58, adsSpeed: 11, recoil: .045, recoilYaw: .008, kick: .06, kickR: .28, equip: .35, hip: [.16, -.17, -.4], tracer: 0xffe0a0, speed: 1.05,
     snd: { crackF: 1800, crack: 1, bodyF: 2000, bodyD: .35, body: 1.3, thumpF: 55, thump: 1.3, thumpD: .22, rev: .6, vol: .72 }, stats: [80, 30, 75, 90],
     events: [[.12, 'cylOut'], [.28, 'eject'], [.6, 'speedload'], [.82, 'cylIn']] },
   { id: 'shorty', slot: 's', name: '쇼티', en: 'SNUB-2', desc: '2연속 근접 폭딜', type: 'semi',
-    dmg: 11, head: 1.2, pellets: 8, rate: .28, mag: 2, reload: 2.0, spread: .1, adsSpread: .08, moveSpread: .005, range: 35, fall: [5, 16, .25],
+    dmg: 11, head: 1.2, pellets: 8, rate: .28, mag: 2, reload: 1.5, spread: .1, adsSpread: .08, moveSpread: .005, range: 35, fall: [5, 16, .25],
     adsFov: 70, adsSpeed: 12, recoil: .05, recoilYaw: .01, kick: .08, kickR: .3, equip: .32, hip: [.17, -.18, -.42], tracer: 0xffc070, speed: 1.06,
     snd: { crackF: 1500, crack: .9, bodyF: 1600, bodyD: .32, body: 1.25, thumpF: 50, thump: 1.3, thumpD: .22, rev: .5, vol: .7 }, stats: [90, 45, 15, 95],
     events: [[.14, 'breakOpen'], [.52, 'shellIn'], [.62, 'shellIn'], [.82, 'breakClose']] },
   { id: 'daggers', slot: 's', name: '투척 단검', en: 'KUNAI ×3', desc: '단검 3자루 · 더블 점프', type: 'throw',
-    dmg: 42, head: 1.5, rate: .34, mag: 3, reload: 1.7, projSpeed: 50, spread: .004, dj: true, equip: .3, hip: [.2, -.2, -.38], hipR: [.3, 0, -.25], speed: 1.08,
+    dmg: 42, head: 1.5, rate: .34, mag: 3, reload: 1.4, projSpeed: 50, spread: .004, dj: true, equip: .3, hip: [.2, -.2, -.38], hipR: [.3, 0, -.25], speed: 1.08,
     stats: [55, 55, 60, 95], events: [[.4, 'slideRel']] },
   { id: 'sling', slot: 's', name: '슬링샷', en: 'PEBBLE KING', desc: '7번 튕기는 돌', type: 'auto', proj: 'pebble',
-    dmg: 16, head: 1.5, rate: .19, nock: .15, mag: 16, reload: 1.6, projSpeed: 58, spread: .014, adsSpread: .006, moveSpread: .008,
+    dmg: 16, head: 1.5, rate: .19, nock: .15, mag: 16, reload: 1.5, projSpeed: 58, spread: .014, adsSpread: .006, moveSpread: .008,
     adsFov: 60, adsSpeed: 10, recoil: .003, kick: .015, kickR: .02, equip: .3, hip: [-.02, -.1, -.5], speed: 1.06, stats: [55, 45, 55, 95] },
   { id: 'flare', slot: 's', name: '플레어건', en: 'SUNFLARE', desc: '맞으면 불이 붙음', type: 'semi', proj: 'flare',
-    dmg: 28, head: 1.3, rate: .3, mag: 1, reload: 1.75, projSpeed: 48, spread: .006, adsSpread: 0, moveSpread: .01,
+    dmg: 28, head: 1.3, rate: .3, mag: 1, reload: 1.3, projSpeed: 48, spread: .006, adsSpread: 0, moveSpread: .01,
     adsFov: 62, adsSpeed: 11, recoil: .03, recoilYaw: .006, kick: .05, kickR: .25, equip: .3, hip: [.16, -.17, -.4], speed: 1.06, stats: [50, 30, 50, 95],
     events: [[.14, 'breakOpen'], [.55, 'shellIn'], [.82, 'breakClose']] },
   // ---- melee ----
@@ -434,7 +444,7 @@ const WD = [
   { id: 'mine', slot: 'u', name: '지뢰', en: 'LANDMINE', desc: '밟으면 폭발', type: 'util', util: 'mine', mag: 2 },
   // ---- hidden: rewards for clearing the secret story ----
   { id: 'warp', slot: 'p', hidden: 'story', name: '왜곡', en: 'DISTORTION', desc: '일직선 관통 · 강한 둔화 · 우클릭 붕괴', type: 'auto', pierce: true, noAds: true, slowT: 3, collapse: { t: 5, dmg: 50, cd: 10 },
-    dmg: 44, head: 1.45, rate: .27, mag: 12, reload: 2.2, spread: .004, adsSpread: 0, moveSpread: .012, range: 140,
+    dmg: 44, head: 1.45, rate: .27, mag: 12, reload: 1.8, spread: .004, adsSpread: 0, moveSpread: .012, range: 140,
     adsFov: 60, adsSpeed: 11, recoil: .03, recoilYaw: .008, kick: .06, kickR: .2, equip: .36, hip: [.17, -.18, -.42], tracer: 0xc48aff, speed: 1.0,
     snd: { crackF: 3400, crack: .45, bodyF: 900, bodyD: .3, body: 1.0, thumpF: 45, thump: 1.2, thumpD: .25, rev: .7, vol: .6 }, stats: [85, 65, 90, 80],
     events: AR_EVENTS },
@@ -443,7 +453,7 @@ const WD = [
     recoil: .009, recoilYaw: .006, kick: .025, kickR: .08, equip: .32, hip: [0, -.17, -.4], tracer: 0xffd27a, shell: 'brass', speed: 1.07, stats: [45, 90, 45, 95],
     events: [[.18, 'magOut'], [.55, 'magIn'], [.84, 'slideRel']] },
   { id: 'spear', slot: 'm', hidden: 'story', name: '창', en: 'LONGFANG', desc: '3연속 찌르기 · 우클릭 유지 → 돌진', type: 'melee',
-    dmg: 15, flurry: 3, rate: .58, hitAt: .14, range: 4.3, arc: .4, dash: { v: 23, t: .3, cd: 4, charge: .9, min: .35, max: 1.46 }, dashDmg: 40, equip: .4, hip: [.27, -.27, -.5], hipR: [.2, .3, -.55], speed: 1.04 },
+    dmg: 15, flurry: 3, rate: .4, swingT: .29, hitAt: .14, range: 6, arc: .4, dash: { v: 23, t: .3, cd: 4, charge: .9, min: .35, max: 1.46 }, dashDmg: 40, equip: .4, hip: [.27, -.27, -.5], hipR: [.2, .3, -.55], speed: 1.04 },
   { id: 'iceray', slot: 'u', hidden: 'story', name: '얼음광선', en: 'CRYO RAY', desc: '5초 동안 얼림', type: 'util', util: 'iceray', mag: 2 },
 ];
 // balance pass: lower damage overall, heavy weapons slow you down (more while firing)
@@ -649,14 +659,14 @@ function stopSaw() { wc.sawOn = false; S.sawStop(); }
 function stopFlame() { if (wc.flameOn) { wc.flameOn = false; S.flameStop(); } }
 function stopSpin() { if (wc.spinK > 0) S.spinDown(); wc.spinK = 0; }
 // a reload cancelled (weapon switch, quick melee/util, firing a pump) at >= 70% counts as complete
-const RELOAD_KEEP = .7, RELOAD_MIN = 1.15; // and never sooner than this many seconds, whatever speeds it up
-const reloadTime = w => Math.max(RELOAD_MIN, w.reload * (wc.tac ? .9 : 1) / (SB('reload') * rk(w)));
+const RELOAD_KEEP = .7, RELOAD_MIN = 1.15, LONG_RL = new Set(['ar', 'mg', 'ft', 'uzi', 'dual', 'sn']); // rapid-fire guns and the sniper: a real pause, never shorter than this many seconds
+const reloadTime = w => { const l = LONG_RL.has(w.id), t = w.reload * (wc.tac ? l ? .9 : .85 : 1) / (SB('reload') * rk(w)); return l ? Math.max(RELOAD_MIN, t) : t; };
 function settleReload() {
   const w = cur(); if (!w || wc.state !== 'reload') return false;
   let p;
   if (w.type === 'pump') { const need = Math.max(1, w.mag - (wc.pumpFrom ?? w.ammo)); p = (w.ammo - (wc.pumpFrom ?? w.ammo)) / need; }
   else p = wc.reloadP;
-  if (p >= RELOAD_KEEP && w.ammo < w.mag && (wc.relT || 0) >= 1) { w.ammo = w.mag; if (w.type === 'rocket') w.m.P.rocket.visible = true; updateAmmoUI(); hint('장전 완료'); return true; }
+  if (p >= RELOAD_KEEP && w.ammo < w.mag && (!LONG_RL.has(w.id) || (wc.relT || 0) >= 1)) { w.ammo = w.mag; if (w.type === 'rocket') w.m.P.rocket.visible = true; updateAmmoUI(); hint('장전 완료'); return true; }
   return false;
 }
 function equip(slot, force, fast = 0, keepQuick = false) {
@@ -1006,7 +1016,7 @@ function updateWeapon(dt) {
     }
   }
   if (wc.state === 'reload' && w.type === 'pump') {
-    if (attackOK && (input.press > 0 || input.L) && w.ammo > 0 && wc.shellPhase === 'shell' && !wc.needPump && wc.relT >= 1) { settleReload(); wc.state = 'idle'; wc.cd = .12; input.press = 0; }
+    if (attackOK && (input.press > 0 || input.L) && w.ammo > 0 && wc.shellPhase === 'shell' && !wc.needPump) { settleReload(); wc.state = 'idle'; wc.cd = .12; input.press = 0; }
     return;
   }
   if (wc.state !== 'idle') return;
@@ -1160,7 +1170,7 @@ function updateUtil(w) {
   if (input.press > 0 && wc.cd <= 0 && wc.swing < 0) { input.press = 0; utilPress(w); }
 }
 function meleeSwing(w) {
-  wc.cd = w.rate; wc.combo = !wc.combo; startAction(w.rate, w.hitAt, 'melee');
+  wc.cd = w.rate; wc.combo = !wc.combo; startAction(w.swingT || w.rate, w.hitAt, 'melee');
   // magnetic lunge: a light step toward the nearest enemy in front, so swings connect
   aimBasis(); let best = null, bd = w.range + 2.2;
   for (const b of targetsOfPlayer()) { const to = _tmp.set(b.pos.x - player.pos.x, 0, b.pos.z - player.pos.z), d = to.length(); if (d < bd && d > .9 && to.normalize().dot(_tmp2.set(_f.x, 0, _f.z).normalize()) > .55 && Math.abs(b.pos.y - player.pos.y) < 1.6) { bd = d; best = b; } }
@@ -1979,7 +1989,7 @@ function botSwitch(b, i, t = .4) {
 function botReload(b) {
   const w = b.kit[b.slot]; if (!w || b.reloadT > 0 || w.type === 'bow' || w.type === 'melee' || w.type === 'util' || w.mag <= 0) return;
   if (b.ammo[b.slot] >= w.mag) return;
-  b.reloadT = b.reloadDur = w.type === 'pump' ? .7 + (w.shellT || .4) * (w.mag - b.ammo[b.slot]) : Math.max(1.3, (w.reload || 1.5) * 1.1);
+  b.reloadT = b.reloadDur = w.type === 'pump' ? .5 + (w.shellT || .4) * (w.mag - b.ammo[b.slot]) : (w.reload || 1.5) * 1.1;
   b.burst = 0; b.spinK = 0; b.sawOn = false;
   S.click(1500, .25, .05, 0, botChest(b));
 }
@@ -3062,7 +3072,7 @@ function animate(w, P) {
     if (sw >= 0 && wc.act === 'melee') { // three quick thrusts, each from a slightly different line
       const n = Math.min(2, Math.floor(sw * 3)), f = sw * 3 - n, side = [0, .055, -.05][n], out = f < .24 ? -.16 * ease(f / .24) : f < .42 ? lerp(-.16, 1, ease((f - .24) / .18)) : 1 - ease((f - .42) / .58);
       const on = clamp(sw * 7, 0, 1) * clamp((1 - sw) * 5, 0, 1); wc.stab = Math.max(0, out);
-      P.z += -.42 * out; P.x += -.1 * on + side * out; P.y += .05 * on + (n - 1) * -.03 * out; P.rx += -.12 * on; P.ry += -.14 * on - side; P.rz += .25 * on + [.1, -.55, .5][n] * out;
+      P.z += -.6 * out; P.x += -.1 * on + side * out; P.y += .05 * on + (n - 1) * -.03 * out; P.rx += -.12 * on; P.ry += -.14 * on - side; P.rz += .25 * on + [.1, -.55, .5][n] * out;
     }
     const c = wc.chgV = damp(wc.chgV || 0, wc.chg >= 0 ? .35 + .65 * ease(wc.chg) : 0, wc.chg >= 0 ? 11 : 16, 1 / 60), k = Math.max(0, wc.chg); // braced: drawn back past the hip, point level with the eye line, trembling when it is full
     P.x += -.05 * c; P.y += .09 * c; P.z += .2 * c; P.rx += -.2 * c; P.ry += -.14 * c; P.rz += -.2 * c; if (k > .5) { P.x += rand(-1, 1) * .0022 * k; P.y += rand(-1, 1) * .0022 * k; }
@@ -3310,15 +3320,22 @@ $('again').addEventListener('click', startMatch);
 $('toMenu').addEventListener('click', toLobby);
 $('ready').addEventListener('click', () => readyUp(false));
 $('bLobby').addEventListener('click', toLobby);
-const thumbOf = w => (shop && thumbFor(shop.keyOf(w))) || thumbs[w.id];
+const thumbOf = w => { const k = shop && shop.keyOf(w); if (k && k !== w.id && !(k in thumbs) && TH.length) { TH.push(k); thumbs[k] = null; } return (k && (thumbs[k] || (!TH.length && thumbFor(k)))) || thumbs[w.id]; };
 // skins are photographed the first time a screen asks for them
-function thumbFor(k) { if (!(k in thumbs)) { const d = shop && k.includes(':') && shop.dressed(k); Object.assign(thumbs, { [k]: null }, d ? makeThumbs([[k, d.w, { root: d.root, P: {}, x: d.m }]]) : {}); } return thumbs[k]; }
+function thumbFor(k) { if (TH.includes(k)) thumbNow(k); if (!(k in thumbs)) { const d = shop && k.includes(':') && shop.dressed(k); Object.assign(thumbs, { [k]: null }, d ? makeThumbs([[k, d.w, { root: d.root, P: {}, x: d.m }]]) : {}); } return thumbs[k]; }
+let thStage = null;
+function thumbStage() {
+  if (!thStage) { const ts = thStage = new THREE.Scene();
+    ts.add(new THREE.HemisphereLight(0xe8f0ff, 0x7a6a58, 2.6)); const kl = new THREE.DirectionalLight(0xffffff, 4.2); kl.position.set(1.2, 1.1, .7); ts.add(kl);
+    const rl = new THREE.DirectionalLight(0x9fd0ff, 2.6); rl.position.set(.5, .7, -1.4); ts.add(rl);
+  }
+  thStage.environment = scene.environment; return thStage;
+}
+function thumbNow(k) { const i = TH.indexOf(k); if (i >= 0) TH.splice(i, 1); if (byId[k]) Object.assign(thumbs, makeThumbs([[k, byId[k], byId[k].mBase]])); else { delete thumbs[k]; thumbFor(k); } }
 function makeThumbs(list) {
   const out = {};
   try {
-    const ts = new THREE.Scene(); ts.environment = scene.environment;
-    ts.add(new THREE.HemisphereLight(0xe8f0ff, 0x7a6a58, 2.6)); const kl = new THREE.DirectionalLight(0xffffff, 4.2); kl.position.set(1.2, 1.1, .7); ts.add(kl);
-    const rl = new THREE.DirectionalLight(0x9fd0ff, 2.6); rl.position.set(.5, .7, -1.4); ts.add(rl);
+    const ts = thumbStage();
     const W = 360, H = 170, pr = renderer.getPixelRatio();
     if (canvas.height < H * pr || canvas.width < W * pr) return out;
     const cam = new THREE.PerspectiveCamera(28, W / H, .01, 20);
@@ -3351,38 +3368,81 @@ function makeThumbs(list) {
 
 // ================= LOOP =================
 // compile every shader the round can need up front, so the first shot / first enemy weapon never hitches
-let warmed = null;
-let warmN = 0;
-function warmShaders() {
+// Nothing here may freeze the page: shaders are only requested (the driver builds them side by side), then frames keep
+// ticking until they are ready, and the first real draws are handed out in small bites.
+let warmed = null, WARM = null, BG = null, bgState = 0;
+const PAR = !!renderer.getContext().getExtension('KHR_parallel_shader_compile'), doneMat = new Set(); // without PAR (software rendering, old drivers) asking for many at once would block: go one by one
+const WL = 30, progsReady = () => { for (const p of renderer.info.programs) if (!p.isReady()) return false; return true; };
+function warmItems(sc, cam, root = sc) { // one object per material is enough
+  const seen = new Set(), out = [];
+  root.traverse(o => { if (!o.material || !o.geometry) return; const k = (Array.isArray(o.material) ? o.material.map(m => m.uuid).join() : o.material.uuid) + (o.isInstancedMesh ? 'i' : ''); if (!seen.has(k)) { seen.add(k); out.push([sc, cam, o]); } });
+  return out;
+}
+// real draws into a single pixel: shaders link, textures and buffers go up now and not in the middle of a fight
+function warmDraw(list, sh) {
+  const [sc, cam] = list[0], back = [], mask = cam.layers.mask;
+  sc.traverse(o => { if (o.isLight) o.layers.enable(WL); });
+  for (const [, , o] of list) { back.push([o, o.frustumCulled, o.layers.mask]); o.frustumCulled = false; o.layers.enable(WL); for (let p = o; p; p = p.parent) if (!p.visible) { p.visible = true; back.push([p]); } }
+  const vp = renderer.getViewport(new THREE.Vector4()); renderer.setViewport(0, 0, 1, 1); cam.layers.set(WL); if (sh) renderer.shadowMap.needsUpdate = true;
+  try { renderer.render(sc, cam); } catch (e) { }
+  renderer.setViewport(vp); cam.layers.mask = mask;
+  for (const [o, fc, m] of back.reverse()) if (fc === undefined) o.visible = false; else { o.frustumCulled = fc; o.layers.mask = m; }
+}
+function warmTake(q, n) { const sc = q[0][0]; let k = 1; while (k < n && q[k] && q[k][0] === sc) k++; return q.splice(0, k); }
+function warmExtras() {
   if (!warmed) { warmed = new THREE.Group(); for (const k of ['dagger', 'pebble', 'grenade', 'flash', 'smoke', 'molotov', 'mine', 'pad', 'c4']) try { warmed.add(thrownModel(k)); } catch (e) { } { const h = heartOrb(.1), ic = new THREE.Mesh(ICE_GEO, ICE_MAT); warmed.add(h, ic); } for (const w of WD) for (const m of allModels(w)) { const c = m.root.clone(true); c.visible = true; c.traverse(x => { if (x.isMesh) x.castShadow = false; }); warmed.add(c); } }
-  if (warmN++ < 2) { warmed.position.copy(camera.position).add(new V3(0, -50, 0)); scene.add(warmed); }
-  const tmp = [];
-  for (const b of bots) for (const h of b.held) if (h && !h.root.visible) { h.root.visible = true; tmp.push(h.root); }
+  warmed.position.copy(camera.position).add(new V3(0, -50, 0)); scene.add(warmed);
+}
+function warmShaders() {
+  if (bgState) warmExtras();
   if (story.crowd) story.crowd.show();
-  try { renderer.compile(scene, camera); } catch (e) { }
-  const bs = story.on ? Object.values(story.bosses || {}).filter(b => b && !b.g.visible) : []; for (const b of bs) b.g.visible = true;
-  drawWarm(scene, camera, true); for (const b of bs) b.g.visible = false;
-  for (const r of tmp) r.visible = false;
-  scene.remove(warmed); warmViewmodels();
+  const n0 = renderer.info.programs.length; let items = warmItems(scene, camera), nl = 0;
+  if (PAR) {
+    try { renderer.compile(scene, camera); if (BG) renderer.compile(vmScene, vmCam); } catch (e) { }
+    if (renderer.info.programs.length === n0 && progsReady() && !BG) { scene.remove(warmed); return; }
+  } else {
+    scene.traverseVisible(o => { if (o.isLight) nl++; }); const key = o => nl + (o.isInstancedMesh ? 'i' : '') + (o.isSkinnedMesh ? 's' : '') + [].concat(o.material).map(m => m.type + (m.map ? 1 : 0) + (m.normalMap ? 1 : 0) + (m.roughnessMap ? 1 : 0) + (m.transparent ? 1 : 0) + m.side + (m.flatShading ? 1 : 0) + (m.vertexColors ? 1 : 0) + (m.clearcoat > 0 ? 1 : 0) + (m.sheen > 0 ? 1 : 0) + (m.emissiveMap ? 1 : 0) + (m.onBeforeCompile && m.customProgramCacheKey ? m.customProgramCacheKey().length : 0) + (m.fog ? 1 : 0)).join();
+    items = items.filter(x => { const k = key(x[2]); if (doneMat.has(k)) return false; doneMat.add(k); return true; });
+    if (!items.length && !BG) { scene.remove(warmed); return; }
+  }
+  if (!bgState) items.push(...warmItems(vmScene, vmCam).filter(x => { for (let p = x[2]; p; p = p.parent) if (!p.visible) return false; return true; }));
+  WARM = { q: [...items, ...(BG ? BG.q.filter(x => x[0] === vmScene) : [])], t: performance.now(), n: 0 }; WARM.n = WARM.q.length; if (BG) BG.q.length = 0;
+  $('boot').hidden = false; renderer.setSize(16, 16, false); // covered: nothing to show, so nothing to fill
 }
-// one real draw of everything into a single pixel: shaders link, textures and buffers go up now and not in the middle of a fight
-function drawWarm(sc, cam, sh) {
-  const off = []; sc.traverse(o => { if (o.frustumCulled && (o.isMesh || o.isSprite || o.isPoints)) { o.frustumCulled = false; off.push(o); } });
-  const vp = renderer.getViewport(new THREE.Vector4()); renderer.setViewport(0, 0, 1, 1); if (sh) renderer.shadowMap.needsUpdate = true;
-  try { renderer.render(sc, cam); } catch (e) { } renderer.setViewport(vp); for (const o of off) o.frustumCulled = true;
+function warmTick() { // true while the loading cover is up
+  const t0 = performance.now();
+  if (WARM.wait !== false) { if (!progsReady() && t0 - WARM.t < 25000) return true; WARM.wait = false; }
+  let first = WARM.q.length === WARM.n;
+  while (WARM.q.length && performance.now() - t0 < 120) { warmDraw(warmTake(WARM.q, PAR ? 4 : 1), first); first = false; }
+  if (WARM.q.length) return true;
+  WARM = null; shadowOf = null; onResize(); if (warmed) scene.remove(warmed); $('boot').hidden = true;
+  if (!bgState) { // the lobby is up; the rest gets ready behind the menu
+    bgState = 1; warmExtras(); BG = { q: [], t: performance.now() };
+    if (PAR) try { renderer.compile(warmed, camera, scene); renderer.compile(vmScene, vmCam); } catch (e) { }
+    BG.q.push(...warmItems(scene, camera, warmed), ...warmItems(vmScene, vmCam));
+  }
+  return false;
 }
-function warmViewmodels() {
-  const ms = WD.flatMap(allModels), vis = ms.map(m => m.root.visible); ms.forEach(m => m.root.visible = true); vmRoot.visible = true;
-  try { renderer.compile(vmScene, vmCam); } catch (e) { }
-  drawWarm(vmScene, vmCam);
-  ms.forEach((m, i) => m.root.visible = vis[i]);
+const TH = []; let thAsked = false; // weapon pictures still to be taken
+function bgTick() {
+  if (BG) {
+    if (!progsReady() && performance.now() - BG.t < 40000) return;
+    if (BG.q.length) { warmDraw(warmTake(BG.q, 1)); return; }
+    if (warmed) scene.remove(warmed); BG = null; return;
+  }
+  if (!TH.length || !isFree()) return;
+  if (!thAsked) { thAsked = true; if (!PAR) return; const ts = thumbStage(), cam = new THREE.PerspectiveCamera(); try { for (const w of WD) renderer.compile(w.mBase.root, cam, ts); } catch (e) { } return; }
+  if (!progsReady()) return;
+  thumbNow(TH[0]); if (!TH.length && !$('menu').hidden) renderLoadout();
 }
 function onResize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = vmCam.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix(); }
-addEventListener('resize', onResize);
+addEventListener('resize', () => { if (!WARM && bgState) onResize(); });
 let last = performance.now();
 function frame(t) {
   requestAnimationFrame(frame);
   let dt = (t - last) / 1000; last = t;
+  if (WARM && warmTick()) { if (net.on) { netTick(Math.min(dt, .05)); roomFlush(); } return; }
+  if (bgState) bgTick();
   autoQuality(dt);
   audioTick(Math.min(dt, .1));
   if (!(dt > 0)) dt = 0; dt = Math.min(dt, 1 / 20);
@@ -5384,11 +5444,11 @@ renderAcc();
 if (ACC.currentAccount()) $('netName').value = ACC.currentAccount();
 
 shop = createShop({ canBuy: () => NPC.sell, onAwake: w => awakenFx(w), camera, onOpenCase: k => openCaseFx(k), key: ACC.shopKey(), WD, byId, M, scene, burst, puff, worldFlash, S, addFeed, hint, $, setModel: setWeaponModel, thumb: k => thumbFor(k), metreUV });
-loadMap(LOBBY_MAP);
-thumbs = makeThumbs();
-setQualMode(qual.mode);
-enterFree('lobby');
-warmViewmodels(); warmShaders();
+await tickle();
+TH.push(...WD.map(w => w.id)); envHold = true; setQualMode(qual.mode); renderer.setSize(16, 16, false); enterFree('lobby'); await tickle();
+await envWarm();
+envHold = false; rebuildEnv(); await tickle();
+warmShaders();
 openMenu('match');
 window.__bd = { dev: { snap, makeBot, animateBotBody, goDown, removeBot: b => { bots.splice(bots.indexOf(b), 1); scene.remove(b.g); b.tag.remove(); }, playScene, BEATS, BI, SCENES, navNode, navField, sim(n, dt = 1 / 30) { for (let i = 0; i < n; i++) { step(dt); if (shop) shop.updateFx(dt); } }, SKINS, thumbFor, get thumbs() { return thumbs; }, scene, vmScene, bfs, flowNext, dbg: p => { const c = navNode(p.x, p.y, p.z); if (c < 0 || !p._f) return { x: -9, y: 0, z: 0 }; const nx = [0, 1, 2, 3, 4, 5, 6, 7].map(e => NAV.fw[c * 8 + e]).filter(q => q >= 0).sort((a, b) => p._f[a] - p._f[b])[0]; return { x: NAV.H[c], y: p._f[c], z: nx == null ? -1 : NAV.H[nx] }; }, keepIn, rayMap, overlapAny, NAV, navDir, SP, renderer, solids, moveEntity, isRotW, ARM, SMP, blocked: (x, z) => !!overlapAny(x, 0.3, z, .4, 1.4), applyLoadout, startRound, enterFree, maps, enterLoadout, openMenu, closeMenu, setMap: i => loadMap(i), get mapInfo() { return mapInfo; } }, vmRoot, vmCam, camera, game, player, wc, WD, byId, bots, equip, startMatch, input, S, loadout, readyUp, t: () => now, get kit() { return kit; }, projs, areas, pads, net, get shop() { return shop; }, ADM, story, enterStory, damageBot, A, BEATS, FY, startStage, startStageKeep, skipCut, freezeEnt, closeNpc, get mapInfo() { return mapInfo; } };
 requestAnimationFrame(frame);

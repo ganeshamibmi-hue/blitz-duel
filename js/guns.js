@@ -525,25 +525,12 @@ function buildBat() { // turned ash bat
   const r = new THREE.Group(), P = {}; L(r, BATP, M.wood, 0, 0, 0, 28); for (let i = 0; i < 17; i++) ring(r, .0136 + (i < 3 ? .0004 : 0), .0019, i % 2 ? M.tape : M.rub, 0, 0, .046 - i * .0062, 18); L(r, [[-.4, .0296], [-.408, .0302]], M.dark, 0, 0, 0, 26); L(r, [[-.42, .0308], [-.424, .031]], M.dark, 0, 0, 0, 26);
   return mk(r, P, { noAds: true, muzzle: anchor(r, 0, 0, -.7), eject: anchor(r, 0, 0, 0), rh: anchor(r, 0, 0, .03), lh: anchor(r, 0, 0, -.06), lhRest: new V3(0, 0, -.06) });
 }
-function buildSpear() { // LONGFANG: black lacquer and gold wire, a broad split blade with an ember down its spine, two swept wings
-  const root = new THREE.Group(), r = G(root, 0, 0, .52), P = {}, lac = phys(0x14101a, .25, .22, 1, .08), gold = phys(0xd9a441, 1, .24, .4, .2), glow = P.glow = new THREE.MeshStandardMaterial({ color: 0x3a0a06, emissive: 0xff4a18, emissiveIntensity: 1.2, roughness: .3 });
-  L(r, [[.3, .0125], [-1.16, .0125], [-1.2, .0135]], lac, 0, 0, 0, 18);
-  L(r, [[.47, .0006], [.4, .011], [.375, .0125], [.36, .019], [.335, .02], [.32, .0145], [.29, .0145]], gold, 0, 0, 0, 18); // butt spike
-  for (const [a, b] of [[-.52, -.3], [-.86, -.62], [-1.06, -1.0]]) { const n = Math.round((b - a) / .0062); for (let i = 0; i < n; i++) ring(r, .0136, .0019, i % 6 ? M.leather : gold, 0, 0, a + i * .0062, 14); for (const z of [a - .01, b + .004]) L(r, [[z + .008, .0145], [z + .005, .0165], [z - .005, .0165], [z - .008, .0145]], gold, 0, 0, 0, 18); }
-  for (let i = 0; i < 26; i++) { const a = i * .62; for (const q of [0, Math.PI]) { const o = B(r, .0035, .0035, .02, gold, Math.cos(a + q) * .0135, Math.sin(a + q) * .0135, -.5 - i * .0135); o.rotation.set(0, 0, a + q); } } // twin gold vines up the shaft
-  L(r, [[-1.12, .0145], [-1.13, .021], [-1.155, .024], [-1.18, .021], [-1.2, .026], [-1.225, .026], [-1.25, .017], [-1.3, .013]], gold, 0, 0, 0, 22); ring(r, .0262, .0026, glow, 0, 0, -1.212, 22);
-  // blade: two halves with the ember between them
-  for (const s of [-1, 1]) { const g = crease(extr([[s * .004, 0], [s * .03, .015, .01], [s * .052, .075, .03], [s * .05, .15, .05], [s * .03, .27, .06], [s * .0035, .44]], .012, { b: .0048, cs: 8 })); g.rotateX(-Math.PI / 2); g.scale(1.45, 1.45, 1.25); put(r, g, M.blade, { z: -1.26 }); }
-  { const g = extr([[-.0045, .0], [-.0055, .1], [-.0035, .3], [0, .4], [.0035, .3], [.0055, .1], [.0045, .0]], .009, { b: .001 }); g.rotateX(-Math.PI / 2); g.scale(1.7, 1.6, 1.25); put(r, g, glow, { z: -1.26 }); }
-  for (const s of [-1, 1]) { // wings, hooked forward
-    const g = crease(extr([[s * .012, .0], [s * .06, -.03, .02], [s * .115, .01, .04], [s * .135, .1], [s * .1, .045, .03], [s * .058, .022, .02], [s * .014, .04]], .01, { b: .004, cs: 6 })); g.rotateX(-Math.PI / 2); g.scale(1.3, 1.3, 1.3); put(r, g, M.blade, { z: -1.2 });
-    const e = extr([[s * .05, -.012], [s * .1, .018], [s * .096, .024], [s * .05, -.004]], .0125, { b: .0006 }); e.rotateX(-Math.PI / 2); e.scale(1.3, 1.35, 1.3); put(r, e, glow, { z: -1.2 });
-  }
-  const red = new THREE.MeshStandardMaterial({ color: 0xa3151f, roughness: .85, side: THREE.DoubleSide }), black = new THREE.MeshStandardMaterial({ color: 0x1a1218, roughness: .9 });
-  for (let i = 0; i < 22; i++) { const a = i / 22 * TAU, t = new THREE.Mesh(new THREE.ConeGeometry(.0052, .105 + (i % 3) * .018, 5), i % 4 ? red : black); t.rotation.set(-Math.PI / 2 + .35 + Math.sin(a) * .35, 0, 0); t.position.set(Math.cos(a) * .019, Math.sin(a) * .019 - .008, -1.09); t.rotation.z = Math.cos(a) * .38; r.add(t); }
-  for (const [x, w, l] of [[-.012, .016, .26], [.014, .013, .2]]) { const g = new THREE.PlaneGeometry(w, l, 1, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = .5 - p.getY(i) / l; p.setZ(i, Math.sin(k * 5 + x * 90) * .018 * k); } g.translate(0, -l / 2, 0); g.computeVertexNormals(); const q = new THREE.Mesh(g, red); q.position.set(x, -.02, -1.11); q.rotation.set(.35, x * 20, x * 6); r.add(q); }
-  const aura = P.aura = new THREE.Mesh(new THREE.ConeGeometry(.075, .62, 7, 1, true).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff6a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); aura.position.z = -1.48; aura.visible = false; aura.userData.dyn = true; r.add(aura);
-  return mk(root, P, { noAds: true, muzzle: anchor(root, 0, 0, -1.3), eject: anchor(root, 0, 0, 0), rh: anchor(root, 0, 0, .12), lh: anchor(root, 0, 0, -.2), lhRest: new V3(0, 0, -.2) });
+function buildSpear() { // long ash shaft, forged leaf blade, horsehair tassel
+  const r = new THREE.Group(), P = {}; L(r, [[.26, .014], [-1.2, .0128], [-1.25, .0135]], M.wood, 0, 0, 0, 16); L(r, [[.33, .001], [.3, .009], [.26, .0165], [.22, .0165]], M.steel, 0, 0, 0, 16); for (let i = 0; i < 14; i++) { ring(r, .0148, .0021, M.leather, 0, 0, .19 - i * .0085, 16); ring(r, .014, .0021, M.leather, 0, 0, -.25 - i * .0085, 16); }
+  L(r, [[-1.17, .0155], [-1.18, .019], [-1.2, .0165], [-1.3, .013], [-1.33, .008]], M.gun, 0, 0, 0, 18); ring(r, .018, .0022, M.brass, 0, 0, -1.2, 18);
+  const g = crease(extr([[-.007, 0], [-.036, .055, .03], [-.03, .13, .05], [0, .31], [.03, .13, .05], [.036, .055, .03], [.007, 0]], .009, { b: .0038, cs: 8 })); g.rotateX(-Math.PI / 2); put(r, g, M.blade, { z: -1.31 }); X(r, .004, [[-1.31, .0052], [-1.6, .0022], [-1.6, -.0022], [-1.31, -.0052]], M.steel, { b: .001 });
+  const ts = new THREE.MeshStandardMaterial({ color: 0x9c2226, roughness: .95 }); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, t = new THREE.Mesh(new THREE.ConeGeometry(.0045, .075, 5), ts); t.rotation.set(-Math.PI / 2 + .3 + Math.sin(a) * .3, 0, 0); t.position.set(Math.cos(a) * .0165, Math.sin(a) * .0165 - .006, -1.165); t.rotation.z = Math.cos(a) * .3; r.add(t); }
+  return mk(r, P, { noAds: true, muzzle: anchor(r, 0, 0, -1.6), eject: anchor(r, 0, 0, 0), rh: anchor(r, 0, 0, .18), lh: anchor(r, 0, 0, -.28), lhRest: new V3(0, 0, -.28) });
 }
 
 // ---------------- HIDDEN (story mode rewards) ----------------
