@@ -32,12 +32,13 @@ mods = [('three', 'three.module.js', {}),
         ('arcade', 'js/arcade.js', {}),
         ('base', 'js/base.js', {'../three.module.js': 'three', './arcade.js': 'arcade', './tower.js': 'tower', './maps.js': 'maps'}),
         ('gate', 'js/gate.js', {'../three.module.js': 'three'}),
+        ('power', 'js/power.js', {'../three.module.js': 'three', './rot.js': 'rot'}),
         ('p2p', 'js/p2p.js', {}),
         ('cloud', 'js/cloud.js', {}),
         ('account', 'js/account.js', {'./cloud.js': 'cloud'}),
         ('story', 'js/story.js', {}),
         ('motion', 'js/motion.js', {'../three.module.js': 'three'}),
-        ('main', 'js/main.js', {'./base.js': 'base', './gate.js': 'gate', './story.js': 'story', '../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './blocks.js': 'blocks', './crowd.js': 'crowd', './motion.js': 'motion', './guns.js': 'guns', './maps.js': 'maps', './shop.js': 'shop', './rot.js': 'rot', './p2p.js': 'p2p', './account.js': 'account'})]
+        ('main', 'js/main.js', {'./base.js': 'base', './gate.js': 'gate', './power.js': 'power', './story.js': 'story', '../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './blocks.js': 'blocks', './crowd.js': 'crowd', './motion.js': 'motion', './guns.js': 'guns', './maps.js': 'maps', './shop.js': 'shop', './rot.js': 'rot', './p2p.js': 'p2p', './account.js': 'account'})]
 blocks = []
 for name, path, deps in mods:
     src = (root / path).read_text(encoding='utf-8').replace('</script', '<\\/script')

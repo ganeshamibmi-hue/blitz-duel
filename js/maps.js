@@ -720,6 +720,12 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         R(-138, -132, 24, 48, F4, 4.4); R(-138, -60, 48, 66, F4, 4.8);
         R(-66, -60, 66, 78, F4, 8.9, 'stone'); R(-66, -60, 78, 86, RF, 3.4);
         R(-100, -40, 86, 130, RF, 0, 'fAsphalt');
+        // the switch room (2F) and the annex across an open bridge (3F): first-year rooms, the pool with a sunken basin, the nurse's room
+        R(-56, -54, -70, -68, F2, 4.2); R(-57, -43, -68, -50, F2, 4.2);
+        R(-56, -38, 6, 12, F3, 4.2); R(-44, -38, 12, 44, F3, 0, 'fAsphalt'); R(-44, 30, 44, 50, F3, 4.2);
+        R(-17, -15, 42, 44, F3, 4.2); R(-24, -8, 26, 42, F3, 4.2, 'wood'); R(11, 13, 42, 44, F3, 4.2); R(4, 20, 26, 42, F3, 4.2, 'wood');
+        R(-21, -19, 50, 52, F3, 4.2); for (const [a, b, c, d] of [[-36, -4, 52, 58], [-36, -4, 78, 84], [-36, -30, 58, 78], [-10, -4, 58, 78]]) R(a, b, c, d, F3, 7); R(-30, -10, 58, 78, F3 - 1.1, 8.1);
+        R(-4, -2, 67, 69, F3, 4.2); R(-2, 14, 60, 76, F3, 4.2, 'wood');
         info.bounds = [-140, 46, -78, 132];
         const X0 = -142, Z0 = -80, NX = 190, NZ = 214, cell = new Uint8Array(NX * NZ), fy = new Float32Array(NX * NZ), top = new Float32Array(NX * NZ);
         for (const [x0, x1, z0, z1, y, ch] of ROOMS) for (let z = Math.ceil(z0); z < z1; z++) for (let x = Math.ceil(x0); x < x1; x++) { const k = (x - X0) + (z - Z0) * NX; cell[k] = 1; fy[k] = y; top[k] = Math.max(top[k], y + (ch ? ch + .4 : 1.6)); }
@@ -985,6 +991,31 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           const tapeM = new THREE.MeshBasicMaterial({ color: 0xf2d02a, side: THREE.DoubleSide });
           for (const y of [1, 1.6]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, .08), tapeM); m.position.set(-36.5, y, 1); m.rotation.y = Math.PI / 2; m.rotation.x = (y - 1.3) * .1; group.add(m); }
         }
+        // ---- switch room ----
+        { const Y = F2; doorway(-55, -69, 'z', 2, F2, 4.2); label3('전기실', '위험', '#ffd166', -55, Y + 3.5, -70.4, 1.3);
+          for (const z of [-64, -59, -54]) { block(-43.6, z, 1, 3.4, 2.4, 'metal', Y); for (let k = 0; k < 4; k++) deco(-44.14, Y + .5 + k * .45, z + (k % 2 ? .6 : -.6), .03, .22, .9, k % 3 ? MS.black : greenGlow); deco(-44.15, Y + 2.1, z, .03, .18, 2.8, redM_); }
+          for (const [x, z] of [[-53, -60], [-49, -55]]) block(x, z, 2.4, 1.2, 1.3, 'dark', Y); for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 17.6, 6), i % 2 ? legM : redM_); c.rotation.x = Math.PI / 2; c.position.set(-56.6 + i * .2, Y + 3.8, -59); group.add(c); } extin(-50, Y, -50, Math.PI); }
+        // ---- the annex ----
+        { const Y = F3, tile = new THREE.MeshStandardMaterial({ color: 0x6fb4c4, roughness: .3 }), tileD = new THREE.MeshStandardMaterial({ color: 0x2f7f9a, roughness: .3 });
+          doorway(-16, 43, 'z', 2, Y, 4.2); doorway(12, 43, 'z', 2, Y, 4.2); doorway(-20, 51, 'z', 2, Y, 4.2); doorway(-3, 68, 'x', 2, Y, 4.2);
+          label3('별관 →', '구름다리', '#ffd166', -57.4, Y + 3.5, 9, 1.5); label3('별관', '1학년', '#f0e8d0', -41, Y + 3.7, 43.6, 1.8); label3('1-2', '', '#f0e8d0', -16, Y + 3.5, 44.4, 1.3); label3('음악실', '', '#f0e8d0', 12, Y + 3.5, 44.4, 1.3); label3('수영장', 'POOL', '#7ad8ff', -20, Y + 3.5, 49.6, 1.4); label3('보건실', '+', '#9af7c8', -4.4, Y + 3.6, 68, 1.3);
+          for (let z = 15; z < 43; z += 4) for (const x of [-43.9, -38.1]) { deco(x, Y, z, .14, 2.5, .14, legM); } for (const x of [-43.9, -38.1]) deco(x, Y + 2.45, 28, .1, .1, 30, legM);
+          lockerFall(-42.6, 21, 2.6, .9); lockerFall(-39.4, 31, 2.6, .9); deskPile(-41, 38);
+          along('x', 50, -40, 28, Y, Math.PI, 4.4, [win_, notice_, win_, extin, win_, clock_], [[-21, -19]]); along('x', 44, -36, 26, Y, 0, 8.6, [notice_, win_], [[-17, -15], [11, 13]]); lockers(-28, Y, 44, 0, 14); lockers(-2, Y, 44, 0, 16); lockers(22, Y, 44, 0, 12); cable(-43.6, 29.6, Y + 3.95, 49.6);
+          deskPile(-30, 48.4); lockerFall(-6, 45.4, 3.6, .9); lockerFall(8, 48.6, 3.6, .9); for (let i = 0; i < 9; i++) { const q = rand(.8, 1.7); addBox(28 + rand(-1, 1), Y, 47 + rand(-2.4, 2.4), q, q * .7, q, 'stone'); } grid.block(28, 47, 4, 6);
+          for (const [cx, n] of [[-16, 0], [12, 1]]) { deco(cx, Y + 1.2, 26.1, 7, 1.7, .06, chalkM); clock_(cx + 5, Y, 26, 0); for (const z of [30, 34, 38]) for (const q of [-1, 1]) win_(cx + q * 8, Y, z, -q * Math.PI / 2, 2.6, 1.7);
+            if (!n) { for (const dx of [-5, -1.7, 1.7, 5]) for (const z of [30.5, 33.5, 36.5]) { const x = cx + dx; if (Math.random() < .3) { desk(x, Y, z, rand(0, 3), 1.5); continue; } collide(x, Y, z, 1.15, .75, .58); desk(x, Y, z, Math.PI); chair(x, Y, z + .6, 0); grid.block(x, z + .2, 1.2, 1.2, .1); } }
+            else { block(cx - 4, 30, 2.4, 1.7, 1.05, 'dark', Y); deco(cx - 4, Y + 1.05, 30, 2.5, .06, 1.8, MS.black); deco(cx - 4, Y + .78, 31, 2, .05, .3, frameM); for (let i = 0; i < 12; i++) chair(cx + rand(-1, 6), Y, 31 + rand(0, 8), rand(0, 6), Math.random() < .4 ? Math.PI / 2 : 0); } }
+          // the pool: tiled basin with lanes, starting blocks, a drain valve on the west wall
+          for (const [x, z, w, d] of [[-20, 58.04, 20, .08], [-20, 77.96, 20, .08], [-29.96, 68, .08, 20], [-10.04, 68, .08, 20]]) deco(x, Y - 1.1, z, w, 1.1, d, tile); for (const [x, z, w, d] of [[-20, 57.8, 20.8, .4], [-20, 78.2, 20.8, .4], [-30.2, 68, .4, 20], [-9.8, 68, .4, 20]]) deco(x, Y + .004, z, w, .035, d, tileD);
+          for (const x of [-26, -22, -18, -14]) deco(x, Y - 1.1 + .006, 68, .28, .012, 19, tileD); for (const x of [-28, -24, -20, -16, -12]) { deco(x, Y, 57, .6, .5, .6, creamM); deco(x, Y + .5, 57, .7, .06, .7, plasticM); }
+          for (const x of [-32, -24, -16, -8]) win_(x, Y + 1.6, 84, Math.PI, 3, 2.6); for (const z of [61, 75]) win_(-4, Y + 1.6, z, -Math.PI / 2, 3, 2.6);
+          for (const [x, z] of [[-34, 55], [-7, 81]]) { block(x, z, 1, 1, 1.8, 'metal', Y); deco(x, Y + 1.8, z, 1.3, .1, 1.3, redM_); }
+          deco(-35.8, Y + .3, 68, .3, 2.2, .3, legM); deco(-35.8, Y + .3, 70, .2, 4, .2, plasticM); const vl = new THREE.Mesh(new THREE.TorusGeometry(.34, .05, 8, 24), redM_); vl.rotation.y = Math.PI / 2; vl.position.set(-35.5, Y + 1.25, 68); vl.userData.dyn = 1; group.add(vl); for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.04, .66, .04), redM_); b.rotation.z = i * Math.PI / 3; vl.add(b); }
+          const wm = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ color: 0x1f6f86, roughness: .06, metalness: .25, transparent: true, opacity: .74 })); wm.rotation.x = -Math.PI / 2; wm.position.set(-20, Y - .25, 68); wm.userData.dyn = 1; group.add(wm); info.water = { m: wm, valve: vl, y0: Y - .25, y1: Y - 1.07 };
+          // the nurse's room
+          for (const z of [63, 73]) for (const x of [2, 7, 12]) { block(x, z, 1.1, 2.1, .55, 'dark', Y); deco(x, Y + .55, z, 1, .14, 2, frameM); deco(x, Y + .69, z + (z < 68 ? -.7 : .7), .7, .1, .4, creamM); deco(x + .9, Y + 2.3, z, .04, .04, 2.6, legM); deco(x + .9, Y + .5, z + .7, .05, 1.8, 1, curtM); }
+          block(13.4, 68, 1, 4, 2.1, 'metal', Y); for (let i = 0; i < 12; i++) deco(12.86, Y + .5 + (i % 3) * .55, 66.4 + (i / 3 | 0) * 1, .12, .22, .3, [redM_, frameM, greenGlow, plasticM][i % 4]); block(5, 68, 2, 1, .8, 'woodDark', Y); chair(6.6, Y, 68, -1.4); notice_(4, Y, 60, 0, 3); clock_(9, Y, 60, 0); }
         // gates: classroom doors, the stair shutters, auditorium doors, the roof door
         // the wall carries on over the wide doors and shutters, so nothing shows through round the edges
         for (const [x, y, z, w, d, h, top] of [[-101, F2, -64, 6, .6, 3.6, 4.2], [-81, F2, -13.6, 6, .6, 4.2, 8.7], [-135, F3, 12.4, 6, .6, 4.2, 8.7], [-63, RF, 85.6, 6, .6, 3.2, 3.4]]) {
@@ -997,10 +1028,11 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           stairA: gate(info, -53, -73, .3, 6, 4.2, 'shutter', F2),
           aud: gate(info, -101, -64, 6, .3, 3.6, 'wood', F2), back: gate(info, -81, -13.6, 6, .3, 4.2, 'shutter', F2),
           stairB: gate(info, -81, -1.5, 6, .3, 4.2, 'shutter', F3), stairC: gate(info, -135, 12.4, 6, .3, 4.2, 'shutter', F3), roof: gate(info, -63, 85.6, 6, .3, 3.2, 'shutter', RF),
+          bridge: gate(info, -55.5, 9, .3, 6, 4.2, 'shutter', F3), annex: gate(info, -41, 44.2, 6, .3, 4.2, 'shutter', F3), pool: gate(info, -20, 51, 2.4, .25, 3.06, 'wood', F3), med: gate(info, -3, 68, .25, 2.4, 3.06, 'shutter', F3),
         };
         skylineCity(150); clouds(10, 70);
         info.spawn = { p: new V3(0, 0, 12.5), yaw: 0 };
-        info.story = { G, F: [F1, F2, F3, F4, RF], heli: info.heli, heliPad: info.heliPad,
+        info.story = { G, water: info.water, lamps: [[lampM, 'color'], [ceil, 'emissive'], [paneM, 'color']], F: [F1, F2, F3, F4, RF], heli: info.heli, heliPad: info.heliPad,
           students: [new V3(-4, 0, 11), new V3(4, 0, 11), new V3(-4, 0, 15.5), new V3(4, 0, 15.5)],
           // the coach's ambush doors along the chase: [trigger point the player passes, where he bursts out]
           ambush: [[new V3(41, 0, -22), new V3(37, 0, -29)], [new V3(41, 0, -48), new V3(37, 0, -57)], [new V3(8, 0, -73), new V3(0, 0, -69.2)], [new V3(-20, 0, -73), new V3(-28, 0, -69.2)]],

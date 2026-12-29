@@ -232,9 +232,9 @@ export function createShop(ctx) {
   function spiral(c, d, col) { burst(c.clone().addScaledVector(d, 2.6), 1, d.clone().multiplyScalar(-1), 3.5, col, .5, 0); }
 
   // ---- match hooks ----
-  function onPlayerKill(victim, head, inMatch) {
+  function onPlayerKill(victim, head, inMatch, quiet) {
     if (inMatch) addCoins(COIN.kill + (head ? COIN.head : 0), head ? '헤드샷 처치' : '처치');
-    finish(victim);
+    if (!quiet) finish(victim);
   }
   function onMatchEnd(won) { addCoins(COIN.play + (won ? COIN.win : 0), won ? '매치 승리' : '매치 참여'); }
 
@@ -277,7 +277,7 @@ export function createShop(ctx) {
       h += `<div class="wsel">${ws.map(x => `<button class="${x.id === invW ? 'on' : ''}" data-inv="${x.id}">${esc(x.name)}${st.eq.skin[x.id] || st.eq.wrap[x.id] ? ' •' : ''}</button>`).join('')}</div>`;
       if (st.seeds > 0 || st.rotW.length) {
         const rotted = st.rotW.includes(w.id), awake = st.awkW.includes(w.id), names = st.rotW.map(id => esc(byId[id] ? byId[id].name : id) + (st.awkW.includes(id) ? ' ★' : '')).join(', ');
-        h += `<div class="seedBox"><div><b>🌱 부패의 씨앗 × ${st.seeds}</b><small>${awake ? '각성 · 모든 효과 1.4배 · 처치하면 포자 폭발' : rotted ? '모든 효과 1.2배 · 하나 더 심으면 각성' : '모든 효과 1.2배'}</small>${names ? `<small>심은 무기: ${names}</small>` : ''}</div><div class="row">${awake ? '<span class="rotOn awkOn">각성함</span>' : `<button class="sm" data-seed="${w.id}" ${st.seeds > 0 ? '' : 'disabled'}>${rotted ? '하나 더 심어 각성' : esc(w.name) + '에 심기'}</button>`}${rotted ? `<button class="ghost sm" data-unseed="${w.id}">씨앗 빼기 · 50% 소멸</button>` : ''}</div></div>`;
+        h += `<div class="seedBox"><div><b>🌱 부패의 씨앗 × ${st.seeds}</b><small>${awake ? '각성 · 모든 효과 1.4배 · 추적 포자 / 붉은 참격 / 연쇄 폭발 · <b>V</b> 붉은 눈' : rotted ? '모든 효과 1.2배 · 하나 더 심으면 각성' : '모든 효과 1.2배'}</small>${names ? `<small>심은 무기: ${names}</small>` : ''}</div><div class="row">${awake ? '<span class="rotOn awkOn">각성함</span>' : `<button class="sm" data-seed="${w.id}" ${st.seeds > 0 ? '' : 'disabled'}>${rotted ? '하나 더 심어 각성' : esc(w.name) + '에 심기'}</button>`}${rotted ? `<button class="ghost sm" data-unseed="${w.id}">씨앗 빼기 · 50% 소멸</button>` : ''}</div></div>`;
       }
       const mySkins = st.skins.filter(s => s.w === w.id);
       h += `<div class="sect">스킨 · ${esc(w.name)}</div><div class="grid">`;
