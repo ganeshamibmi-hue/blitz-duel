@@ -335,7 +335,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
         <div class="grp"><span>화면 흔들림</span><input id="shake" type="range" min="0" max="1.5" step="0.05" value="0.6"><b id="shakeV" class="num">60%</b></div>
         <div class="grp"><span>그래픽</span><div class="seg" id="segQual"><button data-v="auto" class="on">자동</button><button data-v="high">높음</button><button data-v="mid">중간</button><button data-v="low">낮음</button></div></div>
         <div class="grp"><span>볼륨</span><input id="vol" type="range" min="0" max="1" step="0.05" value="0.7"></div>
-        <div class="grp"><span>융합체 음악</span><b id="songN" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">기본 보스 음악</b><button class="ghost" id="songPick">내 파일 넣기</button><button class="ghost" id="songTry" hidden>이음새 듣기</button><button class="ghost" id="songDel" hidden>지우기</button><input id="songF" type="file" accept="audio/*,.mp3" hidden></div>
+        <div class="grp"><span>융합체 음악</span><b id="songN" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">게임 전용 곡</b><button class="ghost" id="songPick">내 파일 넣기</button><button class="ghost" id="songTry">미리 듣기</button><button class="ghost" id="songDel" hidden>지우기</button><input id="songF" type="file" accept="audio/*,.mp3" hidden></div>
       </div>
       <div class="sect" style="margin-top:16px">조작</div>
       <div class="keys" id="keys"><span><b>WASD</b>이동</span><span><b>Shift</b>달리기 (공격 불가)</span><span><b>Space</b>점프</span><span><b>CapsLock</b>슬라이딩</span><span><b>좌클릭</b>공격</span><span><b>우클릭</b>조준·대쉬·반사</span><span><b>R</b>장전</span><span><b>1-4</b>·<b>휠</b>슬롯 교체</span><span><b>Q</b>빠른 근접 (도중 우클릭 = 스킬)</span><span><b>E</b>빠른 유틸</span><span><b>F</b>유틸 들기</span><span><b>Tab</b>메뉴 / 점수판</span><span><b>Esc</b>일시정지</span></div>
@@ -53456,9 +53456,61 @@ export async function songDel() { Song.name = ''; Song.buf = null; await tx('rea
 export function songPlay(ctx, out, from = 0) { const n = ctx.createBufferSource(), g = ctx.createGain(); n.buffer = Song.buf; n.loop = true; n.loopStart = Song.a; n.loopEnd = Song.b; g.gain.value = Song.gain; n.connect(g); g.connect(out); n.start(0, from); return n; }
 
 </script>
-<script type="text/plain" id="mod-audio" data-deps='{"./song.js": "song", "./sfx.js": "sfx"}'>
+<script type="text/plain" id="mod-theme" data-deps='{}'>
+// The fusion's own theme, written for this game: 165 to the minute, D harmonic minor.
+// 28 bars of opening, then 82 bars that go round for good. It is played bar by bar, so the loop has no seam.
+export const Q = 60 / 165 / 4, BAR = Q * 16, INTRO = 28, LOOP = 82;
+const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+const CH = { d: [38, 0, 3, 7], b: [34, 0, 4, 7], g: [31, 0, 3, 7], a: [33, 0, 4, 7], c: [36, 0, 4, 7], e: [39, 0, 4, 7] }; // root, then triad
+const PA = 'ddbbggaa', PB = 'dcbadcba', PC = 'ggddeeaa';
+// melodies: per bar, [sixteenth, note, length]
+const MA = [[[0, 74, 6], [6, 69, 2], [8, 74, 4], [12, 76, 4]], [[0, 77, 6], [6, 76, 2], [8, 74, 8]], [[0, 77, 4], [4, 79, 4], [8, 81, 6], [14, 77, 2]], [[0, 74, 12], [12, 72, 4]], [[0, 70, 6], [6, 74, 2], [8, 79, 8]], [[0, 77, 4], [4, 76, 4], [8, 74, 4], [12, 70, 4]], [[0, 69, 6], [6, 73, 2], [8, 76, 6], [14, 79, 2]], [[0, 77, 4], [4, 76, 4], [8, 73, 8]]];
+const MB = [[[0, 81, 8], [8, 79, 4], [12, 77, 4]], [[0, 76, 8], [8, 79, 8]], [[0, 77, 6], [6, 76, 2], [8, 74, 4], [12, 77, 4]], [[0, 76, 12], [12, 73, 4]], [[0, 74, 4], [4, 77, 4], [8, 81, 8]], [[0, 79, 4], [4, 76, 4], [8, 84, 8]], [[0, 82, 6], [6, 81, 2], [8, 77, 8]], [[0, 81, 8], [8, 85, 8]]];
+const MC = [[[0, 70, 16]], [[0, 74, 8], [8, 79, 8]], [[0, 77, 16]], [[0, 74, 12], [12, 76, 4]], [[0, 75, 16]], [[0, 79, 8], [8, 82, 8]], [[0, 81, 16]], [[0, 73, 16]]];
+export function rig(c, out) { // shared strips: overdriven guitars, an echo for lead and bells, a glue compressor
+  const G = (v, to) => { const g = c.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }, F = (type, f, q, to) => { const n = c.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.connect(to); return n; };
+  const cp = c.createDynamicsCompressor(); cp.threshold.value = -16; cp.ratio.value = 3.5; cp.attack.value = .006; cp.release.value = .16; cp.connect(G(.72, out));
+  const sh = c.createWaveShaper(), k = new Float32Array(1025); for (let i = 0; i < 1025; i++) k[i] = Math.tanh((i / 512 - 1) * 5); sh.curve = k;
+  const gt = G(.27, cp); sh.connect(F('highpass', 90, .7, F('peaking', 1400, 1, F('lowpass', 3600, .8, gt))));
+  const lead = F('lowpass', 4200, .8, cp), d = c.createDelay(1), fb = G(.32); d.delayTime.value = Q * 3; lead.connect(d); d.connect(fb); fb.connect(d); d.connect(G(.3, cp));
+  return { dry: cp, gtr: G(.5, sh), lead, pad: F('lowpass', 1500, .6, cp), bass: F('lowpass', 620, 1, cp) };
+}
+export function playBar(c, R, noise, n, t0, part = -1) { // part 0-4: one group of instruments at a time, so no single frame pays for a whole bar
+  const on = p => part < 0 || part === p, intro = n < INTRO, b = intro ? n : (n - INTRO) % LOOP, sw = (dst, t, type, f, len, g, at = .006, det = 0) => {
+    const o = c.createOscillator(), v = c.createGain(); o.type = type; o.frequency.value = f; o.detune.value = det; v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g, t + at); v.gain.setValueAtTime(g, t + Math.max(at, len * .7)); v.gain.linearRampToValueAtTime(0, t + len); o.connect(v); v.connect(dst); o.start(t); o.stop(t + len + .02); return o; };
+  const hit = (t, type, f, q, g, len, rise) => { if (!on(4)) return; const s = c.createBufferSource(), fl = c.createBiquadFilter(), v = c.createGain(); s.buffer = noise; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; if (rise) { v.gain.setValueAtTime(.0005, t); v.gain.exponentialRampToValueAtTime(g, t + len); } else { v.gain.setValueAtTime(g, t); v.gain.exponentialRampToValueAtTime(.0005, t + len); } s.connect(fl); fl.connect(v); v.connect(R.dry); s.start(t, (n * .37 + f * .01) % 1.5); s.stop(t + len + .02); };
+  const kick = (t, g = .46) => { if (!on(4)) return; const o = c.createOscillator(), v = c.createGain(); o.frequency.setValueAtTime(165, t); o.frequency.exponentialRampToValueAtTime(44, t + .1); v.gain.setValueAtTime(g, t); v.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(v); v.connect(R.dry); o.start(t); o.stop(t + .22); hit(t, 'highpass', 3200, .7, .09 * g, .02); };
+  const snare = (t, g = .5) => { if (!on(4)) return; hit(t, 'bandpass', 2100, .6, g, .16); sw(R.dry, t, 'triangle', 196, .1, g * .5, .001); }, hat = (t, g) => hit(t, 'highpass', 8200, .7, g, .035), crash = t => hit(t, 'highpass', 4600, .5, .26, 1.7);
+  const mel = (M, o, g) => { if (!on(0)) return; for (const [s, m, l] of M[b % 8]) { const t = t0 + s * Q, L = l * Q * .96, f = hz(m + o); for (const d of [-7, 7]) { const w = sw(R.lead, t, 'sawtooth', f, L, g, .012, d); if (l > 5) { w.detune.setValueAtTime(d, t + L * .35); for (let i = 1; i < 9; i++) w.detune.linearRampToValueAtTime(d + (i % 2 ? 16 : -16), t + L * (.35 + i * .07)); } } sw(R.lead, t, 'square', f / 2, L, g * .35, .012); } };
+  const pad = (ch, g) => { if (!on(1)) return; for (const x of ch.slice(1)) for (const d of [-9, 9]) sw(R.pad, t0, 'sawtooth', hz(ch[0] + 24 + x), BAR * 1.02, g, .12, d); };
+  const bells = (ch, g, up = 48) => { if (!on(1)) return; const o = [0, 2, 3, 2, 1, 2, 3, 2]; for (let i = 0; i < 8; i++) { const x = o[i] === 0 ? ch[1] : ch[o[i]], f = hz(ch[0] + up + x + (i === 4 ? 12 : 0)), t = t0 + i * 2 * Q; sw(R.lead, t, 'triangle', f, Q * 3.4, g, .003); sw(R.lead, t, 'sine', f * 2.01, Q * 1.6, g * .4, .002); } };
+  const bass = (ch, s, g = .15) => { if (!on(2)) return; for (const i of s) { sw(R.bass, t0 + i * Q, 'sawtooth', hz(ch[0]), Q * 1.7, g, .004); sw(R.bass, t0 + i * Q, 'sine', hz(ch[0]), Q * 1.8, g * .55, .004); } };
+  const riff = (ch, s, g = .4) => { if (!on(3)) return; for (const [i, l] of s) for (const x of [12, 19, 24]) sw(R.gtr, t0 + i * Q, 'sawtooth', hz(ch[0] + x), l * Q * .92, g, .003, x === 19 ? 5 : -4); };
+  const E8 = [0, 2, 4, 6, 8, 10, 12, 14], GAL = [[0, 2], [2, 1], [3, 1], [4, 2], [6, 1], [7, 1], [8, 2], [10, 1], [11, 1], [12, 2], [14, 2]], HOLD = [[0, 6], [6, 6], [12, 4]];
+  const roll = k => { for (let i = 0; i < 16; i += k > 1 ? 1 : 2) snare(t0 + i * Q, .12 + (i / 16 + k) * .1); };
+  const beat = (kd, sn, h = .1) => { kd.forEach(i => kick(t0 + i * Q)); sn.forEach(i => snare(t0 + i * Q)); for (let i = 0; i < 16; i += 2) hat(t0 + i * Q, i % 4 ? h : h * .6); };
+  const fill = () => { for (let i = 8; i < 16; i++) snare(t0 + i * Q, .25 + (i - 8) * .04); };
+  if (intro) {
+    const ch = CH[PA[b % 8]]; bells(ch, b < 8 ? .13 : .1); pad(ch, .016 + Math.min(b, 16) * .0012);
+    if (b >= 8) { bass(ch, b < 16 ? [0, 6, 12] : E8, .11); for (let i = 0; i < 16; i += 2) hat(t0 + i * Q, .05); }
+    if (b >= 12 && b < 24) for (const i of b < 16 ? [0] : [0, 4, 8, 12]) kick(t0 + i * Q, .36);
+    if (b >= 16 && b < 24) { riff(ch, HOLD, .22); if (b % 2) snare(t0 + 12 * Q, .35); }
+    if (b >= 24) { roll(b - 24); if (b === 26) hit(t0, 'bandpass', 2600, .5, .3, BAR * 1.97, true); }
+    return;
+  }
+  const last = b === LOOP - 1, K1 = [0, 6, 8, 14], K2 = [0, 2, 3, 4, 6, 8, 10, 11, 12, 14];
+  if (b % 8 === 0) { crash(t0); if (on(4) && (b === 0 || b === 56)) { sw(R.dry, t0, 'sine', 40, 1.2, .26, .004); } }
+  if (b < 32) { const ch = CH[PA[b % 8]]; riff(ch, GAL); bass(ch, E8); mel(MA, 0, b < 16 ? .115 : .1); if (b >= 16) { mel(MA, -12, .07); pad(ch, .03); bells(ch, .035); } beat(K1, [4, 12]); if (b % 8 === 7) fill(); }
+  else if (b < 48) { const ch = CH[PC[b % 8]]; pad(ch, .055); bells(ch, .085); bass(ch, b < 40 ? [0] : [0, 6, 12]); mel(MC, b < 40 ? 0 : 12, .08); if (b >= 40) riff(ch, [[0, 15]], .26); beat(b < 40 ? [0] : [0, 10], [8], .06); }
+  else if (b < 56) { const ch = CH[PB[b % 8]]; pad(ch, .045); bells(ch, .07); bass(ch, E8); riff(ch, HOLD, .3); if (b < 54) { for (const i of [0, 4, 8, 12]) kick(t0 + i * Q); } roll((b - 48) >> 1); if (b === 54) hit(t0, 'bandpass', 2600, .5, .3, BAR * 1.97, true); }
+  else { const ch = last ? CH.a : b === LOOP - 2 ? CH.g : CH[PB[b % 8]]; riff(ch, GAL); bass(ch, E8); pad(ch, .035); if (b < LOOP - 2) { mel(MB, 0, .115); if (b >= 72) mel(MB, -12, .07); bells(ch, .03); } beat(K2, [4, 12], .12); if (b % 8 === 7 || last) fill(); if (b === LOOP - 2) hit(t0, 'bandpass', 2600, .5, .28, BAR * 1.97, true); }
+}
+
+</script>
+<script type="text/plain" id="mod-audio" data-deps='{"./theme.js": "theme", "./song.js": "song", "./sfx.js": "sfx"}'>
 // Sound engine: recorded samples (js/sfx.js, CC0) for weapons, foley and creatures; synthesis for sci-fi and music
 import { Song, songPrep, songPlay } from './song.js';
+import { rig, playBar, BAR } from './theme.js';
 export const A = { ctx: null, vol: 0.7, loops: new Set() };
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -53751,8 +53803,8 @@ export const S = {
   music(kind, from = 0) {
     if (!A.ctx || A.rendering) return; if (A.mus && A.mus.kind === kind) return; S.musicStop();
     if (!kind) return;
-    if (kind === 'fusion') { // your own track if you chose one, the usual boss music if not
-      if (!Song.buf) { S.music('boss'); const M = A.mus; songPrep(A.ctx).then(b => { if (b && M && A.mus === M) S.music('fusion'); }); return; }
+    if (kind === 'fusion') { // your own track if you chose one, the theme written for this fight if not
+      if (!Song.buf) { S.music('theme'); const M = A.mus; songPrep(A.ctx).then(b => { if (b && M && A.mus === M) S.music('fusion'); }); return; }
       const c = A.ctx, bus = c.createGain(); bus.gain.value = .55; bus.connect(A.master); A.mus = { kind, bus, nodes: [songPlay(c, bus, from)], timers: [] }; return;
     }
     const c = A.ctx, bus = c.createGain(); bus.gain.setValueAtTime(0.0001, c.currentTime); bus.gain.exponentialRampToValueAtTime(.55, c.currentTime + 1.5); bus.connect(A.master);
@@ -53763,6 +53815,12 @@ export const S = {
       const st = { juke1: [420, [[220, 277, 330], [196, 247, 294], [175, 220, 262], [196, 247, 330]], 'triangle'], juke2: [240, [[165, 247, 330], [147, 220, 294], [131, 196, 262], [147, 220, 330]], 'sawtooth'], juke3: [300, [[262, 330, 392], [220, 262, 330], [175, 220, 262], [196, 247, 294]], 'square'] }[kind]; let n = 0;
       every(st[0], () => { const t = T(), ch = st[1][(n >> 3) % 4], o = c.createGain(); o.gain.value = .32; o.connect(bus); const s = n % 8; if (s % 4 === 0) tone(o, t, 'sine', 90, 44, .003, .9, .18); if (s % 4 === 2) noiseHit(o, t, 'highpass', 5200, .7, .002, .12, .05); if (s === 0) ch.forEach(f => tone(o, t, 'sine', f, f, .06, .16, st[0] / 1000 * 7)); if ([0, 2, 3, 5, 6].includes(s)) { const f = ch[(n * 5 + (n >> 2)) % 3] * (n % 3 ? 2 : 1); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; lp.connect(o); tone(lp, t, st[2], f, f, .008, .13, st[0] / 1000 * 1.4); } if (s % 2 === 0) tone(o, t, 'triangle', ch[0] / 2, ch[0] / 2, .01, .4, .28); n++; });
       return;
+    }
+    if (kind === 'theme') {
+      bus.gain.cancelScheduledValues(0); bus.gain.setValueAtTime(.55, c.currentTime); let n = 0, k = 0, next = c.currentTime + .12; M.rig = rig(c, bus);
+      const part = () => { playBar(c, M.rig, A.noise, n, next, k); if (++k > 4) { k = 0; n++; next += BAR; } };
+      for (let i = 0; i < 5; i++) part();
+      const tick = () => { if (next < c.currentTime && !k) next = c.currentTime + .1; if (next < c.currentTime + 2.6) part(); while (next < c.currentTime + .5) part(); }; every(70, tick); return;
     }
     if (kind === 'horror') {
       drone(43.6, 'sawtooth', 300, .32); drone(46.2, 'sawtooth', 260, .26); drone(1318, 'sine', 4000, .018); drone(1396, 'sine', 4000, .015);
@@ -62489,11 +62547,11 @@ $('shake').addEventListener('input', e => { camShake = +e.target.value; $('shake
 $('sens').addEventListener('input', e => { sens = +e.target.value; $('sensV').textContent = sens.toFixed(2); save(); });
 $('vol').addEventListener('input', e => { setVol(+e.target.value); save(); });
 // your own track for the fusion fight
-let songT = 0; const songUI = m => { $('songN').textContent = m || Song.name || '기본 보스 음악'; $('songTry').hidden = $('songDel').hidden = !Song.name; };
+let songT = 0; const songUI = m => { $('songN').textContent = m || Song.name || '게임 전용 곡'; $('songDel').hidden = !Song.name; $('songTry').textContent = Song.name ? '이음새 듣기' : '미리 듣기'; };
 const songHush = () => { clearTimeout(songT); if (songT) { songT = 0; S.music(null); if (!story.on) songFree(); } };
 $('songPick').onclick = () => { audioInit(); $('songF').click(); };
 $('songF').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; songHush(); songUI('읽는 중…'); try { await songSet(A.ctx, f); songUI(); } catch (er) { await songLoad(); songUI('이 파일은 쓸 수 없어요'); } if (!story.on) songFree(); };
-$('songTry').onclick = async () => { audioInit(); if (songT) { songHush(); return; } if (story.on) return; if (await songPrep(A.ctx)) { S.music('fusion', Math.max(0, Song.b - 6)); songT = setTimeout(songHush, 14000); } };
+$('songTry').onclick = async () => { audioInit(); if (songT) { songHush(); return; } if (story.on) return; if (!Song.name) { S.music('fusion'); songT = setTimeout(songHush, 164000); } else if (await songPrep(A.ctx)) { S.music('fusion', Math.max(0, Song.b - 6)); songT = setTimeout(songHush, 14000); } };
 $('songDel').onclick = async () => { songHush(); await songDel().catch(() => { }); songUI(); };
 songLoad().then(() => songUI());
 segPick('segSize', v => { game.size = +v; save(); renderModes(); });
@@ -64869,7 +64927,7 @@ requestAnimationFrame(frame);
 // tiny module loader: each inlined module becomes a blob URL; imports are rewritten to point at them
 (() => {
   const urls = {};
-  for (const name of ["three", "sfx", "song", "audio", "models", "guns", "levels", "mega", "annex", "tower", "facility", "school", "maps", "rot", "blocks", "crowd", "skins", "finishers", "shop", "arcade", "base", "gate", "power", "p2p", "cloud", "account", "story", "motion", "main"]) {
+  for (const name of ["three", "sfx", "song", "theme", "audio", "models", "guns", "levels", "mega", "annex", "tower", "facility", "school", "maps", "rot", "blocks", "crowd", "skins", "finishers", "shop", "arcade", "base", "gate", "power", "p2p", "cloud", "account", "story", "motion", "main"]) {
     const el = document.getElementById('mod-' + name), deps = JSON.parse(el.dataset.deps);
     let src = el.textContent;
     for (const [spec, dep] of Object.entries(deps)) src = src.split("'" + spec + "'").join("'" + urls[dep] + "'");

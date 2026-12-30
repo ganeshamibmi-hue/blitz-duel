@@ -3354,11 +3354,11 @@ $('shake').addEventListener('input', e => { camShake = +e.target.value; $('shake
 $('sens').addEventListener('input', e => { sens = +e.target.value; $('sensV').textContent = sens.toFixed(2); save(); });
 $('vol').addEventListener('input', e => { setVol(+e.target.value); save(); });
 // your own track for the fusion fight
-let songT = 0; const songUI = m => { $('songN').textContent = m || Song.name || '기본 보스 음악'; $('songTry').hidden = $('songDel').hidden = !Song.name; };
+let songT = 0; const songUI = m => { $('songN').textContent = m || Song.name || '게임 전용 곡'; $('songDel').hidden = !Song.name; $('songTry').textContent = Song.name ? '이음새 듣기' : '미리 듣기'; };
 const songHush = () => { clearTimeout(songT); if (songT) { songT = 0; S.music(null); if (!story.on) songFree(); } };
 $('songPick').onclick = () => { audioInit(); $('songF').click(); };
 $('songF').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; songHush(); songUI('읽는 중…'); try { await songSet(A.ctx, f); songUI(); } catch (er) { await songLoad(); songUI('이 파일은 쓸 수 없어요'); } if (!story.on) songFree(); };
-$('songTry').onclick = async () => { audioInit(); if (songT) { songHush(); return; } if (story.on) return; if (await songPrep(A.ctx)) { S.music('fusion', Math.max(0, Song.b - 6)); songT = setTimeout(songHush, 14000); } };
+$('songTry').onclick = async () => { audioInit(); if (songT) { songHush(); return; } if (story.on) return; if (!Song.name) { S.music('fusion'); songT = setTimeout(songHush, 164000); } else if (await songPrep(A.ctx)) { S.music('fusion', Math.max(0, Song.b - 6)); songT = setTimeout(songHush, 14000); } };
 $('songDel').onclick = async () => { songHush(); await songDel().catch(() => { }); songUI(); };
 songLoad().then(() => songUI());
 segPick('segSize', v => { game.size = +v; save(); renderModes(); });

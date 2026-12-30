@@ -1,5 +1,6 @@
 // Sound engine: recorded samples (js/sfx.js, CC0) for weapons, foley and creatures; synthesis for sci-fi and music
 import { Song, songPrep, songPlay } from './song.js';
+import { rig, playBar, BAR } from './theme.js';
 export const A = { ctx: null, vol: 0.7, loops: new Set() };
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -292,8 +293,8 @@ export const S = {
   music(kind, from = 0) {
     if (!A.ctx || A.rendering) return; if (A.mus && A.mus.kind === kind) return; S.musicStop();
     if (!kind) return;
-    if (kind === 'fusion') { // your own track if you chose one, the usual boss music if not
-      if (!Song.buf) { S.music('boss'); const M = A.mus; songPrep(A.ctx).then(b => { if (b && M && A.mus === M) S.music('fusion'); }); return; }
+    if (kind === 'fusion') { // your own track if you chose one, the theme written for this fight if not
+      if (!Song.buf) { S.music('theme'); const M = A.mus; songPrep(A.ctx).then(b => { if (b && M && A.mus === M) S.music('fusion'); }); return; }
       const c = A.ctx, bus = c.createGain(); bus.gain.value = .55; bus.connect(A.master); A.mus = { kind, bus, nodes: [songPlay(c, bus, from)], timers: [] }; return;
     }
     const c = A.ctx, bus = c.createGain(); bus.gain.setValueAtTime(0.0001, c.currentTime); bus.gain.exponentialRampToValueAtTime(.55, c.currentTime + 1.5); bus.connect(A.master);
@@ -304,6 +305,12 @@ export const S = {
       const st = { juke1: [420, [[220, 277, 330], [196, 247, 294], [175, 220, 262], [196, 247, 330]], 'triangle'], juke2: [240, [[165, 247, 330], [147, 220, 294], [131, 196, 262], [147, 220, 330]], 'sawtooth'], juke3: [300, [[262, 330, 392], [220, 262, 330], [175, 220, 262], [196, 247, 294]], 'square'] }[kind]; let n = 0;
       every(st[0], () => { const t = T(), ch = st[1][(n >> 3) % 4], o = c.createGain(); o.gain.value = .32; o.connect(bus); const s = n % 8; if (s % 4 === 0) tone(o, t, 'sine', 90, 44, .003, .9, .18); if (s % 4 === 2) noiseHit(o, t, 'highpass', 5200, .7, .002, .12, .05); if (s === 0) ch.forEach(f => tone(o, t, 'sine', f, f, .06, .16, st[0] / 1000 * 7)); if ([0, 2, 3, 5, 6].includes(s)) { const f = ch[(n * 5 + (n >> 2)) % 3] * (n % 3 ? 2 : 1); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; lp.connect(o); tone(lp, t, st[2], f, f, .008, .13, st[0] / 1000 * 1.4); } if (s % 2 === 0) tone(o, t, 'triangle', ch[0] / 2, ch[0] / 2, .01, .4, .28); n++; });
       return;
+    }
+    if (kind === 'theme') {
+      bus.gain.cancelScheduledValues(0); bus.gain.setValueAtTime(.55, c.currentTime); let n = 0, k = 0, next = c.currentTime + .12; M.rig = rig(c, bus);
+      const part = () => { playBar(c, M.rig, A.noise, n, next, k); if (++k > 4) { k = 0; n++; next += BAR; } };
+      for (let i = 0; i < 5; i++) part();
+      const tick = () => { if (next < c.currentTime && !k) next = c.currentTime + .1; if (next < c.currentTime + 2.6) part(); while (next < c.currentTime + .5) part(); }; every(70, tick); return;
     }
     if (kind === 'horror') {
       drone(43.6, 'sawtooth', 300, .32); drone(46.2, 'sawtooth', 260, .26); drone(1318, 'sine', 4000, .018); drone(1396, 'sine', 4000, .015);
