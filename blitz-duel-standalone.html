@@ -62828,15 +62828,18 @@ function spawnBoss(kind, at) {
   b.g.scale.setScalar(Z.scale); b.spdMul = 1; b.atk = 0; b.atkCd = 1; b.losT = 0; b.tagTxt = ''; b.stunT = 0; b.slowT = 0; b.ph = 'chase'; b.phT = 0; b.cyc = 0; b.coreHit = false; b.amb = 0; b.bangT = 0; b.noIce = kind === 'fusion'; if (kind === 'fusion') { b.phase = 1; b.trans = 0; b.fin = false; b.sink = 0; b.spT = 0; fuseBody(b, true); clearFinale(); }
   placeEnt(b, at, 0); b.g.visible = true; b.stageId = story.stage; story.boss = b; return b;
 }
+function doorPlan(i) {
+  // doors: everything behind this beat is open, everything ahead is shut (a few are locked again behind you)
+  const at = id => i - BI(id), O = (id, from = 0) => at(id) >= from ? 'o' : 'c';
+  return { A: i >= 1 ? 's' : 'c', C: O('c', 1), B: O('coach'), stairA: at('coach') <= 0 ? 'o' : 'c', bc: O('bc'), aud: at('aud') > 0 ? 'o' : at('aud') === 0 ? 's' : 'c', back: O('aud', 1), stairB: at('aud') > 0 ? 'c' : 'o', lib: at('lib') === 0 ? 'o' : 'c', stairC: O('food', 1), lab: O('lab'), roof: 'c', bridge: at('bridge') >= 0 && at('fire') <= 0 ? 'o' : 'c', annex: at('annex') >= 0 ? 'o' : 'c', pool: at('pool') >= 0 ? 'o' : 'c', med: at('med') >= 0 ? 'o' : 'c' };
+}
 function startStage(i, first) {
   const si = storyInfo(), st = BEATS[i], G = si.G;
   story.FF = null; story.ffT = 0;
   story.stage = i; story.phase = 'intro'; story.t = 0; story.kills = 0; story.spawned = 0; story.spawnT = 1.5; story.prog = 0; story.brutes = 0; story.failT = 0;
   story.cut = null; $('cutBars').classList.remove('on'); $('hud').style.opacity = '';
   for (const z of story.pool) parkZombie(z); for (const s of story.students) { s.grab = null; s.tagTxt = ''; } story.grab = null; while (chunks.length) dropOne(0); for (const k in story.bosses) parkZombie(story.bosses[k]); story.boss = null; clearAcid(); clearFinale(); story.ride = null; clearActors(); story.worker = null;
-  // doors: everything behind this beat is open, everything ahead is shut (a few are locked again behind you)
-  const at = id => i - BI(id), O = (id, from = 0) => at(id) >= from ? 'o' : 'c';
-  const want = { A: i >= 1 ? 's' : 'c', C: O('c', 1), B: O('coach'), stairA: at('coach') <= 0 ? 'o' : 'c', bc: O('bc'), aud: at('aud') > 0 ? 'o' : at('aud') === 0 ? 's' : 'c', back: O('aud', 1), stairB: at('aud') > 0 ? 'c' : 'o', lib: at('lib') === 0 ? 'o' : 'c', stairC: O('food', 1), lab: O('lab'), roof: 'c', bridge: at('bridge') >= 0 && at('fire') <= 0 ? 'o' : 'c', annex: at('annex') >= 0 ? 'o' : 'c', pool: at('pool') >= 0 ? 'o' : 'c', med: at('med') >= 0 ? 'o' : 'c' };
+  const want = doorPlan(i);
   for (const k in G) { const g = G[k], w = want[k]; g.close(); if (w === 'o') { g.open(); g.k = 1; g.snap(); } else if (w === 's') g.smash(); }
   for (const it of story.items) { it.got = i > BI(it.beat); it.g.visible = !it.got; }
   if (si.heli) si.heli.g.visible = false;
@@ -63078,6 +63081,14 @@ function softField(srcs, shut) {
     left -= q.length; q.length = 0;
   }
   if (shut) for (const k of shut) if (out[k] < 0) out[k] = 32767; return out;
+}
+// someone up on a desk or a crate: the way to them ends on the floor beside it, on their side of any wall
+const _ot = new V3(), _od = new V3();
+function offTable(p) {
+  const G = storyInfo().grid || mapInfo.grid, X = Math.floor(p.x), Z = Math.floor(p.z), at = (x, z) => x < G.X0 || z < G.Z0 || x >= G.X0 + G.NX || z >= G.Z0 + G.NZ ? 0 : G.cell[x - G.X0 + (z - G.Z0) * G.NX]; if (at(X, Z) === 1) return p;
+  let best = null, any = null, bd = 1e9, ad = 1e9; _ot.set(p.x, p.y + 1.2, p.z);
+  for (let dz = -6; dz <= 6; dz++) for (let dx = -6; dx <= 6; dx++) { if (at(X + dx, Z + dz) !== 1) continue; const x = X + dx + .5, z = Z + dz + .5, d = Math.hypot(x - p.x, z - p.z); if (d < ad) { ad = d; any = [x, z]; } if (d >= bd || d < .01 || rayMap(_ot, _od.set((x - p.x) / d, 0, (z - p.z) / d), d)) continue; bd = d; best = [x, z]; }
+  const c = best || any; return c ? new V3(c[0], p.y, c[1]) : p;
 }
 function bfs(srcs, shut) {
   const G = storyInfo().grid || mapInfo.grid, n = G.NX * G.NZ;
@@ -63748,7 +63759,7 @@ function storyTick(dt) {
   story.t += dt;
   // flow fields: zombies chase everyone, students (and the coach) follow the player
   story.ffT -= dt;
-  if (story.ffT <= 0) { story.ffT = .35; const shut = shutCells(FY[BEATS[story.stage].f]); story.FF = { z: softField([player.alive ? player.pos : null, ...story.students.filter(s => s.alive).map(s => s.pos)].filter(Boolean), shut), p: bfs([player.pos], shut) }; }
+  if (story.ffT <= 0) { story.ffT = .35; const shut = shutCells(FY[BEATS[story.stage].f]); const me = offTable(player.pos); story.FF = { z: softField([player.alive ? me : null, ...story.students.filter(s => s.alive).map(s => offTable(s.pos))].filter(Boolean), shut), p: bfs([me], shut) }; }
   if (isRun(st)) for (const s of story.students) s.prot = .3;
   darkTick(dt); chunkTick(dt); if (story.rageT > 0) story.rageT -= dt; if (FIRE) fireTick(st, dt, story.phase !== 'fight' && story.phase !== 'intro');
   // health regen + infection
@@ -63895,6 +63906,7 @@ function startStageKeep(i) {
   for (const z of story.pool) if (z.alive && (Math.abs(z.pos.y - player.pos.y) > 2.5 || Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) > 45)) parkZombie(z);
   for (const s of story.students) if (!s.alive && !s.gone) { story.lost.add(s.idx); sendAway(s); }
   for (const w of kit) if (w.type === 'util') w.ammo = w.mag;
+  { const G = storyInfo().G, want = doorPlan(i); for (const k in G) if (want[k] === 'o' && !G[k].isOpen) { G[k].open(); S.door(G[k].c, true); } } // playing on or starting here: the same doors are open
   updateAmmoUI(true);
   beginBeat(false);
   gatherStudents(false);
