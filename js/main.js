@@ -3,7 +3,7 @@ import { createBase } from './base.js';
 import { createGates } from './gate.js';
 import { createPower } from './power.js';
 import { A, SMP, bakeSounds, audioInit, setVol, S, updateListener, stopLoops, audioTick } from './audio.js';
-import { buildBlocks, preblock } from './blocks.js';
+import { buildBlocks, preblock, bodyParts } from './blocks.js';
 import { createCrowd } from './crowd.js';
 import { move, leg, pelvis, swingArm, fall } from './motion.js';
 import { M, TX, placeSeg, mergeStatic, fuse, OUTFITS, rocketModel, thrownModel, arrowModel } from './models.js';
@@ -1671,7 +1671,7 @@ function animateBotBody(b, dt) {
   move(b, dt, { now, armed: gun, aiming: gun && b.see && !b.sprinting, calm: !b.zombie && !b.see && !b.avatar && !b.dummy && !b.net });
   b.hitFlash -= dt; // students stay their own colour (only during the coach's chase do they shimmer)
   const calm = b.student && !(BEATS[story.stage] && BEATS[story.stage].type === 'chase' && story.phase === 'fight');
-  const e = calm || b.avatar ? 0 : b.hitFlash > 0 ? .3 : b.prot > 0 ? .12 + Math.sin(now * 20) * .07 : 0; if (b._em !== e) { b._em = e; b.mats[0].emissive.setScalar(e); }
+  const e = calm || b.avatar ? 0 : b.hitFlash > 0 ? (b.zk ? .05 : .3) : b.prot > 0 ? .12 + Math.sin(now * 20) * .07 : 0; if (b._em !== e) { b._em = e; b.mats[0].emissive.setScalar(e); }
   attachTop(b);
   const cd = b.g.position.distanceToSquared(camera.position); b.setLod(cd > 900 ? 2 : cd > 150 ? 1 : 0);
   b.fireFlash -= dt; b.mf.visible = b.fireFlash > 0 && b.alive;
@@ -3549,7 +3549,7 @@ function frame(t) {
 }
 function hideVM() { vmRoot.visible = false; placeFPArm(ARM.R, FSH_R, FPOLE_R, false); placeFPArm(ARM.L, FSH_L, FPOLE_L, false); mf.visible = false; }
 function orbitCam(dt) {
-  now += dt; maps.tick(now);
+  now += dt; { const o = mapInfo && mapInfo.story && mapInfo.story.out; if (o) { const c = camera.position; o.visible = c.y > 19.5 || c.y > 16.5 && c.z > 62 || c.y > 7 && c.y < 13.4 && c.x > -92 && c.x < 6 && c.z > 2 && c.z < 54 && (c.z < 13 || c.z > 43 || c.x > -48 && c.x < -34) || !!(window.__bd && __bd.dev.shotCam); } } maps.tick(now);
   const a = now * .08; camera.position.set(Math.sin(a) * 30, 12, Math.cos(a) * 30); camera.lookAt(0, 1, 0);
   if (camera.fov !== BASE_FOV) { camera.fov = BASE_FOV; camera.updateProjectionMatrix(); }
   hideVM(); updateParts(dt); updateSprites(dt); updateTracers(dt);
@@ -3560,7 +3560,7 @@ function step(dt) {
   if (game.state === 'loadout') { game.t -= dt; const s = Math.max(0, Math.ceil(game.t)); $('bTimer').textContent = s; orbitCam(dt); if (game.t <= 0) readyUp(true); return; }
   if (game.state === 'end' || game.state === 'boot') { orbitCam(dt); return; }
   if (game.paused) return;
-  now += dt; maps.tick(now);
+  now += dt; { const o = mapInfo && mapInfo.story && mapInfo.story.out; if (o) { const c = camera.position; o.visible = c.y > 19.5 || c.y > 16.5 && c.z > 62 || c.y > 7 && c.y < 13.4 && c.x > -92 && c.x < 6 && c.z > 2 && c.z < 54 && (c.z < 13 || c.z > 43 || c.x > -48 && c.x < -34) || !!(window.__bd && __bd.dev.shotCam); } } maps.tick(now);
   if (MATCH.has(game.state)) updateGame(dt);
   if (game.state === 'loadout' || game.state === 'end') return;
   updatePlayer(dt);
@@ -3611,7 +3611,7 @@ const ZK = {
   walker: { name: '좀비', hp: 150, spd: 4.7, dmg: 13, inf: 9, reach: 1.55, cd: 1.15, scale: 1 },
   runner: { name: '속도형 변이', hp: 95, spd: 7.4, dmg: 10, inf: 9, reach: 1.45, cd: .9, scale: .93 },
   brute: { name: '체력형 변이', hp: 850, spd: 3.9, dmg: 30, inf: 9, reach: 2.05, cd: 1.6, scale: 1.38 },
-  coach: { name: '김 선생', hp: 1e6, spd: 13.2, dmg: 28, inf: 9, reach: 1.8, cd: 1.1, scale: 1.06 },
+  coach: { name: '김 선생', hp: 1e6, spd: 13.2, dmg: 20, inf: 9, reach: 1.8, cd: 1.1, scale: 1.06 },
   pe: { name: '체육선생님', hp: 4600, spd: 3.9, dmg: 36, inf: 9, reach: 2.5, cd: 1.6, scale: 1.6 },
   screamer: { name: '비명형 변이', hp: 330, spd: 3.5, dmg: 10, inf: 9, reach: 1.5, cd: 1.3, scale: 1.1 },
   bomber: { name: '폭발형 변이', hp: 170, spd: 5.9, dmg: 10, inf: 9, reach: 1.5, cd: 1.3, scale: 1.14 },
@@ -3812,57 +3812,54 @@ function enterStory() {
 }
 // the fusion: a hulking body with more bodies grown into it, and a glowing core behind a cage of ribs
 function buildFusion(b) {
-  const root = new THREE.Group(); b.g.add(root); b.fx = { root }; const G = b.G, bone = new THREE.MeshStandardMaterial({ color: 0xb8a67c, roughness: .55 });
-  // more arms, torn from the others, still grabbing
-  const arms = []; for (const [x, y, z, rz, rx, L] of [[.42, 1.42, .06, -.9, -.9, 'R'], [-.42, 1.34, .02, .9, -.8, 'L'], [.4, .92, .02, -1.7, -1.1, 'R'], [-.42, .9, .06, 1.7, -1, 'L'], [.12, 1.5, .28, -.2, .9, 'R']]) {
-    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rx, 0, rz); const f = new THREE.Group(); f.position.y = .28; f.rotation.x = -.7;
-    const up = new THREE.Mesh(G['up' + L], b.mat), fo = new THREE.Mesh(G['fo' + L], b.mat), h = new THREE.Mesh(G['hand' + L], b.mat); up.scale.set(.6, .28, .6); fo.scale.set(.6, .28, .6); h.position.y = .28; h.rotation.x = Math.PI / 2; h.scale.setScalar(.6); f.add(fo, h); g.add(up, f); for (const m of [up, fo, h]) m.castShadow = true; root.add(g); arms.push({ g, f, rx });
-  }
+  const root = new THREE.Group(); b.g.add(root); b.fx = { root }; 
+  const arms = b.fx.arms = [];
   // the heart, in a cavity behind a cage of ribs that swings open while it rests
   const coreM = new THREE.MeshStandardMaterial({ color: 0x8a1410, emissive: 0xff2a10, emissiveIntensity: 1.2, roughness: .22 }), hg = new THREE.BoxGeometry(.2, .22, .16);
   const core = new THREE.Mesh(hg, coreM); core.position.set(0, 1.12, -.25); root.add(core); core.rotation.z = .3;
   for (const [x, y, r] of [[.03, .14, .03], [-.05, .13, .022], [.07, .09, .018]]) { const t = new THREE.Mesh(new THREE.BoxGeometry(r * 2, .1, r * 2), coreM); t.position.set(x, y, 0); t.rotation.z = -x * 6; core.add(t); }
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.dot, color: 0xff4020, transparent: true, opacity: .6, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.setScalar(.8); core.add(glow);
-  const FM = fusionMats(); bone.dispose && bone.dispose();
-  const ribs = []; for (let i = 0; i < 8; i++) { const side = i < 4 ? 1 : -1, g = new THREE.Group(); g.position.set(side * .2, 1.0 + (i % 4) * .085, -.2); for (const [w, d, x, z] of [[.035, .2, 0, -.06], [.17, .035, -side * .075, -.15]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(w, .035, d), i % 4 === 1 ? FM.gold : FM.ivory); r.position.set(x, 0, z); r.castShadow = true; g.add(r); } root.add(g); ribs.push({ g, side }); }
+  const FM = fusionMats();
+  const ribs = []; for (let i = 0; i < 8; i++) { const side = i < 4 ? 1 : -1, g = new THREE.Group(); g.position.set(side * .2, 1.0 + (i % 4) * .085, -.2); for (const [w, d, x, z] of [[.035, .2, 0, -.06], [.17, .035, -side * .075, -.15]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(w, .035, d), FM.ivory); r.position.set(x, 0, z); r.castShadow = true; g.add(r); } root.add(g); ribs.push({ g, side }); }
   for (const l of b.legs) l.scale.set(1.2, 1, 1.25); b.head.scale.setScalar(1.15);
   Object.assign(b.fx, { core, coreM, glow, ribs, arms, blob: b.mass }); regalia(b, root, FM);
 }
-// what makes it wrong to look at: polished black plates and gold on rotten meat, eyes that all follow you, a face that opens too far, and a crown that nothing holds up
+// what it is made of: the infected it swallowed. Their heads still snap, their arms still grab, tentacles feel around by themselves
 let FMATS = null;
-function fusionMats() {
-  return FMATS || (FMATS = { obs: new THREE.MeshPhysicalMaterial({ color: 0x0b0710, roughness: .1, metalness: .35, clearcoat: 1, clearcoatRoughness: .06, envMapIntensity: 2.2 }), gold: new THREE.MeshStandardMaterial({ color: 0xf0b54a, roughness: .2, metalness: 1, envMapIntensity: 2.2, emissive: 0x8a5a14, emissiveIntensity: .75 }), ivory: new THREE.MeshPhysicalMaterial({ color: 0xeadfc4, roughness: .22, clearcoat: 1, emissive: 0x2a2418, emissiveIntensity: .5 }), seam: new THREE.MeshBasicMaterial({ color: 0xff2030 }), wet: new THREE.MeshPhysicalMaterial({ color: 0x5a0a12, roughness: .12, clearcoat: 1, emissive: 0x2a0004 }), eye: new THREE.MeshPhysicalMaterial({ color: 0xf4ead2, roughness: .06, clearcoat: 1, emissive: 0x6a5a40, emissiveIntensity: .5 }), iris: new THREE.MeshBasicMaterial({ color: 0xff2a18 }), pupil: new THREE.MeshBasicMaterial({ color: 0x050204 }) });
-}
+function fusionMats() { return FMATS || (FMATS = { ivory: new THREE.MeshStandardMaterial({ color: 0xd8caa0, roughness: .5 }), wet: new THREE.MeshStandardMaterial({ color: 0x5a1214, roughness: .25, emissive: 0x1c0204 }), dark: new THREE.MeshBasicMaterial({ color: 0x080405 }), meat: new THREE.MeshStandardMaterial({ color: 0x5c6a40, roughness: .6 }), lime: new THREE.MeshBasicMaterial({ color: 0xb4ff3c }) }); }
+const TENT = [ // x, y, z, turn round the body, lift, length of a joint, width
+  [.42, 1.4, .22, -1.9, .75, .21, .2], [-.42, 1.4, .22, 1.9, .75, .21, .2], [.3, 1.55, .3, -2.6, 1.05, .22, .19], [-.3, 1.55, .3, 2.6, 1.05, .22, .19],
+  [.46, .98, .14, -1.45, .2, .17, .17], [-.46, .98, .14, 1.45, .2, .17, .17], [.24, .74, -.12, -.5, -.35, .12, .13], [-.24, .74, -.12, .5, -.35, .12, .13], [0, 1.2, .46, 3.14, .5, .2, .22]], TN = 9;
+const _nP = new V3(), _nQ = new THREE.Quaternion(), _nE = new THREE.Euler(0, 0, 0, 'YXZ'), _nS = new V3(), _nM = new THREE.Matrix4(), _nD = new V3(), _nR = new THREE.Quaternion();
 function regalia(b, root, F) {
   const box = (p, w, h, d, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); p.add(o); return o; }, grp = (p, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
-  b.mat.roughness = .3; b.mat.envMapIntensity = 1.5;
-  // plates: black glass slabs over the shoulders, back and hips, each cracked with a red seam and rimmed in gold
-  const plates = grp(root, 0, 0, 0);
-  for (const s of [-1, 1]) { [[.5, 1.5, .08, .34, .1, .4, .5], [.56, 1.34, .1, .28, .08, .34, .85], [.47, .74, .08, .1, .3, .32, -.25]].forEach(([x, y, z, w, h, d, rz]) => { box(plates, w, h, d, F.obs, s * x, y, z, 0, 0, -s * rz); box(plates, w * .9, .018, .02, F.gold, s * x, y + h * .32, z - d / 2 - .004, 0, 0, -s * rz); box(plates, w * .5, .012, d + .02, F.seam, s * x, y - h * .1, z, 0, 0, -s * (rz + .12)); }); }
-  for (let i = 0; i < 6; i++) { const y = .78 + i * .16, k = 1 + Math.sin(i / 5 * Math.PI) * .9; box(plates, .11, .1, .2 * k, F.obs, 0, y, .4 + .06 * k, -.5); box(plates, .05, .06, .17 * k, F.gold, 0, y + .03, .46 + .15 * k, -.75); } // spine
-  mergeStatic(plates);
-  // four long jointed limbs out of the back, tips like blades; they feel around by themselves
-  const legs = [[.3, 1.42, .34, -.85, .55], [-.3, 1.42, .34, .85, .55], [.32, 1.02, .36, -1.5, .25], [-.32, 1.02, .36, 1.5, .25]].map(([x, y, z, rz, ry], i) => { const a = grp(root, x, y, z), k = i < 2 ? 1 : .8; a.rotation.set(-.15, ry * Math.sign(-rz) * -1, rz); box(a, .1, .62 * k, .11, F.obs, 0, .31 * k, 0); box(a, .115, .05, .125, F.gold, 0, .56 * k, 0); box(a, .02, .5 * k, .12, F.seam, 0, .3 * k, 0); const f = grp(a, 0, .62 * k, 0); box(f, .13, .13, .13, F.wet, 0, 0, 0, .7, .7, 0); box(f, .07, .5 * k, .085, F.obs, 0, .27 * k, 0); const t = new THREE.Mesh(new THREE.ConeGeometry(.055, .46 * k, 4), F.ivory); t.position.y = .72 * k; f.add(t); box(f, .09, .03, .1, F.gold, 0, .5 * k, 0); mergeStatic(f); a.children.forEach(c => { c.castShadow = true; }); return { a, f, rz, i, s: Math.sign(-rz) }; });
-  // eyes: set all over it, blinking out of step, every one of them on you
-  const eyes = [[.36, 1.5, -.2, .13], [-.27, 1.55, -.18, .1], [.5, 1.14, -.2, .11], [-.51, 1.06, -.19, .14], [.3, .86, -.24, .09], [-.02, .84, -.24, .12], [-.36, 1.38, -.32, .07], [.17, 1.44, -.22, .08], [.56, .92, -.05, .1], [-.55, 1.32, .02, .1], [.1, .66, -.2, .07], [-.3, .66, -.2, .08]].map(([x, y, z, r], i) => { const g = grp(root, x, y, z); box(g, r * 1.35, r * 1.2, r * .7, F.wet, 0, 0, r * .22); const o = grp(g, 0, 0, 0); box(o, r, r, r * .8, F.eye, 0, 0, 0); const p = grp(g, 0, 0, -r * .42); box(p, r * .5, r * .5, .008, F.iris, 0, 0, 0); box(p, r * .12, r * .46, .012, F.pupil, 0, 0, -.001); return { g, o, p, r, ph: i * 2.7, bl: 0 }; });
-  // the head: horned crown, and a jaw that drops to the chest with a second row of teeth and a tongue
-  const h = grp(b.head, 0, 0, 0); for (const s of [-1, 1]) { box(h, .07, .26, .07, F.obs, s * .15, .27, .02, 0, 0, -s * .5); box(h, .055, .24, .055, F.obs, s * .26, .44, .02, 0, 0, -s * .1); box(h, .035, .16, .035, F.gold, s * .25, .62, .02, 0, 0, s * .35); box(h, .05, .17, .05, F.obs, s * .3, .36, .04, .3, 0, -s * 1.1); box(h, .084, .03, .084, F.gold, s * .11, .19, .02, 0, 0, -s * .5); } for (const q of [-1, 1]) { box(h, .15, .25, .05, F.obs, q * .092, .11, -.172, 0, q * -.28, q * .06); box(h, .016, .27, .06, F.gold, q * .016, .11, -.186, 0, 0, q * .03); box(h, .05, .3, .3, F.obs, q * .165, .06, .02, 0, 0, q * .05); box(h, .105, .018, .02, F.seam, q * .09, .1, -.2, 0, q * -.28, q * .42); box(h, .075, .014, .02, F.seam, q * .098, .155, -.196, 0, q * -.28, q * .5); box(h, .05, .012, .02, F.seam, q * .1, .045, -.198, 0, q * -.28, q * .3); box(h, .03, .13, .03, F.gold, q * .08, .27, -.1, -.35, 0, -q * .25); } box(h, .012, .22, .02, F.seam, 0, .12, -.19); box(h, .34, .05, .3, F.obs, 0, .21, .01); mergeStatic(h);
-  const jaw = grp(b.head, 0, -.1, .06); for (const q of [-1, 1]) { box(jaw, .05, .1, .3, F.obs, q * .15, -.05, -.12, 0, q * .12, 0); box(jaw, .022, .02, .26, F.gold, q * .172, -.02, -.12, 0, q * .12, 0); } box(jaw, .27, .07, .26, F.wet, 0, -.06, -.13); box(jaw, .3, .07, .1, F.obs, 0, -.1, -.24); box(jaw, .08, .1, .05, F.gold, 0, -.13, -.28); for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) { const t = new THREE.Mesh(new THREE.ConeGeometry(.017, .085 + (i % 2) * .035, 4), F.ivory); t.position.set((i - 2.5) * .044, .005, -.235 + r * .07); jaw.add(t); } mergeStatic(jaw);
-  const maw = grp(b.head, 0, -.1, -.13); box(maw, .23, .1, .05, F.pupil, 0, 0, .02); for (let i = 0; i < 6; i++) { const t = new THREE.Mesh(new THREE.ConeGeometry(.02, .15 - (i % 2) * .05, 4), F.ivory); t.rotation.x = Math.PI; t.position.set((i - 2.5) * .046, .03, -.06); maw.add(t); } mergeStatic(maw);
+  const tent = new THREE.InstancedMesh(b.G.tent, b.mat, TENT.length * TN); tent.frustumCulled = false; tent.castShadow = true; root.add(tent);
+  // heads of the others, each on a stump of neck
+  const heads = [[.47, 1.62, .02, -.45, .15, .95, 0], [-.46, 1.58, -.02, .5, -.2, .9, 3], [.36, 1.3, -.34, -.3, .3, .8, 4], [-.3, 1.36, -.36, .25, -.35, .78, 6], [.5, .96, -.16, -.8, .5, .72, 1], [-.52, 1.06, -.12, .8, -.4, .76, 7], [.1, .78, -.34, .1, 2.7, .7, 2], [.16, 1.56, .44, 3, .2, .85, 5]].map(([x, y, z, ry, rz, k, kind], i) => {
+    const P = bodyParts(bodySpec(ZHUMAN[kind])), g = grp(root, x, y, z); g.rotation.set(-.1, ry, rz); g.scale.setScalar(k); const nk = new THREE.Mesh(b.G.neck, b.mat); nk.position.set(0, -.16, .05); g.add(nk); const h = grp(g, 0, 0, 0), m = new THREE.Mesh(P[8], b.mat); m.castShadow = true; h.add(m);
+    const jaw = new THREE.Mesh(b.G.jaw, b.mat); jaw.position.set(0, -.12, -.02); h.add(jaw); return { g, h, jaw, ry, rz, ph: i * 1.9, t: 0 }; });
+  // the arms of the others: sleeves, bare skin, whatever they came with
+  for (const [x, y, z, rz, rx, kind, k] of [[.5, 1.5, .1, -.7, .5, 1, 1], [-.5, 1.46, .1, .7, .6, 3, 1], [.5, 1.2, .16, -1.5, -.4, 4, .9], [-.5, 1.18, .16, 1.5, -.3, 6, .9], [.3, .86, -.26, -.8, -1.6, 0, .8], [-.34, .9, -.24, .8, -1.5, 5, .8], [.16, 1.62, .3, -.25, .9, 2, 1], [-.14, 1.6, .32, .3, 1.1, 7, 1]]) {
+    const P = bodyParts(bodySpec(ZHUMAN[kind])), L = x < 0 ? 12 : 9, g = grp(root, x, y, z); g.rotation.set(rx, 0, rz); const f = grp(g, 0, .33 * k, 0), up = new THREE.Mesh(P[L], b.mat), fo = new THREE.Mesh(P[L + 1], b.mat), h = new THREE.Mesh(P[L + 2], b.mat); up.scale.set(.85 * k, .33 * k, .85 * k); fo.scale.set(.85 * k, .33 * k, .85 * k); h.position.y = .34 * k; h.rotation.x = Math.PI / 2; h.scale.setScalar(.95 * k); f.add(fo, h); g.add(up); for (const m of [up, fo]) m.castShadow = true; b.fx.arms.push({ g, f, rx }); }
+  // its own face: a jaw that opens too far, teeth, a tongue
+  const jaw = grp(b.head, 0, -.1, .04); box(jaw, .27, .08, .27, F.meat, 0, -.06, -.12); box(jaw, .22, .04, .22, F.wet, 0, -.02, -.12); for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) box(jaw, .026, .06 + (i % 2) * .035, .026, F.ivory, (i - 2.5) * .042, .02, -.235 + r * .08); mergeStatic(jaw);
+  const maw = grp(b.head, 0, -.1, -.12); box(maw, .22, .1, .05, F.dark, 0, 0, .02); for (let i = 0; i < 6; i++) box(maw, .028, .09 - (i % 2) * .035, .028, F.ivory, (i - 2.5) * .044, .035, -.045); mergeStatic(maw);
   const tongue = []; { let p = grp(b.head, 0, -.13, -.12); for (let i = 0; i < 6; i++) { box(p, .075 - i * .009, .03, .1, F.wet, 0, 0, -.045); tongue.push(p); if (i < 5) p = grp(p, 0, 0, -.088); } }
-  // a broken ring of gold and glass turning behind it, eyes set into the gaps
-  const halo = grp(root, 0, 1.62, .5), ring = grp(halo, 0, 0, 0), ring2 = grp(halo, 0, 0, .06); for (let i = 0; i < 18; i++) { if (i % 6 === 5) continue; const a = i / 18 * Math.PI * 2; box(ring, .17, .055, .05, i % 3 ? F.gold : F.obs, Math.cos(a) * .62, Math.sin(a) * .62, 0, 0, 0, a + Math.PI / 2); if (i % 3 === 0) box(ring, .035, .22, .035, F.gold, Math.cos(a) * .76, Math.sin(a) * .76, 0, 0, 0, a - Math.PI / 2); } for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; box(ring2, .06, .06 + (i % 2) * .1, .03, i % 2 ? F.obs : F.seam, Math.cos(a) * .47, Math.sin(a) * .47, 0, 0, 0, a - Math.PI / 2); } mergeStatic(ring); mergeStatic(ring2);
-  const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.dot, color: 0xff1830, transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false })); aura.scale.setScalar(2.6); aura.position.set(0, 1.5, .55); root.add(aura);
-  Object.assign(b.fx, { legs2: legs, eyes, jaw, tongue, ring, ring2, halo, aura }); root.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
+  // light the rot gives off: a haze behind it and lamps of slime in the meat
+  const sp = (x, y, z, k, o) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.dot, color: 0x9dff2e, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false })); m.scale.setScalar(k); m.position.set(x, y, z); root.add(m); return m; };
+  const slime = grp(root, 0, 0, 0), aura = sp(0, 1.35, .5, 3, .3), lamps = [[.44, 1.42, -.24], [-.46, 1.24, -.22], [.34, .82, -.3], [-.2, 1.62, -.2], [.1, 1.5, .55]].map(([x, y, z]) => { for (let i = 0; i < 4; i++) box(slime, .07, .07, .07, F.lime, x + (i % 2 - .5) * .09, y + ((i >> 1) - .5) * .09, z + .03 * (i % 3), i, i * 2, 0); return sp(x, y, z - .05, .55, .6); });
+  mergeStatic(slime); Object.assign(b.fx, { tent, heads, jaw, tongue, aura, lamps }); root.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
 }
-const _eyeT = new V3();
 function regaliaAnim(b, k, dt) {
-  const f = b.fx, t = now, rage = (b.phase || 1) - 1, open = f.open = damp(f.open || 0, b.atk > 0 || k > .3 || b.trans > 0 ? 1 : .22 + .16 * Math.sin(t * 1.3) + (Math.sin(t * 9) > .93 ? .3 : 0), 9, dt), cam = story.cut ? camera.position : player.pos;
+  const f = b.fx, t = now + b.seed * 3, rage = (b.phase || 1) - 1, open = f.open = damp(f.open || 0, b.atk > 0 || k > .3 || b.trans > 0 ? 1 : .22 + .16 * Math.sin(t * 1.3) + (Math.sin(t * 9) > .93 ? .3 : 0), 9, dt);
   f.jaw.rotation.x = open * .95; f.jaw.position.y = -.1 - open * .07; f.tongue.forEach((g, i) => { g.rotation.x = i ? -.28 * open + Math.sin(t * 5 - i * .9) * .22 : -.25 - open * .3; g.rotation.y = Math.sin(t * 3.1 - i * .8) * .16; }); f.tongue[0].scale.z = .5 + open * .9;
-  f.ring.rotation.z = t * (.35 + rage * .5); f.ring2.rotation.z = -t * (.6 + rage * .8); f.halo.rotation.x = Math.sin(t * .8) * .1; f.halo.position.y = 1.62 + Math.sin(t * 1.1) * .03; f.halo.scale.setScalar(1 + rage * .12 + k * .1); f.aura.material.opacity = .2 + rage * .1 + Math.sin(t * 4) * .05;
-  for (const l of f.legs2) { const w = t * (1.7 + rage * .6) + l.i * 1.9, st = Math.max(0, Math.sin(w * 2)) ** 6; l.a.rotation.z = l.rz + l.s * (Math.sin(w) * .16 - open * .2); l.a.rotation.x = -.2 + Math.sin(w * .7) * .22 - st * .3; l.f.rotation.z = -l.s * (1.25 + Math.sin(w * 1.3) * .22 - st * .5); l.f.rotation.x = -.5 + Math.cos(w) * .2 - open * .35; }
-  _eyeT.set(cam.x, cam.y + 1.4, cam.z); b.g.worldToLocal(_eyeT);
-  for (const e of f.eyes) { const dx = _eyeT.x - e.g.position.x, dy = _eyeT.y - e.g.position.y, L = Math.hypot(dx, dy, _eyeT.z) || 1, j = Math.sin(t * 23 + e.ph) > .97 ? .08 : 0; e.p.position.x = damp(e.p.position.x, clamp(dx / L * .42 + j, -.24, .24) * e.r, 14, dt); e.p.position.y = damp(e.p.position.y, clamp(dy / L * .42, -.24, .24) * e.r, 14, dt); const c = (t * .7 + e.ph) % 3.1, bl = c < .14 ? Math.abs(c - .07) / .07 : 1; e.o.scale.y = e.p.scale.y = Math.max(.06, bl); const s = 1 + k * .3 + Math.sin(t * 6 + e.ph) * .04; e.g.scale.set(s, s, 1); }
+  for (const h of f.heads) { const w = t * 1.7 + h.ph, bite = Math.max(0, Math.sin(w * 2.3 + Math.sin(w) * 2)); h.h.rotation.set(Math.sin(w) * .18 + open * .15, Math.sin(w * .63) * .4, Math.sin(w * 1.21) * .2); h.jaw.rotation.x = .1 + bite * (.45 + open * .3); }
+  const T = f.tent, sp = 1.5 + rage * .5, whip = open * .5; // the tentacles: each joint lags the one before it, so a wave runs out to the tip
+  for (let i = 0; i < TENT.length; i++) { const [x, y, z, turn, lift, len, wd] = TENT[i], ph = i * 1.7; _nP.set(x, y, z); _nQ.setFromEuler(_nE.set(-(Math.PI / 2 - lift), turn, 0));
+    for (let j = 0; j < TN; j++) { const q = j / (TN - 1), a = t * sp + ph - j * .62; _nR.setFromEuler(_nE.set(Math.sin(a) * (.1 + q * .22) - (lift > 0 ? .13 : -.1) * (1 - whip) + whip * .16 * Math.sin(a * 2.1), 0, Math.cos(a * .83) * (.08 + q * .24))); _nQ.multiply(_nR); const w = wd * (1 - q * .74) * (1 + Math.sin(t * 4 - j * .9 + ph) * .06); _nM.compose(_nP, _nQ, _nS.set(w, len, w)); T.setMatrixAt(i * TN + j, _nM); _nP.addScaledVector(_nD.set(0, 1, 0).applyQuaternion(_nQ), len); } }
+  T.instanceMatrix.needsUpdate = true;
+  f.aura.material.opacity = .2 + rage * .1 + Math.sin(t * 4) * .06; f.aura.scale.setScalar(2.8 + rage * .4 + k * .5); f.lamps.forEach((l, i) => { const g = .5 + .5 * Math.sin(t * 3.3 + i * 1.6); l.material.opacity = .35 + g * .45; l.scale.setScalar(.4 + g * .22 + rage * .08); });
+  if (b.g.visible && b.alive && Math.random() < dt * 9) { const a = rand(0, TAU); spark(new V3(b.pos.x + Math.cos(a) * 1.1, b.pos.y + rand(1.4, 3.4), b.pos.z + Math.sin(a) * 1.1), new V3(rand(-.4, .4), rand(-.6, .3), rand(-.4, .4)), 0xa6ff2e, .9, 2.5); }
 }
 function stripKit(b) { for (const h of b.held || []) if (h) b.arms.remove(h.root); b.kit = [null, null, null, null]; b.held = [null, null, null, null]; b.slot = 0; b.ammo = [0, 0, 0, 0]; }
 function parkZombie(b) { b.alive = false; b.grab = null; b.tint = null; b.wallT = null; b.cling = null; dropCarrier(b); b.g.visible = false; b.pooled = true; b.tagOn = false; b.tag.style.display = 'none'; b.pos.set(0, -50, 0); b.vel.set(0, 0, 0); b.frozenT = 0; if (b.ice) b.ice.visible = false; b.burnT = 0; }
@@ -3927,15 +3924,15 @@ function beginBeat(retry) {
   }
   if (!retry) message(st.name, st.obj, 2.4); else message(st.name, '체크포인트에서 다시 시작', 2.2);
   const intro = SCRIPT[st.id].intro;
-  S.music(st.type === 'chase' || st.type === 'flee' ? 'horror' : st.type === 'boss' ? 'boss' : i >= 1 ? 'tension' : null);
+  S.music(st.type === 'chase' || st.type === 'flee' ? 'chase' : st.type === 'boss' ? 'boss' : i >= 1 ? 'tension' : null);
   if (st.breach) { story.phase = 'breach'; story.t = 0; G.A.close(); storySay(intro); return; }
   if (st.open && G[st.open]) { G[st.open].open(); }
   if (st.pre) for (let k = 0; k < st.pre; k++) { const z = spawnZombie(Math.random() < .3 ? 'runner' : 'walker', new V3(rand(17.5, 32.5), 0, rand(7.5, 18.5))); if (z) z.targetT = rand(.3, 1.2); }
-  if (st.type === 'flee') fireStart(st);
+  if (st.type === 'flee' || st.type === 'chase') fireStart(st); toppleAll(i > BI('coach'));
   if (st.type === 'chase') {
     const c = spawnBoss('coach', new V3(-2, 0, 1)); c.stunT = 1.1; c.yaw = -Math.PI / 2; S.roar(c.pos, 1); S.sting(); shake = Math.max(shake, .25);
     story.ambush = (si.ambush || []).map(a => ({ at: a[0], from: a[1], done: false }));
-    for (const p of [[41, -40], [41, -62], [20, -73], [-12, -73], [-32, -74]]) spawnZombie('walker', new V3(p[0], 0, p[1]));
+    for (const p of [[-20, -15], [-33, -38], [6, -43], [41, -62], [20, -73], [-32, -74]]) spawnZombie('walker', new V3(p[0], 0, p[1]));
   }
   if (st.type === 'work') { story.work = { at: new V3(st.at[0], FY[st.wf ?? st.f] + .02, st.at[1]), stop: 0, down: false }; story.work.FF = bfs([story.work.at]); pickWorker(st, true); }
   if (st.type === 'boss' && st.boss === 'pe') { const b = spawnBoss('pe', bp(st, st.bossAt)); b.stunT = 1; S.roar(b.pos, 1.3); }
@@ -4066,23 +4063,45 @@ function firePath(st) { const P = st.path, L = [0]; for (let i = 1; i < P.length
 function fireAt(q, s, o) { const { P, L } = q; let i = 1; while (i < P.length - 1 && L[i] < s) i++; const k = (s - L[i - 1]) / (L[i] - L[i - 1]), a = P[i - 1], b = P[i], n = L[i] - L[i - 1]; o.x = lerp(a[0], b[0], k); o.z = lerp(a[1], b[1], k); o.dx = (b[0] - a[0]) / n; o.dz = (b[1] - a[1]) / n; return o; }
 function fireProg(q, p) { const { P, L } = q; let bd = 1e9, r = 0; for (let i = 1; i < P.length; i++) { const ax = P[i - 1][0], az = P[i - 1][1], bx = P[i][0] - ax, bz = P[i][1] - az, n = L[i] - L[i - 1], t = clamp(((p.x - ax) * bx + (p.z - az) * bz) / (n * n), 0, 1), d = Math.hypot(ax + bx * t - p.x, az + bz * t - p.z), s = L[i - 1] + t * n, w = d + Math.max(0, Math.abs(s - (q.pp || 0)) - 9) * .5; if (w < bd) { bd = w; r = s; } } return r; }
 function fireStart(st) {
-  fireStop(); FIRE = { ...firePath(st), s: -9, pp: 0, t: 0, dmg: 0, next: 12, bt: 1.5, o: {}, sp: [] }; const y = FY[st.f];
+  fireStop(); FIRE = { ...firePath(st), s: -9, pp: 0, t: 0, dmg: 0, next: 12, bt: 1.5, o: {}, sp: [], st: [], chase: st.type === 'chase', ev: [38, 78, 118, 158, 196, 236, 278] }; const y = FY[st.f];
+  if (FIRE.chase) for (const [x, z, k] of storyInfo().fires) for (let i = 0; i < 3; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.flame, color: i % 2 ? 0xff8a3a : 0xffc860, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .8 })); m.center.set(.5, .08); m.position.set(x + rand(-.45, .45) * k, y, z + rand(-.45, .45) * k); scene.add(m); FIRE.st.push({ m, z: k * rand(.9, 1.4), p: rand(0, 9) }); }
   for (let i = 0; i < 72; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.flame, color: i % 3 ? 0xff8a3a : 0xffc860, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 })); m.center.set(.5, .12); scene.add(m); FIRE.sp.push({ m, life: rand(-.8, 0), max: 1 }); }
+  if (FIRE.chase) return;
   const c = new V3(st.path[0][0] + 5, y + 1.6, st.path[0][1]); S.boom(null, 1.2); S.doorBreak(c); shake = 1; worldFlash(c, 0xff9040, 90, .7, 40); burst(c, 90, null, 15, 0xff8030, 1); for (let i = 0; i < 12; i++) puff(c, new V3(rand(-6, 2), rand(1, 4), rand(-5, 5)), .8, 4, 1.4, .6, i % 2 ? 0xff7a30 : 0x2a2624); flashScreen('#ff8a3a');
 }
-function fireStop() { if (!FIRE) return; for (const q of FIRE.sp) { scene.remove(q.m); q.m.material.dispose(); } FIRE = null; }
+function fireStop() { if (!FIRE) return; for (const q of [...FIRE.sp, ...FIRE.st]) { scene.remove(q.m); q.m.material.dispose(); } FIRE = null; }
 function fireTick(st, dt, out) {
   const q = FIRE; if (!q) return; const y = FY[st.f], o = q.o; q.t += dt; q.pp = fireProg(q, player.pos);
-  if (!out) { const gap = q.pp - q.s; q.s += (gap > 28 ? 13 : gap > 14 ? 9.5 : 6.4) * dt; q.s = Math.min(q.s, q.all - 6); }
+  if (q.chase) { if (!out) q.s = Math.min(q.s + 12 * dt, Math.max(q.s, q.pp - 17)); } else if (!out) { const gap = q.pp - q.s; q.s += (gap > 28 ? 13 : gap > 14 ? 9.5 : 6.4) * (q.hold > 0 ? .3 : 1) * dt; q.hold = (q.hold || 0) - dt; q.s = Math.min(q.s, q.all - 6); }
   const front = Math.max(0, q.s);
   for (const f of q.sp) { f.life -= dt; if (f.life <= 0) { if (out) { f.m.visible = false; continue; } f.max = f.life = rand(.5, .95); fireAt(q, Math.max(0, front - Math.pow(Math.random(), 1.8) * 9), o); const w = rand(-2.9, 2.9); f.m.position.set(o.x - o.dz * w, y + rand(-.1, Math.random() < .3 ? 2.4 : .3), o.z + o.dx * w); f.sz = rand(2, 4); f.m.material.rotation = rand(-.25, .25); } const k = 1 - f.life / f.max; f.m.scale.set(f.sz * (.7 + k * .3), f.sz * (1 + k * .7), 1); f.m.material.opacity = Math.sin(Math.PI * Math.min(1, k * 1.15)) * .85; f.m.position.y += dt * 1.4; }
+  for (const f of q.st) { const k = 1 + Math.sin(now * 9 + f.p) * .15 + Math.sin(now * 21 + f.p * 2) * .06, on = Math.abs(f.m.position.x - camera.position.x) + Math.abs(f.m.position.z - camera.position.z) < 75; f.m.visible = on; if (on) f.m.scale.set(f.z * (2 - k), f.z * 1.5 * k, 1); }
   if (out) return; fireAt(q, front, o); const L = flashLights[dk > .3 ? 1 : 0]; L.t = .12; L.max = .12; L.peak = 55 + Math.sin(now * 23) * 14; L.l.distance = 22; L.l.color.set(0xff7a2a); L.l.position.set(o.x, y + 1.8, o.z);
   if (Math.random() < dt * 14) puff(new V3(o.x + o.dx * 2 + rand(-2, 2), y + 3.2, o.z + o.dz * 2 + rand(-2, 2)), new V3(o.dx * 4, .2, o.dz * 4), 1, 3.4, 1.4, .5, 0x1c1816);
   if (Math.random() < dt * 5) burst(new V3(o.x, y + 1, o.z), 5, new V3(o.dx, .6, o.dz), 6, 0xffa040, .7, -1);
+  if (q.chase) { chaseTick(q, y, dt); return; }
   q.bt -= dt; if (q.bt <= 0) { q.bt = rand(2.2, 3.6); S.boom(new V3(o.x, y + 1, o.z), .5); shake = Math.max(shake, .22); if (player.pos.distanceTo(new V3(o.x, y, o.z)) < 40) story.fallN = (story.fallN || 0) + 1; }
   // whoever it reaches burns
-  q.dmg -= dt; if (q.dmg <= 0) { q.dmg = .25; if (q.pp < front - .3 && story.t > 1.5) { hurtPlayer(7, new V3(o.x, y, o.z), false, '불길', null); } for (const z of story.pool) if (z.alive && z.pos.distanceTo(player.pos) < 60 && fireProgZ(q, z.pos) < front - 1) damageByBot(z, 60, null, '불길'); }
+  q.dmg -= dt; if (q.dmg <= 0) { q.dmg = .5; if (q.pp < front - .3 && story.t > 1.5) { q.hold = 1.1; hurtPlayer(4, new V3(o.x, y, o.z), false, '불길', null); } for (const z of story.pool) if (z.alive && z.pos.distanceTo(player.pos) < 60 && fireProgZ(q, z.pos) < front - 1) damageByBot(z, 60, null, '불길'); }
   while (q.pp > q.next - 16 && q.next < q.all - 12) { fireAt(q, q.next, o); for (let i = 0; i < 3 && liveZ() < st.max; i++) { const w = rand(-2, 2), p = new V3(o.x - o.dz * w + o.dx * i * 1.5, y + .02, o.z + o.dx * w + o.dz * i * 1.5); if (!overlapAny(p.x, y + .3, p.z, .4, 1.4) && p.distanceTo(player.pos) > 7) spawnZombie(Math.random() < st.run ? 'runner' : 'walker', p); } q.next += 13; }
+}
+// ---- 김 선생: things blow up along the way, and whatever stands against the wall comes down in front of you ----
+function chaseTick(q, y, dt) {
+  if (q.ev.length && q.pp > q.ev[0]) { q.ev.shift(); fireAt(q, Math.min(q.all - 4, q.pp + 11), q.o); const w = Math.random() < .5 ? -2.6 : 2.6, c = new V3(q.o.x - q.o.dz * w, y + 1.6, q.o.z + q.o.dx * w); S.boom(c, .9); S.doorBreak(c); shake = Math.max(shake, .4); worldFlash(c, 0xff9040, 60, .5, 26); burst(c, 50, new V3(q.o.dz * Math.sign(w), .4, -q.o.dx * Math.sign(w)), 12, 0xff8030, .8); for (let i = 0; i < 8; i++) puff(c, new V3(rand(-4, 4), rand(.6, 3), rand(-4, 4)), .7, 3.4, 1.3, .55, i % 2 ? 0xff7a30 : 0x2a2624); story.fallN = (story.fallN || 0) + 1; }
+}
+const toppleAll = f => { for (const q of storyInfo().topples || []) q.set(f); };
+function toppleTick(dt, live) {
+  for (const q of storyInfo().topples || []) {
+    q.g.visible = camera.position.y < 4.4 && Math.abs(q.c.x - camera.position.x) + Math.abs(q.c.z - camera.position.z) < 85;
+    if (q.s === 0) { if (live && Math.hypot(player.pos.x - q.c.x, player.pos.z - q.c.z) < 10.5) { q.s = 1; q.t = 0; S.doorBang({ x: q.c.x, y: 1.5, z: q.c.z }, .7); } }
+    else if (q.s === 1) {
+      q.t += dt / .85; const k = Math.min(1, q.t); q.g.rotation.x = Math.PI / 2 * k * k * k + Math.sin(q.t * 40) * .02 * (1 - k); if (k < 1) continue;
+      const D = q.down, p = player.pos, on = p.y < .5 && p.x > D.min.x - .35 && p.x < D.max.x + .35 && p.z > D.min.z - .35 && p.z < D.max.z + .35;
+      if (!q.hit) { q.hit = true; S.doorBreak(q.c); S.boom(q.c, .3); shake = Math.max(shake, .25); burst(q.c, 26, new V3(0, 1, 0), 6, 0xb8a890, .6); for (let i = 0; i < 6; i++) puff(new V3(q.c.x + rand(-1, 1), .3, q.c.z + rand(-1, 1)), new V3(rand(-2, 2), rand(.3, 1.2), rand(-2, 2)), .5, 2.2, 1, .4, 0x9a9288); if (on) hurtPlayer(6, q.c, false, '가구', null); }
+      if (on) { const dx = p.x - q.c.x, dz = p.z - q.c.z; if (Math.abs(dx) / (D.max.x - D.min.x) > Math.abs(dz) / (D.max.z - D.min.z)) player.vel.x = Math.sign(dx) * 9; else player.vel.z = Math.sign(dz) * 9; continue; } // out from under it first, then it is solid
+      q.hit = false; q.set(true);
+    }
+  }
 }
 const fireProgZ = (q, p) => { const pp = q.pp; q.pp = Math.max(0, q.s); const r = fireProg(q, p); q.pp = pp; return r; };
 const DOWN = new V3(0, -1, 0);
@@ -4373,7 +4392,7 @@ function updateStudent(b, dt) {
   // fell behind badly (stuck): catch up to the player
   b.lostT = (Math.abs(b.pos.y - player.pos.y) > 2 || dPl > 22) && player.alive ? (b.lostT || 0) + dt : 0;
   if (b.lostT > 2.5 && story.phase !== 'cut' && story.worker !== b) { b.lostT = 0; gatherStudents(false); }
-  if (dPl > (moving ? 16 : 30)) { const a = b.idx * Math.PI / 2; const p = new V3(player.pos.x + Math.sin(a) * 1.5, player.pos.y, player.pos.z + Math.cos(a) * 1.5); if (free(p.x, p.z)) placeEnt(b, p, player.yaw); }
+  if (dPl > (moving || isRun(BEATS[story.stage]) ? 16 : 30)) { const a = b.idx * Math.PI / 2; const p = new V3(player.pos.x + Math.sin(a) * 1.5, player.pos.y, player.pos.z + Math.cos(a) * 1.5); if (free(p.x, p.z)) placeEnt(b, p, player.yaw); }
   const look = t && (engage || b.swing >= 0) ? t.pos : null, fx = look ? look.x - b.pos.x : b.vel.x, fz = look ? look.z - b.pos.z : b.vel.z;
   if (Math.abs(fx) + Math.abs(fz) > .01) { const ty = Math.atan2(-fx, -fz); let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-9 * dt)); }
   b.aimPitch = 0; b.head.rotation.x = 0;
@@ -4382,7 +4401,7 @@ function updateStudent(b, dt) {
 // ---- named infected ----
 const _bm = new V3(), _bg = new V3();
 function zSteer(b, mv) { const before = mv.clone(); steerAround(b, mv); return before.dot(mv) < .9; }
-function zFace(b, x, z, dt, k = 7) { const fx = x - b.pos.x, fz = z - b.pos.z; if (Math.abs(fx) + Math.abs(fz) > .01) { const ty = Math.atan2(-fx, -fz); let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-k * dt)); } }
+function zFace(b, x, z, dt, k = 7) { const fx = x - b.pos.x, fz = z - b.pos.z; if (Math.abs(fx) + Math.abs(fz) > .01) { const ty = Math.atan2(-fx, -fz); let dy = ty - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-k * dt * Math.min(1, Math.hypot(fx, fz)))); } }
 // walk toward (gx, gz) using the flow field when out of sight; returns true when an obstacle got in the way
 function zWalk(b, dt, t, spd, field) {
   const mv = _bm.set(0, 0, 0); let blocked = false;
@@ -4391,7 +4410,8 @@ function zWalk(b, dt, t, spd, field) {
     b.losT -= dt; if (b.losT <= 0) { b.losT = .25; b.los = t.fake ? true : canSee(b, t); }
     if ((!b.los || Math.abs(t.pos.y - b.pos.y) > 1.2) && field) { const n = flowNext(b.pos, field, _bg); if (n) { gx = n.x; gz = n.z; } }
     mv.set(gx - b.pos.x, 0, gz - b.pos.z); const L = mv.length(); if (L > .05) mv.multiplyScalar(1 / L);
-    if (mv.lengthSq() > 1e-3) blocked = zSteer(b, mv);
+    const near = story.bosses[b.zkind] === b && Math.abs(t.pos.y - b.pos.y) < 1.4 ? Math.hypot(t.pos.x - b.pos.x, t.pos.z - b.pos.z) : 9; // a boss stands in front of you, never inside you
+    if (near < 1.25) mv.multiplyScalar(near < .95 ? -.35 : 0); else if (mv.lengthSq() > 1e-3) blocked = zSteer(b, mv);
   }
   const k = b.onGround ? 10 : 2;
   b.vel.x = damp(b.vel.x, mv.x * spd, k, dt); b.vel.z = damp(b.vel.z, mv.z * spd, k, dt); b.vel.y -= 21 * dt; b.jumpCd -= dt;
@@ -4413,7 +4433,7 @@ function shamble(b, dt, lunge, hunch) {
 const _cf = new V3();
 function zPose(b, dt, lunge, hunch = .38) {
   if (b.mob && b.alive) { camera.getWorldDirection(_cf); if ((b.pos.x - camera.position.x) * _cf.x + (b.pos.z - camera.position.z) * _cf.z < -3) { b.g.position.copy(b.pos); b.g.rotation.set(0, b.yaw, 0); b.hitFlash -= dt; return; } } // behind you: nobody sees the pose
-  b.aimPitch = 0; animateBotBody(b, dt);
+  b.aimPitch = 0; b.head.rotation.x = 0; animateBotBody(b, dt); // the poses below only add to the head: start level every frame, or it winds up and spins
   if (b.mob || !b.special) { shamble(b, dt, lunge, hunch); return; }
   b.torso.rotation.x -= hunch + Math.sin(now * 2 + b.seed) * .05; attachTop(b);
   const sw = Math.sin(b.walk * .5) * .06;
@@ -4481,10 +4501,10 @@ function updateBossZ(b, dt) {
     }
     if (game.state !== 'fight' || story.phase !== 'fight' || b.stunT > 0) { b.vel.x = damp(b.vel.x, 0, 8, dt); b.vel.z = damp(b.vel.z, 0, 8, dt); b.vel.y -= 21 * dt; moveEntity(b, dt); if (t) zFace(b, t.pos.x, t.pos.z, dt); zPose(b, dt, b.stunT > 0 ? .6 + Math.sin(now * 20) * .2 : 0, -.1); b.head.rotation.x = -.3; return; }
     // ambush: lose him and he comes out of a side door ahead
-    for (const a of story.ambush || []) if (!a.done && Math.hypot(player.pos.x - a.at.x, player.pos.z - a.at.z) < 6.5) { a.done = true; if (dist > 11 || !b.los) { placeEnt(b, a.from, 0); b.stunT = .75; S.sting(); S.roar(a.from, 1.1); shake = Math.max(shake, .2); burst(new V3(a.from.x, 1.2, a.from.z), 20, null, 6, 0x6a5a4a, .5); message('!!', '', .5); } }
-    const spd = Z.spd * (b.slowT > 0 ? .5 : 1) * (dist > 24 && !b.los ? 1.3 : 1) * rotSlow(b);
+    for (const a of story.ambush || []) if (!a.done && Math.hypot(player.pos.x - a.at.x, player.pos.z - a.at.z) < 6.5) { a.done = true; if (dist > 11 || !b.los) { placeEnt(b, a.from, 0); b.stunT = 1.15; S.sting(); S.roar(a.from, 1.1); shake = Math.max(shake, .2); burst(new V3(a.from.x, 1.2, a.from.z), 20, null, 6, 0x6a5a4a, .5); message('!!', '', .5); } }
+    const spd = (dist > 15 ? Z.spd : lerp(9.4, 12.4, dist / 15)) * (b.slowT > 0 ? .5 : 1) * (dist > 26 && !b.los ? 1.3 : 1) * rotSlow(b); // right behind you as long as you keep running; he gets you when you stop
     if (zWalk(b, dt, t, spd, story.FF && story.FF.p)) b.slowT = Math.max(b.slowT, .3);
-    if (b.atk > 0) { b.atk -= dt; lunge = 1 - b.atk / .25; if (b.atk <= 0 && t && Math.hypot(t.pos.x - b.pos.x, t.pos.z - b.pos.z) < Z.reach + .5) { hurt(t, Z.dmg * (b.mob ? .5 : 1), b, { name: Z.name, melee: true, p: botChest(t) }); S.zbite(null); shake = Math.max(shake, .25); const f = new V3(t.pos.x - b.pos.x, 0, t.pos.z - b.pos.z).normalize(); t.vel.addScaledVector(f, 7); t.vel.y += 3; b.stunT = 1.1; S.roar(b.pos, 1); } }
+    if (b.atk > 0) { b.atk -= dt; lunge = 1 - b.atk / .25; if (b.atk <= 0 && t && Math.hypot(t.pos.x - b.pos.x, t.pos.z - b.pos.z) < Z.reach + .5) { hurt(t, Z.dmg * (b.mob ? .5 : 1), b, { name: Z.name, melee: true, p: botChest(t) }); S.zbite(null); shake = Math.max(shake, .25); const f = new V3(t.pos.x - b.pos.x, 0, t.pos.z - b.pos.z).normalize(); t.vel.addScaledVector(f, 7); t.vel.y += 3; b.stunT = 1.7; S.roar(b.pos, 1); } }
     else if (t && dist < Z.reach && b.atkCd <= 0) { b.atk = .25; b.atkCd = Z.cd; }
     if (t) zFace(b, t.pos.x, t.pos.z, dt, 10);
     b.sprinting = true; zPose(b, dt, lunge, .5); b.head.rotation.x = .1;
@@ -4805,7 +4825,7 @@ function storyTick(dt) {
   story.ffT -= dt;
   if (story.ffT <= 0) { story.ffT = .35; const shut = shutCells(FY[BEATS[story.stage].f]); const me = offTable(player.pos); story.FF = { z: softField([player.alive ? me : null, ...story.students.filter(s => s.alive).map(s => offTable(s.pos))].filter(Boolean), shut), p: bfs([me], shut) }; }
   if (isRun(st)) for (const s of story.students) s.prot = .3;
-  darkTick(dt); chunkTick(dt); if (story.rageT > 0) story.rageT -= dt; if (FIRE) fireTick(st, dt, story.phase !== 'fight' && story.phase !== 'intro');
+  darkTick(dt); chunkTick(dt); if (story.rageT > 0) story.rageT -= dt; toppleTick(dt, st.type === 'chase' && story.phase === 'fight'); if (FIRE) fireTick(st, dt, story.phase !== 'fight' && story.phase !== 'intro');
   // health regen + infection
   if (player.alive) {
     const since = now - story.lastHit;
@@ -4858,7 +4878,7 @@ function storyTick(dt) {
       if (done) { story.worker.pose = ''; story.worker.tagTxt = ''; story.worker.prevHp = story.worker.hp; story.worker = null; if (st.shutter) G[st.shutter].k = .3; if (st.wood) G[st.wood].jit = 0; }
     }
     else if (st.type === 'flee') { pr = clamp((FIRE ? FIRE.pp : 0) / (FIRE ? FIRE.all : 1), 0, 1); done = FIRE && FIRE.pp > FIRE.all - 3.5; }
-    else if (st.type === 'chase') { done = player.pos.x < -53.7 && player.pos.y > FY[1] - .7; pr = clamp((40 - player.pos.x) / 95 * .5 + (player.pos.z < -60 ? .3 : 0), 0, 1); }
+    else if (st.type === 'chase') { done = player.pos.x < -53.7 && player.pos.y > FY[1] - .7; pr = FIRE ? clamp(FIRE.pp / FIRE.all, 0, 1) : 0; }
     else if (st.type === 'boss') { const b = story.boss; pr = b ? 1 - b.hp / b.maxHp : 0; done = !!b && !b.alive; if (done) { const c = new V3(b.pos.x, b.pos.y + 1.5, b.pos.z); burst(c, 120, null, 10, 0x9adf3a, 1); burst(c, 60, null, 7, 0x7a1010, .9); worldFlash(c, 0xff6030, 12, .5, 20); shake = Math.max(shake, .5); S.roar(b.pos, 2.6); } }
     else if (st.type === 'collect') {
       const mine = story.items.filter(x => x.beat === st.id);

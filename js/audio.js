@@ -303,6 +303,13 @@ export const S = {
     if (kind === 'horror') {
       drone(43.6, 'sawtooth', 300, .32); drone(46.2, 'sawtooth', 260, .26); drone(1318, 'sine', 4000, .018); drone(1396, 'sine', 4000, .015);
       let beat = 0; every(380, () => { beat++; const t = T(), o = c.createGain(); o.gain.value = .8; o.connect(bus); if (beat % 2 === 0) { tone(o, t, 'sine', 64, 38, .004, 1, .16); tone(o, t + .17, 'sine', 56, 34, .004, .7, .18); } if (Math.random() < .07) { const s = c.createGain(); s.gain.value = .5; s.connect(bus); [1, 1.059, 1.414].forEach(r => tone(s, t, 'sawtooth', 900 * r, 1800 * r, .2, .09, 1.2)); } });
+    } else if (kind === 'chase') { // 168 to the minute, a bar at a time: drums that never let go, low strings sawing, an alarm on top
+      const Q = 60 / 168 / 4; drone(36.7, 'sawtooth', 340, .24); drone(1244, 'sine', 4000, .012); let bar = 0, next = T() + .1; const R = [73.4, 73.4, 77.8, 69.3], step = (i, ch) => next + i * Q;
+      every(300, () => { while (next < A.ctx.currentTime + 1.7) { if (next < A.ctx.currentTime) next = T() + .05; const o = c.createGain(); o.gain.value = .8; o.connect(bus); const f = R[(bar >> 1) % 4], hi = bar % 8 > 3;
+        for (let i = 0; i < 16; i++) { const t = step(i); if (i % 4 === 0 || i === 14 || i === 7 && bar % 2) { tone(o, t, 'sine', 120, 40, .002, 1, .17); noiseHit(o, t, 'lowpass', 260, 1, .002, .4, .08); } if (i % 8 === 4) { noiseHit(o, t, 'bandpass', 1700, .7, .001, .62, .13); tone(o, t, 'triangle', 210, 120, .001, .4, .09); } if (bar % 4 === 3 && i > 11) noiseHit(o, t, 'bandpass', 700 + i * 60, 1, .001, .5, .07);
+          noiseHit(o, t, 'highpass', 7000, .7, .001, i % 2 ? .07 : .13, .03); const n = f * [1, 1, 2, 1, 1.5, 1, 2, 1, 1, 1, 2.12, 1, 1.5, 1, 2, 1.06][i]; tone(o, t, 'sawtooth', n, n, .004, i % 4 ? .1 : .17, .075); if (hi) tone(o, t, 'square', n * 4, n * 4, .004, i % 3 ? .018 : .045, .06); }
+        if (bar % 2 === 0) for (const r of [1, 1.06, 1.5]) tone(o, next, 'sawtooth', f * 2 * r, f * 2 * r * 1.03, .05, .06, Q * 14); if (bar % 4 === 2) for (let i = 0; i < 4; i++) tone(o, next + i * Q * 4, 'triangle', i % 2 ? 740 : 988, i % 2 ? 740 : 988, .01, .07, Q * 3.4);
+        setTimeout(() => { try { o.disconnect(); } catch (e) { } }, 4500); next += 16 * Q; bar++; } });
     } else if (kind === 'sad') {
       const ch = [[220, 261.6, 329.6], [174.6, 220, 261.6], [130.8, 196, 261.6], [196, 246.9, 293.7]]; let i = 0;
       every(4200, () => { const t = T(), o = c.createGain(); o.gain.value = .5; o.connect(bus); for (const f of ch[i++ % 4]) { tone(o, t, 'triangle', f, f, 1.2, .16, 3.4); tone(o, t, 'sine', f / 2, f / 2, 1.5, .1, 3.2); } tone(o, t + 1.1, 'sine', ch[(i + 1) % 4][2] * 2, ch[(i + 1) % 4][2] * 2, .05, .05, 2.4); });

@@ -6,6 +6,7 @@ import { createLevels } from './levels.js';
 import { buildMega, MEGA } from './mega.js';
 import { buildTower, TOWER } from './tower.js';
 import { buildRange, buildUses } from './facility.js';
+import { buildOutside } from './school.js';
 const V3 = THREE.Vector3;
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -78,6 +79,7 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
     ceilTile: () => canvasTex((g, s) => { g.fillStyle = '#cfcdc4'; g.fillRect(0, 0, s, s); for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(70,66,58,${rand(.12, .4)})`; g.fillRect(rand(0, s), rand(0, s), 1, 1); } g.strokeStyle = '#8b887e'; g.lineWidth = 3; for (const k of [0, s / 2, s]) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, s); g.moveTo(0, k); g.lineTo(s, k); g.stroke(); } }),
     nightWin: () => canvasTex((g, s) => { const gr = g.createLinearGradient(0, 0, 0, s); gr.addColorStop(0, '#1c1220'); gr.addColorStop(.55, '#6a2430'); gr.addColorStop(1, '#2a1418'); g.fillStyle = gr; g.fillRect(0, 0, s, s); for (let x = 0; x < s;) { const w = rand(16, 40), h = rand(30, 120); g.fillStyle = '#120c12'; g.fillRect(x, s - h, w, h); for (let k = 0; k < 6; k++) { g.fillStyle = Math.random() < .4 ? '#d9a050' : '#1e1620'; g.fillRect(x + rand(2, w - 5), s - rand(6, h - 4), 3, 4); } x += w; } g.fillStyle = 'rgba(200,220,255,.07)'; g.beginPath(); g.moveTo(s * .1, 0); g.lineTo(s * .45, 0); g.lineTo(s * .15, s); g.lineTo(-s * .2, s); g.fill(); }),
     notice: () => canvasTex((g, s) => { g.fillStyle = '#8a6844'; g.fillRect(0, 0, s, s); noise(g, s, 2600, .1); const C = ['#f0ece0', '#e8d9a0', '#bcd4e4', '#e6bcb4', '#c8dcb8']; for (let i = 0; i < 15; i++) { g.save(); g.translate(rand(24, s - 24), rand(24, s - 24)); g.rotate(rand(-.09, .09)); const w = rand(28, 52), h = rand(34, 62); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(-w / 2 + 2, -h / 2 + 2, w, h); g.fillStyle = C[i % 5]; g.fillRect(-w / 2, -h / 2, w, h); g.fillStyle = 'rgba(40,40,50,.55)'; g.fillRect(-w / 2 + 4, -h / 2 + 5, w - 8, 4); for (let k = 13; k < h - 5; k += 4) g.fillRect(-w / 2 + 4, -h / 2 + k, rand(w * .5, w - 8), 1.3); g.fillStyle = '#c03a30'; g.beginPath(); g.arc(0, -h / 2 + 3, 2, 0, 7); g.fill(); g.restore(); } }),
+    oldConc: () => canvasTex((g, s) => { g.fillStyle = '#7d776d'; g.fillRect(0, 0, s, s); for (let i = 0; i < 30; i++) { const x = rand(0, s), y = rand(0, s), r = rand(12, 60), gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${Math.random() < .7 ? '34,30,28' : '176,168,150'},${rand(.06, .22)})`); gr.addColorStop(1, 'rgba(40,36,32,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); } g.strokeStyle = 'rgba(28,24,22,.55)'; g.lineWidth = 2; g.strokeRect(0, 0, s, s); g.lineWidth = 1; for (let i = 0; i < 5; i++) { let x = rand(0, s), y = rand(0, s); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 7; k++) { x += rand(-22, 22); y += rand(-22, 22); g.lineTo(x, y); } g.stroke(); } g.fillStyle = 'rgba(74,86,42,.55)'; for (let i = 0; i < 40; i++) g.fillRect(rand(0, s), Math.random() < .5 ? rand(0, 5) : rand(s - 5, s), rand(1, 4), rand(1, 4)); noise(g, s, 3200, .09); }),
     lino: () => canvasTex((g, s) => { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x + y) % 2 ? '#b9b3a2' : '#8f8a7c'; g.fillRect(x * s / 4, y * s / 4, s / 4, s / 4); } noise(g, s, 2600, .07); g.strokeStyle = 'rgba(40,36,30,.35)'; g.lineWidth = 2; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * s / 4, 0); g.lineTo(i * s / 4, s); g.moveTo(0, i * s / 4); g.lineTo(s, i * s / 4); g.stroke(); } }),
     gymWood: () => canvasTex((g, s) => { g.fillStyle = '#c08a52'; g.fillRect(0, 0, s, s); for (let y = 0; y < 16; y++) { const off = (y * 53) % s; for (let x = -1; x < 3; x++) { g.fillStyle = shade('#c08a52', rand(-18, 14)); g.fillRect(x * s / 2 + off % (s / 2), y * s / 16 + 1, s / 2 - 2, s / 16 - 2); } } noise(g, s, 1800, .05); }),
     brick: () => TEX.stone('#9a4a38', '#6a5a50'),
@@ -101,7 +103,7 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
     fLobby: () => TEX.grid('#2a3140', '#8fa3c4', '#323a4b'), lobbyWall: () => TEX.grid('#d9dee8', '#aab3c4', '#cfd5e0'), metal: () => TEX.grid('#6d7480', '#4b515b', '#646b77'),
     rust: () => TEX.container('#7a4a32', 'rgba(40,15,5,.4)'), windows: () => TEX.windows(),
     fSand: () => TEX.sandGrain(), sandBrick: () => TEX.stone('#d8b27a', '#a07c4c'), fSnow: () => TEX.snowGround(), snowWall: () => TEX.stone('#f1f5f9', '#c6d3df'),
-    ice: () => TEX.ice(), wood: () => TEX.planks('#8a5a36'), woodDark: () => TEX.planks('#5a3a24'), woodLight: () => TEX.planks('#b08a5c'), woodF: () => TEX.planks('#c79a68'), deck: () => TEX.planks('#a98a68'), marbleS: () => canvasTex((g, s) => { g.fillStyle = '#e6e3dc'; g.fillRect(0, 0, s, s); for (let i = 0; i < 16; i++) { g.strokeStyle = `rgba(150,145,138,${rand(.08, .3)})`; g.lineWidth = rand(1, 3); g.beginPath(); let x = rand(0, s), y = rand(0, s); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += rand(-40, 60); y += rand(-20, 50); g.lineTo(x, y); } g.stroke(); } g.strokeStyle = 'rgba(120,116,110,.5)'; g.lineWidth = 2; g.strokeRect(0, 0, s, s); }), baseWall: () => TEX.grid('#a9adb3', '#74797f', '#b8bcc2'), schoolWall: () => TEX.schoolWall(), ceilTile: () => TEX.ceilTile(), nightWin: () => TEX.nightWin(), notice: () => TEX.notice(), lino: () => TEX.lino(), gymWood: () => TEX.gymWood(), brick: () => TEX.brick(), chalk: () => TEX.chalk(), gymWall: () => TEX.stone('#c9cfd6', '#9aa3ad'), baseFloor: () => TEX.grid('#62666e', '#474a51', '#6d727a'),
+    ice: () => TEX.ice(), wood: () => TEX.planks('#8a5a36'), woodDark: () => TEX.planks('#5a3a24'), woodLight: () => TEX.planks('#b08a5c'), woodF: () => TEX.planks('#c79a68'), deck: () => TEX.planks('#a98a68'), marbleS: () => canvasTex((g, s) => { g.fillStyle = '#e6e3dc'; g.fillRect(0, 0, s, s); for (let i = 0; i < 16; i++) { g.strokeStyle = `rgba(150,145,138,${rand(.08, .3)})`; g.lineWidth = rand(1, 3); g.beginPath(); let x = rand(0, s), y = rand(0, s); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += rand(-40, 60); y += rand(-20, 50); g.lineTo(x, y); } g.stroke(); } g.strokeStyle = 'rgba(120,116,110,.5)'; g.lineWidth = 2; g.strokeRect(0, 0, s, s); }), baseWall: () => TEX.grid('#a9adb3', '#74797f', '#b8bcc2'), schoolWall: () => TEX.schoolWall(), ceilTile: () => TEX.ceilTile(), nightWin: () => TEX.nightWin(), notice: () => TEX.notice(), oldConc: () => TEX.oldConc(), lino: () => TEX.lino(), gymWood: () => TEX.gymWood(), brick: () => TEX.brick(), chalk: () => TEX.chalk(), gymWall: () => TEX.stone('#c9cfd6', '#9aa3ad'), baseFloor: () => TEX.grid('#62666e', '#474a51', '#6d727a'),
   };
   const ROUGH = { woodLight: .6, woodF: .4, deck: .7, marbleS: .2, carpet: .95, arcade: .5, aqua: .25, mallWall: .8, mallWall2: .8, mallWall3: .8, mallFloor: .32, mallFloor2: .3, mallRail: .5, mallShelf: .8,  fSand: .95, sandBrick: .9, fSnow: .7, snowWall: .8, ice: .12, wood: .85, woodDark: .85, baseWall: .5, baseFloor: .35, hedge: 1, stone: .88, stoneDark: .88, sand: .9, crate: .62, low: .55, wall2: .6, plat: .5, dark: .55, metal: .4, rust: .7, lobbyWall: .45, conRed: .5, conBlue: .5, conGreen: .5, conYellow: .5 };
   const METAL = { baseWall: .2, metal: .6, plat: .25, conRed: .35, conBlue: .35, conGreen: .35, conYellow: .35, rust: .3, dark: .15 };
@@ -685,7 +687,7 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         { const n = group.children.length; skylineCity(140); for (const o of group.children.slice(n)) { o.position.z -= 80; if (o.position.x < -70 || o.position.z > 14) group.remove(o); } } clouds(10, 80);
         info.spawn = { p: new V3(0, 0, 16), yaw: 0 }; info.spawnRange = { p: new V3(0, 0, -51), yaw: 0 };
       } },
-    { kind: 'story', theme: { sky: [0x120a16, 0x4a2030, 0x20141a], fog: [0x18141a, 26, 115], sun: [0xff9a6a, 1.05, 40, 45, -30], hemi: [0xb8b4cc, 0x4a4850, 1.6] }, shadow: 60,
+    { kind: 'story', theme: { sky: [0x1c1b24, 0x5f443a, 0x2a2020], fog: [0x231a1e, 26, 125], sun: [0xffb48a, 1.05, 40, 45, -30], hemi: [0xb8b4cc, 0x4a4850, 1.6] }, shadow: 60,
       build(info) {
         // 사립 해오름 고등학교, 4 floors + roof. Floors sit side by side (never above each other on the map grid) and are
         // joined by real staircases, so the zombie flow field stays 2-D while you climb.
@@ -703,6 +705,9 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         R(-8, 8, -68, -58, F1, 4.2); R(-1, 1, -70, -68, F1, 4.2);
         R(-34, -22, -68, -58, F1, 4.2); R(-29, -27, -70, -68, F1, 4.2);
         R(-52, -40, -76, -70, F1, 8.7, 'stone');
+        // the long way round (the east hall has come down): old wing, its west link and the way back, with two rooms he can burst out of
+        R(-36, 38, -18, -12, F1, 4.2); R(-36, -30, -46, -18, F1, 4.2); R(-30, 38, -46, -40, F1, 4.2);
+        R(4, 14, -10, -4, F1, 4.2); R(8, 10, -12, -10, F1, 4.2); R(-14, -4, -56, -48, F1, 4.2); R(-10, -8, -48, -46, F1, 4.2);
         // 2F: landing, long corridor, auditorium (+ its doors), backstage stair B
         R(-58, -52, -76, -70, F2, 4.2); R(-130, -58, -76, -68, F2, 4.2);
         R(-126, -76, -60, -14, F2, 8.5, 'gymWood'); R(-104, -98, -68, -60, F2, 4.2);
@@ -719,10 +724,10 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         // 4F: approach, the big hall, roof stair D, stair hut, roof
         R(-138, -132, 24, 48, F4, 4.4); R(-138, -60, 48, 66, F4, 4.8);
         R(-66, -60, 66, 78, F4, 8.9, 'stone'); R(-66, -60, 78, 86, RF, 3.4);
-        R(-100, -40, 86, 130, RF, 0, 'fAsphalt');
+        R(-100, -40, 86, 130, RF, 0, 'oldConc');
         // the switch room (2F) and the annex across an open bridge (3F): first-year rooms, the pool with a sunken basin, the nurse's room
         R(-56, -54, -70, -68, F2, 4.2); R(-57, -43, -68, -50, F2, 4.2);
-        R(-56, -38, 6, 12, F3, 4.2); R(-44, -38, 12, 44, F3, 0, 'fAsphalt'); R(-44, 30, 44, 50, F3, 4.2);
+        R(-56, -38, 6, 12, F3, 4.2); R(-44, -38, 12, 44, F3, 0, 'oldConc'); R(-44, 30, 44, 50, F3, 4.2);
         R(-17, -15, 42, 44, F3, 4.2); R(-24, -8, 26, 42, F3, 4.2, 'wood'); R(11, 13, 42, 44, F3, 4.2); R(4, 20, 26, 42, F3, 4.2, 'wood');
         R(-21, -19, 50, 52, F3, 4.2); for (const [a, b, c, d] of [[-36, -4, 52, 58], [-36, -4, 78, 84], [-36, -30, 58, 78], [-10, -4, 58, 78]]) R(a, b, c, d, F3, 7); R(-30, -10, 58, 78, F3 - 1.1, 8.1);
         R(-4, -2, 67, 69, F3, 4.2); R(-2, 14, 60, 76, F3, 4.2, 'wood');
@@ -732,13 +737,13 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         // walls: every empty cell next to a room, as tall as the tallest neighbour (parapets on the open roof)
         const code = new Int16Array(NX * NZ);
         for (let z = 1; z < NZ - 1; z++) for (let x = 1; x < NX - 1; x++) { const k = x + z * NX; if (cell[k]) continue; let h = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const q = k + dx + dz * NX; if (cell[q]) h = Math.max(h, top[q]); } if (h) code[k] = Math.round(h * 10); }
-        const used = new Uint8Array(NX * NZ);
+        const used = new Uint8Array(NX * NZ), walls = [], RAIL = Math.round((F3 + 1.6) * 10); // the bridge gets its own low walls
         for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) {
           const k = x + z * NX, h = code[k]; if (!h || used[k]) continue;
           let w = 1; while (x + w < NX && code[k + w] === h && !used[k + w]) w++;
           let d = 1; outer: while (z + d < NZ) { for (let i = 0; i < w; i++) { const q = x + i + (z + d) * NX; if (code[q] !== h || used[q]) break outer; } d++; }
           for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) used[x + i + (z + j) * NX] = 1;
-          const H = h / 10, m = addBox(X0 + x + w / 2, 0, Z0 + z + d / 2, w, H, d, 'schoolWall', 4.5); m.castShadow = H > 18;
+          const H = h / 10; walls.push([X0 + x, Z0 + z, w, d, H]); if (h === RAIL) continue; const m = addBox(X0 + x + w / 2, 0, Z0 + z + d / 2, w, H, d, 'schoolWall', 4.5); m.castShadow = H > 18;
         }
         const grid = { X0, Z0, NX, NZ, cell, block(x, z, w, d, pad = .3) { for (let zz = Math.floor(z - d / 2 - pad); zz <= Math.ceil(z + d / 2 + pad) - 1; zz++) for (let xx = Math.floor(x - w / 2 - pad); xx <= Math.ceil(x + w / 2 + pad) - 1; xx++) { const q = (xx - X0) + (zz - Z0) * NX; if (q >= 0 && q < cell.length) cell[q] = 0; } } };
         info.grid = grid;
@@ -753,7 +758,7 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         const fl = (x0, x1, z0, z1, y, k, rep = 2) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0), uv.getY(i) * (z1 - z0)); const m = new THREE.Mesh(g, flMat(k, rep)); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y + .003, (z0 + z1) / 2); m.receiveShadow = true; group.add(m); if (y > 0) collide((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, y, z1 - z0); };
         const ceil = new THREE.MeshStandardMaterial({ map: mat('ceilTile').map, emissiveMap: mat('ceilTile').map, emissive: 0x6a655c, roughness: .95 }), lampM = new THREE.MeshBasicMaterial({ color: 0xf4f1e0 });
         for (const [x0, x1, z0, z1, y, ch, fk] of ROOMS) {
-          if (fk !== 'stone') fl(x0, x1, z0, z1, y, fk, fk === 'gymWood' ? 4 : fk === 'fAsphalt' ? 4 : 2);
+          if (fk !== 'stone') fl(x0, x1, z0, z1, y, fk, fk === 'gymWood' ? 4 : fk === 'oldConc' ? 4 : 2);
           if (!ch) continue;
           const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ry = y + ch;
           const r = new THREE.Mesh(worldBox(w, .3, d, 2.4), ceil); r.position.set(cx, ry + .15, cz); group.add(r); solids.push({ min: new V3(x0, ry, z0), max: new V3(x1, ry + .3, z1) });
@@ -789,7 +794,7 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         const desk = (x, y, z, ry = 0, tip = 0) => { const g = grp(x, y + (tip ? .32 : 0), z, ry, tip); part(g, 0, .735, 0, 1.15, .035, .58, birch); part(g, 0, .62, .03, 1, .13, .44, legM); for (const a of [-1, 1]) { for (const b of [-1, 1]) part(g, a * .5, .36, b * .22, .035, .72, .035, legM); part(g, a * .5, .04, 0, .035, .035, .5, legM); } drop(g, true); };
         const chair = (x, y, z, ry = 0, tip = 0) => { const g = grp(x, y + (tip ? .22 : 0), z, ry, tip); part(g, 0, .44, 0, .42, .03, .4, birch); part(g, 0, .78, .19, .42, .22, .025, birch); for (const a of [-1, 1]) { part(g, a * .18, .22, -.16, .025, .44, .025, legM); part(g, a * .18, .45, .18, .025, .9, .025, legM); } drop(g); };
         // on a wall: (x, z) is the wall face, ry turns it so its front looks along +z
-        const win_ = (x, y, z, ry, w = 2.6, h = 1.7) => { const g = grp(x, y, z, ry); part(g, 0, 1.15 + h / 2, .015, w, h, .02, paneM); for (const a of [-.5, 0, .5]) part(g, a * w, 1.15 + h / 2, .05, a ? .1 : .06, h + .1, .08, frameM); for (const a of [0, .68, 1]) part(g, 0, 1.15 + h * a, .05, w + .1, a === .68 ? .05 : .1, .08, frameM); part(g, 0, 1.08, .12, w + .3, .05, .24, frameM); part(g, 0, .55, .12, w * .8, .6, .16, frameM); for (let i = 0; i < 9; i++) part(g, (i / 8 - .5) * w * .74, .55, .21, .05, .52, .03, creamM); drop(g); };
+        const win_ = (x, y, z, ry, w = 2.6, h = 1.7) => { const g = grp(x, y, z, ry); part(g, 0, 1.15 + h / 2, .015, w, h, .02, paneM); for (const a of [-.5, 0, .5]) part(g, a * w, 1.15 + h / 2, .05, a ? .1 : .06, h + .1, .08, frameM); for (const a of [0, .68, 1]) part(g, 0, 1.15 + h * a, .05, w + .1, a === .68 ? .05 : .1, .08, frameM); part(g, 0, 1.08, .12, w + .3, .05, .24, frameM); part(g, 0, .55, .12, w * .8, .6, .16, frameM); for (let i = 0; i < 9; i++) part(g, (i / 8 - .5) * w * .74, .55, .21, .05, .52, .03, creamM); if (Math.random() < .3) for (let i = 0; i < 4; i++) { if (Math.random() < .2) continue; const o = part(g, rand(-.1, .1), 1.3 + i * h * .27, .13, w + .35, .24, .04, i % 2 ? birchD : birch); o.rotation.z = rand(-.12, .12); } drop(g); };
         const curtain = (x, y, z, ry, w = 2.6) => { const g = grp(x, y, z, ry); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) part(g, s * (w / 2 + .12 - i * .1), 1.95, .12 + (i % 2) * .05, .11, 2.1, .06, curtM); part(g, 0, 3.03, .13, w + .5, .05, .05, legM); drop(g); };
         const notice_ = (x, y, z, ry, w = 2.6) => { const g = grp(x, y, z, ry); part(g, 0, 2, .03, w, 1.25, .03, notM); for (const a of [-1, 1]) { part(g, a * w / 2, 2, .04, .07, 1.35, .06, birchD); part(g, 0, 2 + a * .65, .04, w + .07, .07, .06, birchD); } drop(g); };
         const extin = (x, y, z, ry) => { const g = grp(x, y, z, ry); part(g, 0, .75, .06, .36, .62, .06, redM_); part(g, 0, .75, .1, .22, .46, .05, M_L); drop(g); const c = mesh(new THREE.CylinderGeometry(.07, .07, .4, 10), redM_, x + Math.sin(ry) * .14, y + .72, z + Math.cos(ry) * .14, false); c.scale.setScalar(1); };
@@ -806,13 +811,14 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         const plain = m => { const u = m.geometry.attributes.uv; let mx = .01; for (let i = 0; i < u.count; i++) mx = Math.max(mx, u.getY(i)); const k = Math.min(1, .5 / mx); for (let i = 0; i < u.count; i++) u.setY(i, .46 + u.getY(i) * k); }; // only the painted upper half of the wall texture
         const doorway = (x, z, ax, w, y, ch, h = 3.05) => { const T = 2; if (ax === 'z') { plain(addBox(x, y + h, z, w, ch - h, T, 'schoolWall', 4.5)); for (const s of [-1, 1]) { deco(x + s * (w / 2 - .05), y, z, .1, h, T + .16, birchD); } deco(x, y + h - .1, z, w, .1, T + .16, birchD); } else { plain(addBox(x, y + h, z, T, ch - h, w, 'schoolWall', 4.5)); for (const s of [-1, 1]) deco(x, y, z + s * (w / 2 - .05), T + .16, h, .1, birchD); deco(x, y + h - .1, z, T + .16, .1, w, birchD); } };
         for (const x of [0, 25, -25]) doorway(x, 5, 'z', 2, F1, 4.2);
-        doorway(37, -29, 'x', 2, F1, 4.2); doorway(37, -57, 'x', 2, F1, 4.2); doorway(0, -69, 'z', 2, F1, 4.2); doorway(-28, -69, 'z', 2, F1, 4.2);
+        doorway(37, -29, 'x', 2, F1, 4.2); doorway(37, -57, 'x', 2, F1, 4.2); doorway(0, -69, 'z', 2, F1, 4.2); doorway(-28, -69, 'z', 2, F1, 4.2); doorway(9, -11, 'z', 2, F1, 4.2); doorway(-9, -47, 'z', 2, F1, 4.2);
         doorway(-66, -67, 'z', 2, F2, 4.2); doorway(-102, 5, 'z', 2, F3, 4.2); doorway(-89, 47, 'z', 2, F4, 4.4);
         doorway(-101, -61, 'z', 6, F2, 4.2, 3.65); doorway(-68, 13, 'z', 6, F3, 4.2, 3.4); doorway(-113, 13, 'z', 4, F3, 4.2, 3.4);
         // corridors
         { const W = win_, N = notice_, P = (x, y, z, ry) => pilaster(x, y, z, ry, 4.15), P4 = (x, y, z, ry) => pilaster(x, y, z, ry, 4.75);
           along('x', -2, -37, 36, F1, 0, 4, [W, W, N, W, fount, W, clock_]); along('x', -2, -39, 37, F1, 0, 8, [P]);
           along('x', 4, -36, 35, F1, Math.PI, 8, [P], [[-27, -23], [-1.5, 1.5], [23, 27]]);
+          for (const [a, n] of [[33, 8], [-12, 8], [-28, 8]]) lockers(a, F1, -12, Math.PI, n);
           for (const [a, n] of [[-32, 8], [-19, 10], [-10, 14], [7, 14], [15, 14], [31.5, 14]]) lockers(a, F1, 4, Math.PI, n);
           along('z', 44, -66, 0, F1, -Math.PI / 2, 4.4, [W, W, N, W, extin]); along('z', 44, -68, 2, F1, -Math.PI / 2, 8.8, [P]);
           along('z', 38, -66, -6, F1, Math.PI / 2, 5, [N, clock_, extin], [[-31, -27], [-59, -55]]);
@@ -826,7 +832,8 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           for (let a = -132; a < -70; a += 10) lockers(a, F4, 66, Math.PI, 16);
           for (const x of [-116, -100, -84]) { addBox(x, F4, 57, .8, 4.8, .8, 'schoolWall', 4.5); deco(x, F4, 57, .95, .25, .95, MS.trim); deco(x, F4 + 4.5, 57, 1, .3, 1, frameM); grid.block(x, 57, .8, .8); }
           along('z', -138, 27, 45, F4, Math.PI / 2, 4.5, [N, W]);
-          cable(-39.8, 37.8, 3.95, -1.7); cable(-129.8, -58.2, F2 + 3.95, -75.7); cable(-137.8, -56.2, F3 + 3.95, 6.3); cable(-137.8, -60.2, F4 + 4.5, 48.4); }
+          along('x', -18, -28, 35, F1, 0, 5.5, [W, null, N, W, extin]); along('x', -12, -33, 35, F1, Math.PI, 7, [N, null, W, clock_], [[7, 11]]); along('x', -46, -27, 35, F1, 0, 6, [W, N, null, W], [[-11, -7]]); along('x', -40, -27, 35, F1, Math.PI, 7.5, [null, N, W, fount]); along('z', -36, -43, -16, F1, Math.PI / 2, 5, [W, null, W, N]);
+          cable(-35.8, 37.8, 3.95, -17.7); cable(-29.8, 37.8, 3.95, -45.7); cable(-39.8, 37.8, 3.95, -1.7); cable(-129.8, -58.2, F2 + 3.95, -75.7); cable(-137.8, -56.2, F3 + 3.95, 6.3); cable(-137.8, -60.2, F4 + 4.5, 48.4); }
         // exit signs over the ways out
         for (const [x, y, z, ax] of [[37.8, 3.3, 1, 'x'], [41, 3.3, -69.6, 'z'], [-39.6, 3.3, -73, 'x'], [-63, F4 + 3.7, 65.7, 'z'], [-101, F2 + 3.8, -67.8, 'z']]) { deco(x, y, z, ax === 'x' ? .1 : .9, .3, ax === 'x' ? .9 : .1, MS.black); deco(x, y + .04, z, ax === 'x' ? .13 : .82, .22, ax === 'x' ? .82 : .13, greenGlow); }
         // stairwells: windows on the outer wall, tiled landings, wall rails
@@ -865,11 +872,32 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         for (const [z, side] of [[-10, -1], [-17, 1], [-24, 0], [-36, -1], [-43, 1], [-50, 0], [-60, -1], [-66, 1]]) {
           if (side === 0) { deskPile(41, z); } else if (side < 0) lockerFall(39.8, z, 3.6, .9); else lockerFall(42.2, z, 3.6, .9);
         }
-        bench(41, -30, 6, .6); bench(41, -55, 6, .6);
+        bench(41, -30, 6, .6); bench(42.2, -55, 3.6, .6);
         for (const [x, side] of [[34, 1], [26, -1], [18, 0], [10, 1], [2, -1], [-6, 0], [-14, 1], [-20, -1], [-30, 0], [-36, 1]]) {
           if (side === 0) deskPile(x, -73); else if (side > 0) lockerFall(x, -71.8, .9, 3.6); else lockerFall(x, -74.2, .9, 3.6);
         }
-        bench(22, -73, .6, 6); bench(-25, -73, .6, 6);
+        bench(22, -71.8, .6, 3.6); bench(-25, -74.2, .6, 3.6);
+        // the east hall has come down: slabs, beams and bent lockers up to the ceiling
+        { const hole = new THREE.MeshStandardMaterial({ color: 0x5f594f, roughness: 1 }), bar = M_(0x5a3a28); collide(41, 0, -20.6, 6, 4.2, 1.8); grid.block(41, -20.6, 6, 1.8);
+          for (let i = 0; i < 46; i++) { const h = rand(0, 3.7), s = rand(.5, 1.5) * (1.15 - h * .12), o = deco(38 + rand(.3, 5.7), h, -20.6 + rand(-.5, .5) * (2.9 - h * .3), s, s * rand(.35, .8), s * rand(.5, 1), i % 5 === 4 ? lockA : hole); o.rotation.set(rand(-.5, .5), rand(0, 3), rand(-.5, .5)); }
+          for (let i = 0; i < 9; i++) { const o = deco(38 + rand(.5, 5.5), rand(.8, 3), -20.6 + rand(-.8, .8), .06, rand(1.5, 3), .06, bar); o.rotation.set(rand(-1, 1), 0, rand(-1, 1)); }
+          label3('← 2층 계단', '돌아가는 길', '#7af7a8', 40, 3.4, -17.6, 1.7); label3('← 2층 계단', '', '#7af7a8', -33, 3.4, -44.6, 1.5); label3('2층 계단 →', '', '#7af7a8', 40.6, 3.4, -45.6, 1.5); label3('구관', '과학 · 미술', '#9a8a7a', 35, 3.4, -12.5, 1.2);
+          for (const [x, z] of [[9, -7], [-9, -52]]) { for (let i = 0; i < 3; i++) addBox(x + (i < 2 ? -3 : 3), 0, z + (i - 1) * 1.7, 1, 1, 1, 'woodDark'); for (const y of [.3, 1, 1.7, 2.4]) deco(x + 3, y, z + (z < -40 ? -3.6 : 2.6), 2.6, .05, .5, MS.steel); }
+          lockerFall(23, -13.1, 3.4, .9); deskPile(-14, -13.4); bench(-4, -16.2, .6, 3.6); deskPile(-33, -30); lockerFall(-15, -44.9, 3.4, .9); deskPile(12, -43); bench(22.5, -44.2, .6, 3.6); lockerFall(34, -41.1, 3.4, .9); }
+        // furniture along that way: it stands against the wall until he comes, then it goes over
+        info.topples = [];
+        const topple = (x, z, ry, kind) => { const g = new THREE.Group(), sx = Math.sin(ry), cz_ = Math.cos(ry), D = .5, w = kind === 'vend' ? 1.2 : kind === 'shelf' ? 2.4 : 1.88, h = kind === 'shelf' ? 2.3 : 2, along_ = Math.abs(cz_) > .5; g.rotation.order = 'YXZ'; g.position.set(x + sx * D, 0, z + cz_ * D); g.rotation.y = ry; g.userData.dyn = true; group.add(g);
+          const b = (px, y, pz, a, e, c, m) => part(g, px, y, pz - D, a, e, c, m);
+          if (kind === 'vend') { b(0, h / 2, .25, w, h, .5, redM_); b(0, h * .62, .51, w * .8, h * .5, .02, new THREE.MeshBasicMaterial({ color: 0x9adcf0 })); for (let i = 0; i < 12; i++) b((i % 4 - 1.5) * .22, h * .46 + (i / 4 | 0) * .3, .525, .1, .2, .02, [plasticM, M_B, frameM][i % 3]); b(0, .3, .51, w * .7, .22, .03, MS.black); }
+          else if (kind === 'shelf') { for (const s of [-1, 1]) b(s * (w / 2 - .03), h / 2, .22, .06, h, .44, birchD); b(0, h / 2, .02, w, h, .04, birchD); for (let i = 0; i < 6; i++) b(0, .06 + i * (h - .1) / 5, .22, w, .05, .44, birch); for (let i = 0; i < 5; i++) for (let q = 0; q < 9; q++) if (Math.random() < .8) b(-w / 2 + .2 + q * .25, .26 + i * (h - .1) / 5, .25, .17, .3, .26, [redM_, plasticM, creamM, M_B][(q * 3 + i) % 4]); }
+          else for (let i = 0; i < 4; i++) { const X = (i - 1.5) * .46, m = i % 3 === 2 ? lockB : lockA; b(X, h / 2, .2, .45, h, .4, m); b(X, h / 2, .41, .4, h * .9, .02, m); for (const k of [0, .06, .12]) b(X, 1.68 + k, .423, .22, .02, .01, MS.black); b(X + .14, 1.02, .43, .03, .14, .03, MS.steel); }
+          mergeStatic(g); for (const o of g.children) { o.castShadow = true; o.receiveShadow = true; }
+          const bxs = (lo, hi, H) => { const ax = x + sx * lo, az = z + cz_ * lo, bx = x + sx * hi, bz = z + cz_ * hi, W = w / 2; return { min: new V3(along_ ? x - W : Math.min(ax, bx), 0, along_ ? Math.min(az, bz) : z - W), max: new V3(along_ ? x + W : Math.max(ax, bx), H, along_ ? Math.max(az, bz) : z + W) }; };
+          const up = bxs(0, D, h), down = bxs(D, D + h, .5), gc = bxs(0, D + h, 1); grid.block((gc.min.x + gc.max.x) / 2, (gc.min.z + gc.max.z) / 2, gc.max.x - gc.min.x, gc.max.z - gc.min.z, .05); solids.push(up);
+          const q = { g, up, down, s: 0, t: 0, c: new V3((down.min.x + down.max.x) / 2, 0, (down.min.z + down.max.z) / 2), set(f) { const drop_ = f ? up : down, add_ = f ? down : up, i = solids.indexOf(drop_); if (i >= 0) solids.splice(i, 1); if (!solids.includes(add_)) solids.push(add_); g.rotation.x = f ? Math.PI / 2 : 0; q.s = f ? 2 : 0; q.t = 0; } }; info.topples.push(q); };
+        for (const [x, z, ry, k] of [[29, -12, Math.PI, 'shelf'], [5.5, -18, 0, 'locker'], [.5, -12, Math.PI, 'locker'], [-8.9, -18, 0, 'vend'], [-24.5, -12, Math.PI, 'shelf'], [-36, -38, Math.PI / 2, 'locker'], [-30, -25, -Math.PI / 2, 'shelf'], [-22.2, -40, Math.PI, 'locker'], [9, -46, 0, 'shelf'], [3, -40, Math.PI, 'vend'], [18.2, -46, 0, 'locker'], [27, -46, 0, 'shelf'], [38, -48.2, Math.PI / 2, 'locker'], [29.25, -76, 0, 'locker'], [6, -70, Math.PI, 'locker'], [-31.6, -70, Math.PI, 'locker']]) topple(x, z, ry, k);
+        info.fires = [[39.5, -19.2, 1.5], [42.5, -19, 1.7], [41, -22.2, 1.4], [20.5, -17.3, 1.1], [-1, -17.4, 1], [-16.5, -17.3, 1.3], [-34.8, -45, 1.5], [-31, -35, 1], [-19, -45.3, 1.1], [-3, -45.3, 1.2], [23.5, -40.7, 1.1], [43.2, -51, 1.2], [38.8, -66, 1.1], [24, -75.3, 1.2], [-3, -75.3, 1.2], [-17, -70.8, 1.1], [-39, -75.2, 1.4]];
+        for (const [x, z, s] of info.fires) for (let i = 0; i < 5; i++) { const q = rand(.2, .5) * s, o = deco(x + rand(-.5, .5), 0, z + rand(-.4, .4), q, q * .5, q, MS.black); o.rotation.y = rand(0, 3); }
         // a janitor's cart and a vending machine knocked over
         block(43, -6, 1, 1.6, 1.1, 'dark'); deco(43, 1.1, -6, .9, .05, 1.5, MS.barrelY);
         block(-10, -71, 2, .9, 1.9, 'dark'); deco(-10, .9, -70.5, 1.6, .8, .05, new THREE.MeshBasicMaterial({ color: 0x5ac8ff }));
@@ -976,13 +1004,13 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           bloodTex.wrapS = bloodTex.wrapT = THREE.ClampToEdgeWrapping; bloodTex.repeat.set(1, 1);
           const bm = new THREE.MeshStandardMaterial({ map: bloodTex, transparent: true, depthWrite: false, roughness: .3, polygonOffset: true, polygonOffsetFactor: -2 });
           const decal = (x, z, sc, y = .015, wall) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(sc, sc), bm); if (wall === undefined) { m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() * 7; } else m.rotation.y = wall; m.position.set(x, y, z); group.add(m); };
-          const spots = [[-3, 7.5, 0], [5, 13, 0], [0, 5, 0], [-18, 1.2, 0], [9, .8, 0], [24, 2.4, 0], [25, 12, 0], [20, 16, 0], [30, 9, 0], [41, -14, 0], [40, -40, 0], [42, -62, 0], [30, -73, 0], [6, -72, 0], [-18, -74, 0], [-46, -73, 0],
+          const spots = [[-3, 7.5, 0], [5, 13, 0], [0, 5, 0], [-18, 1.2, 0], [9, .8, 0], [24, 2.4, 0], [25, 12, 0], [20, 16, 0], [30, 9, 0], [41, -14, 0], [40, -40, 0], [42, -62, 0], [30, -73, 0], [6, -72, 0], [-18, -74, 0], [26, -14, 0], [4, -16, 0], [-13, -14, 0], [-33, -26, 0], [-24, -43, 0], [0, -42, 0], [20, -44, 0], [-46, -73, 0],
             [-70, -72, F2], [-92, -70, F2], [-120, -73, F2], [-101, -64, F2], [-110, -40, F2], [-96, -30, F2], [-88, -50, F2], [-81, -10, F2 + 2.3], [-100, 9, F3], [-70, 25, F3], [-120, 28, F3], [-134, 30, F4], [-110, 58, F4], [-84, 54, F4], [-63, 72, F4 + 2.6], [-70, 96, RF], [-56, 116, RF]];
           for (const [x, z, y] of spots) decal(x, z, rand(1.1, 2.3), y + .015);
           for (const [x, y, z, ry] of [[-10, 1.4, -1.94, 0], [17, 1.2, -1.94, 0], [-30, 1.6, 3.9, Math.PI], [43.9, 2, -12, -Math.PI / 2], [-110, F2 + 2, -75.9, 0], [-79.9, F3 + 2, 25, -Math.PI / 2]]) decal(x, z, 1.1, y, ry);
           const paperM = new THREE.MeshStandardMaterial({ color: 0xeeeae0, roughness: 1, side: THREE.DoubleSide });
           const papers = (x0, x1, z0, z1, y, n) => { for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.21, .3), paperM); m.rotation.set(-Math.PI / 2, 0, Math.random() * 7); m.position.set(rand(x0, x1), y + .012 + Math.random() * .004, rand(z0, z1)); group.add(m); } };
-          papers(-8, 8, 5, 19, 0, 20); papers(-38, 42, -1.5, 3.4, 0, 30); papers(17, 33, 7, 19, 0, 16); papers(38.5, 43.5, -68, -4, 0, 20); papers(-128, -60, -75, -69, F2, 24); papers(-136, -58, 7, 11, F3, 18); papers(-136, -62, 49, 65, F4, 24);
+          papers(-8, 8, 5, 19, 0, 20); papers(-38, 42, -1.5, 3.4, 0, 30); papers(17, 33, 7, 19, 0, 16); papers(-35, 37, -17.6, -12.4, 0, 46); papers(-35, 37, -45.6, -40.4, 0, 46); papers(-35.6, -30.4, -40, -18, 0, 16); papers(38.5, 43.5, -68, -4, 0, 20); papers(-128, -60, -75, -69, F2, 24); papers(-136, -58, 7, 11, F3, 18); papers(-136, -62, 49, 65, F4, 24);
           const glassM = new THREE.MeshStandardMaterial({ color: 0x9ab8c8, roughness: .1, metalness: .2, transparent: true, opacity: .5 });
           for (const [x, z, y] of [[-27, 1, 0], [3, 1, 0], [27, 1, 0], [-124, -75, F2], [-90, -75, F2], [-66, -75, F2]]) for (let k = 0; k < 6; k++) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(rand(.08, .25), rand(.08, .3)), glassM); sh.rotation.set(-Math.PI / 2, 0, Math.random() * 6); sh.position.set(x + rand(-1, 1), y + .02, z + rand(-.6, .6)); group.add(sh); }
           const flick = new THREE.MeshBasicMaterial({ color: 0xf4f1e0 });
@@ -999,7 +1027,6 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
         { const Y = F3, tile = new THREE.MeshStandardMaterial({ color: 0x6fb4c4, roughness: .3 }), tileD = new THREE.MeshStandardMaterial({ color: 0x2f7f9a, roughness: .3 });
           doorway(-16, 43, 'z', 2, Y, 4.2); doorway(12, 43, 'z', 2, Y, 4.2); doorway(-20, 51, 'z', 2, Y, 4.2); doorway(-3, 68, 'x', 2, Y, 4.2);
           label3('별관 →', '구름다리', '#ffd166', -57.4, Y + 3.5, 9, 1.5); label3('별관', '1학년', '#f0e8d0', -41, Y + 3.7, 43.6, 1.8); label3('1-2', '', '#f0e8d0', -16, Y + 3.5, 44.4, 1.3); label3('음악실', '', '#f0e8d0', 12, Y + 3.5, 44.4, 1.3); label3('수영장', 'POOL', '#7ad8ff', -20, Y + 3.5, 49.6, 1.4); label3('보건실', '+', '#9af7c8', -4.4, Y + 3.6, 68, 1.3);
-          for (let z = 15; z < 43; z += 4) for (const x of [-43.9, -38.1]) { deco(x, Y, z, .14, 2.5, .14, legM); } for (const x of [-43.9, -38.1]) deco(x, Y + 2.45, 28, .1, .1, 30, legM);
           lockerFall(-42.6, 21, 2.6, .9); lockerFall(-39.4, 31, 2.6, .9); deskPile(-41, 38);
           along('x', 50, -40, 28, Y, Math.PI, 4.4, [win_, notice_, win_, extin, win_, clock_], [[-21, -19]]); along('x', 44, -36, 26, Y, 0, 8.6, [notice_, win_], [[-17, -15], [11, 13]]); lockers(-28, Y, 44, 0, 14); lockers(-2, Y, 44, 0, 16); lockers(22, Y, 44, 0, 12); cable(-43.6, 29.6, Y + 3.95, 49.6);
           deskPile(-30, 48.4); lockerFall(-6, 45.4, 3.6, .9); lockerFall(8, 48.6, 3.6, .9); for (let i = 0; i < 9; i++) { const q = rand(.8, 1.7); addBox(28 + rand(-1, 1), Y, 47 + rand(-2.4, 2.4), q, q * .7, q, 'stone'); } grid.block(28, 47, 4, 6);
@@ -1030,12 +1057,17 @@ export function createMaps({ scene, renderer, sky, sun, hemi }) {
           stairB: gate(info, -81, -1.5, 6, .3, 4.2, 'shutter', F3), stairC: gate(info, -135, 12.4, 6, .3, 4.2, 'shutter', F3), roof: gate(info, -63, 85.6, 6, .3, 3.2, 'shutter', RF),
           bridge: gate(info, -55.5, 9, .3, 6, 4.2, 'shutter', F3), annex: gate(info, -41, 44.2, 6, .3, 4.2, 'shutter', F3), pool: gate(info, -20, 51, 2.4, .25, 3.06, 'wood', F3), med: gate(info, -3, 68, .25, 2.4, 3.06, 'shutter', F3),
         };
-        skylineCity(150); clouds(10, 70);
+        // ceilings that gave way: hanging panels, a dangling lamp, wires, plaster on the floor
+        { const pl = new THREE.MeshStandardMaterial({ color: 0xa8a396, roughness: 1 }), gap = new THREE.MeshBasicMaterial({ color: 0x0c0a0b }); for (const [x, z, y, ch] of [[-14, 1, F1, 4.2], [14, .4, F1, 4.2], [31, 1.4, F1, 4.2], [10, -15, F1, 4.2], [-24, -15, F1, 4.2], [-33, -40, F1, 4.2], [2, -43, F1, 4.2], [26, -43, F1, 4.2], [-6, -73, F1, 4.2], [-72, -72, F2, 4.2], [-96, -72, F2, 4.2], [-114, -72, F2, 4.2], [-69, 9, F3, 4.2], [-95, 9, F3, 4.2], [-121, 9, F3, 4.2], [-47, 9, F3, 4.2], [-34, 47, F3, 4.2], [2, 47, F3, 4.2], [18, 47, F3, 4.2], [-124, 53, F4, 4.8], [-88, 60, F4, 4.8], [-76, 54, F4, 4.8]]) {
+          const Y = y + ch; deco(x, Y - .012, z, 2.4, .02, 1.6, gap); for (let i = 0; i < 3; i++) { const o = deco(x + rand(-1.2, 1.2), Y - .5, z + rand(-.8, .8), 1.15, .04, .56, pl); o.rotation.set(rand(-.9, .9), rand(0, 1), rand(-.6, .6)); } { const o = deco(x + .5, Y - .85, z, 1.5, .06, .26, MS.steel); o.rotation.z = .5; } for (let i = 0; i < 4; i++) { const l = rand(.5, 1.4), o = deco(x + rand(-1, 1), Y - l, z + rand(-.7, .7), .025, l, .025, i % 2 ? MS.black : redM_); o.rotation.z = rand(-.12, .12); }
+          for (let i = 0; i < 9; i++) { const q = rand(.08, .4), o = deco(x + rand(-1.5, 1.5), y, z + rand(-1.2, 1.2), q, q * .25, q * .8, pl); o.rotation.y = rand(0, 3); } } }
+        buildOutside(info, { mat, group, X0, Z0, NX, NZ, cell: info.cells.cell, top, fy, code, ROOMS, walls, F3, RF, cloudTex, anims, collide });
         info.spawn = { p: new V3(0, 0, 12.5), yaw: 0 };
         info.story = { G, water: info.water, lamps: [[lampM, 'color'], [ceil, 'emissive'], [paneM, 'color']], F: [F1, F2, F3, F4, RF], heli: info.heli, heliPad: info.heliPad,
           students: [new V3(-4, 0, 11), new V3(4, 0, 11), new V3(-4, 0, 15.5), new V3(4, 0, 15.5)],
           // the coach's ambush doors along the chase: [trigger point the player passes, where he bursts out]
-          ambush: [[new V3(41, 0, -22), new V3(37, 0, -29)], [new V3(41, 0, -48), new V3(37, 0, -57)], [new V3(8, 0, -73), new V3(0, 0, -69.2)], [new V3(-20, 0, -73), new V3(-28, 0, -69.2)]],
+          topples: info.topples, fires: info.fires, out: info.out,
+          ambush: [[new V3(16, 0, -15), new V3(9, 0, -11)], [new V3(-16, 0, -43), new V3(-9, 0, -47)], [new V3(41, 0, -49), new V3(37, 0, -57)], [new V3(8, 0, -73), new V3(0, 0, -69.2)], [new V3(-20, 0, -73), new V3(-28, 0, -69.2)]],
         };
       } },
   ];

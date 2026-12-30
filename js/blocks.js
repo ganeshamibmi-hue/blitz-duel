@@ -27,7 +27,7 @@ function face(L, Z, boss, seed, s = 1, X = 0, Y = 0, F = -.176, brow = 0x15110e,
   if (!Z) { // brows, narrow eyes, a nose and a straight mouth
     for (const e of [-1, 1]) { q(.062, .034, 0xe9e6df, e * .076, .028); q(.03, .034, 0x2a2018, e * .072, .028); L[L.length - 1][6] -= .003; q(.066, .01, 0x17130f, e * .076, .049); L[L.length - 1][6] -= .004; L.push([.078 * s, .016 * s, .02 * s, brow, X + e * .078 * s, Y + .07 * s, F - .002, { c: 0, r: [0, 0, e * -.08] }]); }
     L.push([.04 * s, .085 * s, .034 * s, nose, X, Y - .012 * s, F - .006, { c: .008, r: [.18, 0, 0] }]); q(.1, .012, 0x6e3a30, 0, -.088); q(.07, .008, nose, 0, -.108); return; }
-  const eye = boss ? 0xff3a1c : 0xe8ff4a;
+  const eye = boss === 2 ? 0xb8ff2e : boss ? 0xff3a1c : 0xe8ff4a;
   q(.085, .07, 0x12160f, -.078, .03); q(.085, .07, 0x12160f, .078, .03);
   q(.05, .04, eye, -.078, .03, { g: 1 }); L[L.length - 1][6] -= .004; q(seed % 2 ? .03 : .05, .04, eye, .078, .026, { g: 1 }); L[L.length - 1][6] -= .004;
   q(.19, .07, 0x2a0d0c, 0, -.085); for (let i = 0; i < 4; i++) { q(.026, .028, 0xe9e2c4, -.066 + i * .044, i % 2 ? -.105 : -.066); L[L.length - 1][6] -= .004; }
@@ -35,7 +35,7 @@ function face(L, Z, boss, seed, s = 1, X = 0, Y = 0, F = -.176, brow = 0x15110e,
 
 function make(s, team) {
   const f = s.fit, Z = !!s.z, R = rng((s.seed || 1) * 7919 + 13), big = (s.bulk || 1) > 1.15, fus = s.boss === 'fusion', thin = s.boss === 'coach', arm = !!f.armor, G = {};
-  const W = big ? 1.26 : 1, skin = fus ? 0x3b2030 : Z ? mix(s.skin ?? 0x9aa48a, 0x5f9a3c, .55) : s.skin ?? 0xe3bc96, skinD = mix(skin, 0x1d2a12, .4), grim = c => fus ? mix(c, 0x140c16, .72) : Z ? mix(c, 0x2a2c20, .28) : c;
+  const W = big ? 1.26 : 1, skin = fus ? 0x66794a : Z ? mix(s.skin ?? 0x9aa48a, 0x5f9a3c, .55) : s.skin ?? 0xe3bc96, skinD = mix(skin, 0x1d2a12, .4), grim = c => fus ? mix(c, 0x1c2016, .45) : Z ? mix(c, 0x2a2c20, .28) : c;
   const top = arm ? team : grim(f.top), pants = grim(f.pants ?? f.skirt ?? 0x333333), shoe = grim(f.shoe ?? 0x222222), hair = f.hair ?? 0x15110e, legC = f.skirt != null ? skin : pants, shinC = f.skirt != null ? grim(f.sock ?? 0xe8e8ea) : pants, GEAR = 0x2b3038, POD = 0xa6ff2e;
   const tw = .45 * W, td = .235 * W, aw = .15 * (big ? 1.3 : thin ? .85 : 1), lw = .196 * (big ? 1.25 : 1);
   // rot growths: little glowing cubes
@@ -69,7 +69,7 @@ function make(s, team) {
   { const L = arm ? [[.35, .3, .35, mix(team, 0x20262e, .45), 0, .045, 0, { c: .045 }], [.3, .13, .3, 0x1b2027, 0, -.1, -.01, { c: .03 }]] : [[.33, .22, .34, skin, 0, .08, 0, { c: .03 }], [.3, .17, .31, skin, 0, -.075, -.008, { c: .04 }]], H = (w, h, d, x, y, z) => L.push([w, h, d, hair, x, y, z]);
     if (arm) { L.push([.3, .13, .04, 0x14181d, 0, .035, -.17], [.27, .045, .02, 0x7ff9ff, 0, .045, -.187, { g: .9, c: .005 }], [.12, .07, .05, GEAR, 0, -.1, -.16, { c: .012 }], [.36, .05, .36, GEAR, 0, -.075, 0], [.05, .03, .3, team, 0, .2, 0]); for (const q of [-1, 1]) L.push([.04, .12, .12, GEAR, q * .18, .02, 0]); }
     else {
-      face(L, Z, !!s.boss, s.seed | 0, 1, 0, 0, -.176, mix(hair, 0x000000, .2), mix(skin, 0x7a4630, .16)); const st = f.style;
+      face(L, Z, fus ? 2 : !!s.boss, s.seed | 0, 1, 0, 0, -.176, mix(hair, 0x000000, .2), mix(skin, 0x7a4630, .16)); const st = f.style;
       if (Z) { L.push([.08, .06, .012, skinD, .11, -.03, -.172, { c: 0 }], [.012, .12, .1, 0x5a1512, .172, 0, .03, { c: 0 }]); pods(L, big ? 3 : 1, () => [(R() < .5 ? -1 : 1) * .16, .05 + R() * .14, .02 + R() * .12]); }
       if (f.glasses) { for (const q of [-1, 1]) L.push([.11, .02, .014, 0x15171a, q * .075, .075, -.184, { c: 0 }], [.11, .02, .014, 0x15171a, q * .075, -.015, -.184, { c: 0 }], [.014, .1, .014, 0x15171a, q * .125, .03, -.184, { c: 0 }], [.014, .1, .014, 0x15171a, q * .025, .03, -.184, { c: 0 }]); }
       if (st === 'cap') L.push([.36, .1, .36, 0xf2f2ee, 0, .2, 0], [.3, .13, .3, 0xffffff, 0, .29, 0]);
@@ -95,8 +95,14 @@ function make(s, team) {
   if (fus) { // a heap of bodies: blocks piled round an opening for the heart, faces in some of them
     const cs = [f.top, 0x1f2a44, 0x2a4a8a, 0x6f747d, 0xc4ad84].map(grim), L = [[.72, .52, .3, mix(skin, 0x3a1512, .25), 0, 1.1, .18], [.24, .5, .34, cs[0], .33, 1.12, -.02], [.24, .5, .34, cs[1], -.33, 1.12, -.02], [.62, .22, .42, cs[2], 0, 1.42, .06], [.56, .2, .4, cs[3], 0, .8, .04], [.38, .34, .02, 0x3a0c0a, 0, 1.12, -.02, { c: 0 }]];
     for (let i = 0; i < 16; i++) { const a = R() * 6.28, c = Math.cos(a), z = Math.sin(a), y = .78 + R() * .74, k = .13 + R() * .13; if (Math.abs(c) < .6 && z < 0 && Math.abs(y - 1.12) < .3) continue; L.push([k, k, k, R() < .55 ? skin : cs[i % 5], c * .42, y, .08 + z * .26, { r: [R(), R(), R()] }]); }
-    [[.33, 1.36, -.2, .26, 3], [-.34, 1.22, -.21, .24, 4], [.17, .8, -.2, .23, 5], [-.17, .76, -.19, .21, 6]].forEach(([x, y, z, k, sd]) => { L.push([k, k, k, skin, x, y, z, { c: .02 }]); face(L, true, true, sd, k / .34, x, y, z - k / 2 - .004); });
-    pods(L, 12, () => { const a = R() * 3.1; return [Math.cos(a) * .46, .8 + R() * .7, .12 + Math.sin(a) * .26]; }); G.mass = mesh(L);
+    [[.33, 1.36, -.2, .26, 3], [-.34, 1.22, -.21, .24, 4], [.17, .8, -.2, .23, 5], [-.17, .76, -.19, .21, 6]].forEach(([x, y, z, k, sd]) => { L.push([k, k, k, skin, x, y, z, { c: .02 }]); face(L, true, 2, sd, k / .34, x, y, z - k / 2 - .004); });
+    // glowing veins between the bodies, wounds, bones that broke through
+    for (let i = 0; i < 16; i++) { const a = R() * 6.28, y = .74 + R() * .8; if (Math.sin(a) < 0 && Math.abs(Math.cos(a)) < .5 && Math.abs(y - 1.12) < .28) continue; L.push([.022, .16 + R() * .2, .022, POD, Math.cos(a) * .47, y, .06 + Math.sin(a) * .33, { g: 1, c: 0, r: [R() - .5, 0, (R() - .5) * 2] }]); }
+    for (let i = 0; i < 7; i++) L.push([.06 - i % 2 * .02, .3 - i % 3 * .06, .06, 0xcdbf90, (i % 2 ? .1 : -.1), .86 + i * .11, .4 + (i % 3) * .04, { r: [.9, 0, (i % 2 ? -.4 : .4)] }]);
+    pods(L, 18, () => { const a = R() * 3.1; return [Math.cos(a) * .46, .8 + R() * .7, .12 + Math.sin(a) * .26]; }); G.mass = mesh(L);
+    { const M = mix(skin, 0x2a3a1c, .3), J = [[.2, .05, .2, M, 0, -.05, -.07], [.16, .03, .16, 0x5a1214, 0, -.02, -.07]]; for (let q = 0; q < 4; q++) J.push([.022, .05, .022, 0xd8caa0, -.06 + q * .04, 0, -.155]); G.jaw = mesh(J); G.neck = mesh([[.2, .22, .2, M, 0, 0, 0]]); }
+    // one joint of a tentacle, a metre long and a metre wide: meat, a ridge, suckers that glow
+    G.tent = mesh([[.8, 1.12, .8, mix(skin, 0x3a2430, .45), 0, .5, 0, { c: .1 }], [.92, .3, .92, mix(skin, 0x2a3a1c, .5), 0, .5, 0, { c: .08 }], [.4, .8, .3, mix(skin, 0x1a140e, .55), 0, .5, .4, { c: .06 }], [.34, .34, .2, 0x3c5218, 0, .28, -.42, { c: .04 }], [.22, .22, .2, POD, 0, .28, -.48, { g: 1, c: .03 }], [.26, .26, .2, 0x3c5218, 0, .76, -.42, { c: .04 }], [.16, .16, .2, POD, 0, .76, -.47, { g: 1, c: .03 }]]);
   }
   return G;
 }
