@@ -312,6 +312,16 @@ export const S = {
       for (let i = 0; i < 5; i++) part();
       const tick = () => { if (next < c.currentTime && !k) next = c.currentTime + .1; if (next < c.currentTime + 2.6) part(); while (next < c.currentTime + .5) part(); }; every(70, tick); return;
     }
+    if (kind === 'terror') { // the last struggle: strings with no key sliding up for ever, a slow heart that hurries, things scraping, breath
+      drone(32.7, 'sawtooth', 210, .17); drone(34.6, 'sawtooth', 190, .15); drone(2093, 'sine', 5000, .009); drone(2217, 'sine', 5000, .009); let n = 0;
+      every(1300, () => { const t = T() + .05, o = c.createGain(); o.gain.value = .5; o.connect(bus); const f0 = 180 * Math.pow(2, (n % 12) / 12), late = Math.min(1, n / 14);
+        for (const r of [1, 1.06, 1.414, 1.5, 2.12]) { const s = c.createOscillator(), g = c.createGain(), l = c.createBiquadFilter(); s.type = 'sawtooth'; s.frequency.setValueAtTime(f0 * r, t); s.frequency.exponentialRampToValueAtTime(f0 * r * 1.12, t + 2.7); l.type = 'bandpass'; l.frequency.value = 900 + n % 12 * 90; l.Q.value = .8; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.05, t + 1.3); g.gain.linearRampToValueAtTime(.0001, t + 2.7); s.connect(l); l.connect(g); g.connect(o); s.start(t); s.stop(t + 2.8); }
+        for (let i = 0; i < (late > .5 ? 3 : 2); i++) { const b = t + i * 1.3 / (late > .5 ? 3 : 2); tone(o, b, 'sine', 58, 34, .004, 1, .2); tone(o, b + .17, 'sine', 50, 30, .004, .75, .2); }
+        if (n % 2 === 0) noiseHit(o, t, 'bandpass', 420, 2.5, .55, .2, 1.2, 900); if (n % 5 === 3) { const q = rand(1400, 2300); tone(o, t + .4, 'sawtooth', q, q * .62, .02, .06, 1.1); noiseHit(o, t + .4, 'bandpass', q, 14, .02, .5, 1.1, q * .6); }
+        if (n % 7 === 5) [1, 1.06, 1.19, 1.5, 1.6, 2.12].forEach(r => tone(o, t, 'sawtooth', 740 * r, 700 * r, .004, .07, .9)); if (n % 8 === 2) [987, 932, 1245, 1175].forEach((q, i) => tone(o, t + i * .31, 'triangle', q * 1.01, q, .004, .09, 1.1));
+        setTimeout(() => { try { o.disconnect(); } catch (e) { } }, 5200); n++; });
+      return;
+    }
     if (kind === 'horror') {
       drone(43.6, 'sawtooth', 300, .32); drone(46.2, 'sawtooth', 260, .26); drone(1318, 'sine', 4000, .018); drone(1396, 'sine', 4000, .015);
       let beat = 0; every(380, () => { beat++; const t = T(), o = c.createGain(); o.gain.value = .8; o.connect(bus); if (beat % 2 === 0) { tone(o, t, 'sine', 64, 38, .004, 1, .16); tone(o, t + .17, 'sine', 56, 34, .004, .7, .18); } if (Math.random() < .07) { const s = c.createGain(); s.gain.value = .5; s.connect(bus); [1, 1.059, 1.414].forEach(r => tone(s, t, 'sawtooth', 900 * r, 1800 * r, .2, .09, 1.2)); } });
@@ -343,8 +353,9 @@ export const S = {
   },
   musicDuck(on) { const M = A.mus; if (!M || !A.ctx) return; const t = A.ctx.currentTime; try { M.bus.gain.cancelScheduledValues(t); M.bus.gain.setValueAtTime(Math.max(.0001, M.bus.gain.value), t); M.bus.gain.linearRampToValueAtTime(on ? .12 : .55, t + .3); } catch (e) { } },
   musicStop(fade = 1.2) {
-    const M = A.mus; if (!M) return; A.mus = null; M.timers.forEach(clearInterval);
-    const c = A.ctx; if (!c) return; const t = c.currentTime;
+    const M = A.mus; if (!M) return; A.mus = null; const long = fade > 2, halt = () => M.timers.forEach(clearInterval); if (!long) halt(); // a long fade keeps playing underneath until it is gone
+    const c = A.ctx; if (!c) { halt(); return; } const t = c.currentTime;
+    if (long) { try { M.bus.gain.cancelScheduledValues(t); M.bus.gain.setValueAtTime(Math.max(.0001, M.bus.gain.value), t); M.bus.gain.exponentialRampToValueAtTime(.012, t + fade * .9); M.bus.gain.linearRampToValueAtTime(0, t + fade); } catch (e) { } setTimeout(() => { halt(); for (const n of M.nodes) { try { n.stop(); } catch (e) { } } try { M.bus.disconnect(); } catch (e) { } }, fade * 1000 + 100); return; }
     try { M.bus.gain.cancelScheduledValues(t); M.bus.gain.setValueAtTime(Math.max(.0001, M.bus.gain.value), t); M.bus.gain.exponentialRampToValueAtTime(.0001, t + fade); } catch (e) { }
     setTimeout(() => { for (const n of M.nodes) { try { n.stop(); } catch (e) { } } try { M.bus.disconnect(); } catch (e) { } }, fade * 1000 + 100);
   },
