@@ -1,4 +1,5 @@
 // Sound engine: recorded samples (js/sfx.js, CC0) for weapons, foley and creatures; synthesis for sci-fi and music
+import { Song, songPrep, songPlay } from './song.js';
 export const A = { ctx: null, vol: 0.7, loops: new Set() };
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -288,9 +289,13 @@ export const S = {
   pickup() { if (!A.ctx) return; const t = T(), o = out(null, .2, .5); tone(o, t, 'triangle', 660, 660, .005, .4, .1); tone(o, t + .08, 'triangle', 990, 990, .005, .4, .18); },
   heartbeat() { if (!A.ctx) return; const t = T(), o = out(null, 0, .9); tone(o, t, 'sine', 62, 40, .005, 1, .14); tone(o, t + .2, 'sine', 55, 36, .005, .7, .16); },
   // ---- music: synthesized loops (horror chase, mourning, boss, tension) ----
-  music(kind) {
+  music(kind, from = 0) {
     if (!A.ctx || A.rendering) return; if (A.mus && A.mus.kind === kind) return; S.musicStop();
     if (!kind) return;
+    if (kind === 'fusion') { // your own track if you chose one, the usual boss music if not
+      if (!Song.buf) { S.music('boss'); const M = A.mus; songPrep(A.ctx).then(b => { if (b && M && A.mus === M) S.music('fusion'); }); return; }
+      const c = A.ctx, bus = c.createGain(); bus.gain.value = .55; bus.connect(A.master); A.mus = { kind, bus, nodes: [songPlay(c, bus, from)], timers: [] }; return;
+    }
     const c = A.ctx, bus = c.createGain(); bus.gain.setValueAtTime(0.0001, c.currentTime); bus.gain.exponentialRampToValueAtTime(.55, c.currentTime + 1.5); bus.connect(A.master);
     const M = A.mus = { kind, bus, nodes: [], timers: [] }, keep = n => (M.nodes.push(n), n);
     const drone = (f, type, cut, g0) => { const o = keep(c.createOscillator()); o.type = type; o.frequency.value = f; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cut; const g = c.createGain(); g.gain.value = g0; o.connect(lp); lp.connect(g); g.connect(bus); o.start(); const l = keep(c.createOscillator()); l.frequency.value = rand(.07, .2); const lg = c.createGain(); lg.gain.value = cut * .45; l.connect(lg); lg.connect(lp.frequency); l.start(); return g; };

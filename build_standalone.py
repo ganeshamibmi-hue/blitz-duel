@@ -14,7 +14,8 @@ html = re.sub(r'<!--mods-->.*?<!--/mods-->', '', idx, flags=re.S)
 html = re.sub(r'<script type="module" src="js/main.js[^"]*">', '<script type="module" src="js/main.js">', html)
 mods = [('three', 'three.module.js', {}),
         ('sfx', 'js/sfx.js', {}),
-        ('audio', 'js/audio.js', {'./sfx.js': 'sfx'}),
+        ('song', 'js/song.js', {}),
+        ('audio', 'js/audio.js', {'./song.js': 'song', './sfx.js': 'sfx'}),
         ('models', 'js/models.js', {'../three.module.js': 'three'}),
         ('guns', 'js/guns.js', {'../three.module.js': 'three', './models.js': 'models'}),
         ('levels', 'js/levels.js', {'../three.module.js': 'three'}),
@@ -39,7 +40,7 @@ mods = [('three', 'three.module.js', {}),
         ('account', 'js/account.js', {'./cloud.js': 'cloud'}),
         ('story', 'js/story.js', {}),
         ('motion', 'js/motion.js', {'../three.module.js': 'three'}),
-        ('main', 'js/main.js', {'./base.js': 'base', './gate.js': 'gate', './power.js': 'power', './story.js': 'story', '../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './blocks.js': 'blocks', './crowd.js': 'crowd', './motion.js': 'motion', './guns.js': 'guns', './maps.js': 'maps', './shop.js': 'shop', './rot.js': 'rot', './p2p.js': 'p2p', './account.js': 'account'})]
+        ('main', 'js/main.js', {'./song.js': 'song', './base.js': 'base', './gate.js': 'gate', './power.js': 'power', './story.js': 'story', '../three.module.js': 'three', './audio.js': 'audio', './models.js': 'models', './blocks.js': 'blocks', './crowd.js': 'crowd', './motion.js': 'motion', './guns.js': 'guns', './maps.js': 'maps', './shop.js': 'shop', './rot.js': 'rot', './p2p.js': 'p2p', './account.js': 'account'})]
 blocks = []
 for name, path, deps in mods:
     src = (root / path).read_text(encoding='utf-8').replace('</script', '<\\/script')

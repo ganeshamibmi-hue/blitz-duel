@@ -2,6 +2,7 @@ import * as THREE from '../three.module.js';
 import { createBase } from './base.js';
 import { createGates } from './gate.js';
 import { createPower } from './power.js';
+import { Song, songPrep, songFree, songLoad, songSet, songDel } from './song.js';
 import { A, SMP, bakeSounds, audioInit, setVol, S, updateListener, stopLoops, audioTick } from './audio.js';
 import { buildBlocks, preblock, bodyParts } from './blocks.js';
 import { createCrowd } from './crowd.js';
@@ -3352,6 +3353,14 @@ $('sens').value = sens; $('sensV').textContent = sens.toFixed(2); $('vol').value
 $('shake').addEventListener('input', e => { camShake = +e.target.value; $('shakeV').textContent = Math.round(camShake * 100) + '%'; save(); });
 $('sens').addEventListener('input', e => { sens = +e.target.value; $('sensV').textContent = sens.toFixed(2); save(); });
 $('vol').addEventListener('input', e => { setVol(+e.target.value); save(); });
+// your own track for the fusion fight
+let songT = 0; const songUI = m => { $('songN').textContent = m || Song.name || '기본 보스 음악'; $('songTry').hidden = $('songDel').hidden = !Song.name; };
+const songHush = () => { clearTimeout(songT); if (songT) { songT = 0; S.music(null); if (!story.on) songFree(); } };
+$('songPick').onclick = () => { audioInit(); $('songF').click(); };
+$('songF').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; songHush(); songUI('읽는 중…'); try { await songSet(A.ctx, f); songUI(); } catch (er) { await songLoad(); songUI('이 파일은 쓸 수 없어요'); } if (!story.on) songFree(); };
+$('songTry').onclick = async () => { audioInit(); if (songT) { songHush(); return; } if (story.on) return; if (await songPrep(A.ctx)) { S.music('fusion', Math.max(0, Song.b - 6)); songT = setTimeout(songHush, 14000); } };
+$('songDel').onclick = async () => { songHush(); await songDel().catch(() => { }); songUI(); };
+songLoad().then(() => songUI());
 segPick('segSize', v => { game.size = +v; save(); renderModes(); });
 segPick('segDiff', v => { game.diff = v; save(); });
 segSet('segSize', game.size); segSet('segDiff', game.diff);
@@ -3924,7 +3933,7 @@ function beginBeat(retry) {
   }
   if (!retry) message(st.name, st.obj, 2.4); else message(st.name, '체크포인트에서 다시 시작', 2.2);
   const intro = SCRIPT[st.id].intro;
-  S.music(st.type === 'chase' || st.type === 'flee' ? 'chase' : st.type === 'boss' ? 'boss' : i >= 1 ? 'tension' : null);
+  S.music(st.type === 'chase' || st.type === 'flee' ? 'chase' : st.type === 'boss' ? 'boss' : i >= 1 ? 'tension' : null); if (i >= BI('stairs') && i <= BI('fusion')) songPrep(A.ctx);
   if (st.breach) { story.phase = 'breach'; story.t = 0; G.A.close(); storySay(intro); return; }
   if (st.open && G[st.open]) { G[st.open].open(); }
   if (st.pre) for (let k = 0; k < st.pre; k++) { const z = spawnZombie(Math.random() < .3 ? 'runner' : 'walker', new V3(rand(17.5, 32.5), 0, rand(7.5, 18.5))); if (z) z.targetT = rand(.3, 1.2); }
@@ -3948,7 +3957,7 @@ function fusionCut(retry) {
   S.music(null);
   for (const z of story.pool) if (z.alive) parkZombie(z);
   const b = spawnBoss('fusion', new V3(CLIMB.x0, Y - 7, 112)); b.cutRise = 1; b.yaw = Math.PI / 2; b.climbT = null;
-  const go = () => { if (!story.on) return; b.cutRise = 0; placeEnt(b, bp(st, st.bossAt), Math.PI / 2); if (story.fph > 1) { b.phase = story.fph - 1; b.hp = 1; b.trans = 1; } story.phase = 'intro'; story.t = 0; S.music('boss'); storySay(SCRIPT.fusion.intro); };
+  const go = () => { if (!story.on) return; b.cutRise = 0; placeEnt(b, bp(st, st.bossAt), Math.PI / 2); if (story.fph > 1) { b.phase = story.fph - 1; b.hp = 1; b.trans = 1; } story.phase = 'intro'; story.t = 0; S.music('fusion'); storySay(SCRIPT.fusion.intro); };
   if (retry) { go(); return; }
   playCut([
     { p: [-64.5, Y + 2.1, 90.5], p2: [-63.6, Y + 2, 91.5], look: [-50, Y + 1.3, 106], d: 2.6, say: [['지호', '…벽 쪽에서 무슨 소리야?']], fn: () => S.groan(new V3(-40, Y, 112), 2) },
@@ -5004,7 +5013,7 @@ function storyReward(r, nAlive) {
 function leaveStory() {
   fireStop(); while (chunks.length) dropOne(0); story.darkT = 0; if (dk) { dk = 0; setDark(0); } renderer.toneMappingExposure = 1; dkBase = null;
   story.on = false; sayQ.length = 0; $('stSub').classList.remove('on'); if (proOn) { proDone = null; endPro(); } story.cut = null; story.worker = null; clearActors(); dropAvatar(); $('cutBars').classList.remove('on'); $('hud').style.opacity = ''; $('bossBar').hidden = true;
-  S.music(null); clearAcid(); for (const it of story.items) scene.remove(it.g); story.items = []; story.escapeT = 0; story.gone = null; story.ride = null; clearFinale(); $('useP').classList.remove('on');
+  S.music(null); songFree(); clearAcid(); for (const it of story.items) scene.remove(it.g); story.items = []; story.escapeT = 0; story.gone = null; story.ride = null; clearFinale(); $('useP').classList.remove('on');
   $('inf').hidden = true; $('stObj').hidden = true; $('infOv').style.opacity = 0; $('storyEnd').hidden = true;
 }
 function updateInfUI() {
