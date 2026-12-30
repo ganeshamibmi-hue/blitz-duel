@@ -294,7 +294,7 @@ export const S = {
     if (!A.ctx || A.rendering) return; if (A.mus && A.mus.kind === kind) return; S.musicStop();
     if (!kind) return;
     if (kind === 'fusion') { // your own track if you chose one, the theme written for this fight if not
-      if (!Song.buf) { S.music('theme'); const M = A.mus; songPrep(A.ctx).then(b => { if (b && M && A.mus === M) S.music('fusion'); }); return; }
+      if (!Song.buf || !Song.on) { S.music('theme'); const M = A.mus; songPrep(A.ctx).then(b => { if (b && M && A.mus === M) S.music('fusion'); }); return; }
       const c = A.ctx, bus = c.createGain(); bus.gain.value = .55; bus.connect(A.master); A.mus = { kind, bus, nodes: [songPlay(c, bus, from)], timers: [] }; return;
     }
     const c = A.ctx, bus = c.createGain(); bus.gain.setValueAtTime(0.0001, c.currentTime); bus.gain.exponentialRampToValueAtTime(.55, c.currentTime + 1.5); bus.connect(A.master);

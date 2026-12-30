@@ -3,7 +3,9 @@
 const DB = 'blitzsong', KEY = 'fusion';
 // tracks whose bars were measured: length, loop start, loop end (whole bars apart, both on a downbeat), one beat of overlap
 const KNOWN = [{ dur: 174.99, a: 41.06, b: 41.06 + 332 * 60 / 165, x: 60 / 165 }];
-export const Song = { name: '', buf: null, a: 0, b: 0, gain: .5, known: false, busy: null };
+export const Song = { name: '', buf: null, a: 0, b: 0, gain: .5, known: false, busy: null, on: true };
+try { Song.on = localStorage.getItem('blitzsongOff') !== '1'; } catch (e) { }
+export function songOn(v) { Song.on = v; try { localStorage.setItem('blitzsongOff', v ? '0' : '1'); } catch (e) { } }
 const open = () => new Promise((ok, no) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 async function tx(mode, fn) { const d = await open(); try { return await new Promise((ok, no) => { const t = d.transaction('f', mode), q = fn(t.objectStore('f')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); } }
 export function seam(buf, a, b, x) {
@@ -19,6 +21,7 @@ async function decode(ctx, bytes) {
   return Song.buf = buf;
 }
 export function songPrep(ctx) { // decoded shortly before it is needed: it takes about 65 MB
+  if (!Song.on) return Promise.resolve(null);
   if (Song.buf || !ctx || !Song.name) return Promise.resolve(Song.buf);
   return Song.busy || (Song.busy = tx('readonly', s => s.get(KEY)).then(f => f ? decode(ctx, f.data.slice(0)) : null).catch(() => null).finally(() => { Song.busy = null; }));
 }

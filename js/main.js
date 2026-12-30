@@ -2,7 +2,7 @@ import * as THREE from '../three.module.js';
 import { createBase } from './base.js';
 import { createGates } from './gate.js';
 import { createPower } from './power.js';
-import { Song, songPrep, songFree, songLoad, songSet, songDel } from './song.js';
+import { Song, songPrep, songFree, songLoad, songSet, songDel, songOn } from './song.js';
 import { A, SMP, bakeSounds, audioInit, setVol, S, updateListener, stopLoops, audioTick } from './audio.js';
 import { buildBlocks, preblock, bodyParts } from './blocks.js';
 import { createCrowd } from './crowd.js';
@@ -3286,7 +3286,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && A.
 addEventListener('keydown', e => {
   if (A.ctx && A.ctx.state !== 'running') audioInit();
   if (e.code === 'KeyC' && e.ctrlKey && e.shiftKey && e.altKey) { e.preventDefault(); openAdmBox(); return; }
-  if (chatOpen || !$('admBox').hidden) return;
+  if (e.code === 'KeyM' && e.ctrlKey && e.shiftKey && e.altKey) { e.preventDefault(); if ($('admBox').hidden) openSongBox(); return; }
+  if (chatOpen || !$('admBox').hidden || !$('songBox').hidden) return;
   if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Slash') && game.state !== 'loadout' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) { e.preventDefault(); openChat(e.code === 'Slash' ? '/' : ''); return; }
   if (e.code === 'Tab') {
     e.preventDefault(); if (e.repeat) return;
@@ -3356,11 +3357,26 @@ $('vol').addEventListener('input', e => { setVol(+e.target.value); save(); });
 // your own track for the fusion fight
 let songT = 0; const songUI = m => { $('songN').textContent = m || Song.name || '게임 전용 곡'; $('songDel').hidden = !Song.name; $('songTry').textContent = Song.name ? '이음새 듣기' : '미리 듣기'; };
 const songHush = () => { clearTimeout(songT); if (songT) { songT = 0; S.music(null); if (!story.on) songFree(); } };
+const songSwap = () => { if (story.on && A.mus && (A.mus.kind === 'theme' || A.mus.kind === 'fusion')) { S.music(null); S.music('fusion'); } }; // takes effect in the middle of the fight too
 $('songPick').onclick = () => { audioInit(); $('songF').click(); };
-$('songF').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; songHush(); songUI('읽는 중…'); try { await songSet(A.ctx, f); songUI(); } catch (er) { await songLoad(); songUI('이 파일은 쓸 수 없어요'); } if (!story.on) songFree(); };
-$('songTry').onclick = async () => { audioInit(); if (songT) { songHush(); return; } if (story.on) return; if (!Song.name) { S.music('fusion'); songT = setTimeout(songHush, 164000); } else if (await songPrep(A.ctx)) { S.music('fusion', Math.max(0, Song.b - 6)); songT = setTimeout(songHush, 14000); } };
+$('songF').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; audioInit(); songHush(); $('songAsk').hidden = true; songUI('읽는 중…'); songSay('읽는 중…'); try { await songSet(A.ctx, f); songOn(true); songUI(); songSay('켜졌어요 · 융합체전에서 이 곡이 나와요', 1600); songSwap(); } catch (er) { await songLoad(); songUI('이 파일은 쓸 수 없어요'); songSay('이 파일은 쓸 수 없어요'); } if (!story.on) songFree(); };
+$('songTry').onclick = async () => { audioInit(); if (songT) { songHush(); return; } if (story.on) return; if (!Song.name || !Song.on) { S.music('fusion'); songT = setTimeout(songHush, 164000); } else if (await songPrep(A.ctx)) { S.music('fusion', Math.max(0, Song.b - 6)); songT = setTimeout(songHush, 14000); } };
 $('songDel').onclick = async () => { songHush(); await songDel().catch(() => { }); songUI(); };
 songLoad().then(() => songUI());
+// Ctrl+Shift+Alt+M, then the code: turns the track kept in this browser on or off (the first time it asks for the file)
+let songBT = 0; const songClose = () => { clearTimeout(songBT); $('songBox').hidden = true; $('songCode').blur(); };
+const songSay = (m, close) => { if ($('songBox').hidden) return; $('songMsg').textContent = m; clearTimeout(songBT); if (close) songBT = setTimeout(songClose, close); };
+$('songAsk').onclick = () => $('songF').click();
+function openSongBox() { clearTimeout(songBT); $('songAsk').hidden = true; $('songBox').hidden = false; $('songCode').value = ''; input.keys = {}; input.L = input.R = false; $('songMsg').textContent = !Song.name ? '코드를 입력하고 Enter' : Song.on ? '지금 켜져 있어요 · 코드를 넣으면 꺼져요' : '지금 꺼져 있어요 · 코드를 넣으면 켜져요'; $('songCode').focus(); }
+$('songCode').addEventListener('keydown', e => {
+  e.stopPropagation(); if (e.key === 'Escape') { songClose(); return; } if (e.key !== 'Enter') return;
+  const ok = $('songCode').value.trim() === ADM_CODE; $('songCode').value = '';
+  if (!ok) { songSay('코드가 틀렸어요'); S.empty && S.empty(); return; }
+  songHush();
+  if (!Song.name) { songSay('음악 파일을 골라 주세요 (처음 한 번만)'); $('songAsk').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); $('songF').click(); audioInit(); return; }
+  audioInit(); songOn(!Song.on); songSay(Song.on ? '켜졌어요 · 융합체전에서 내 곡이 나와요' : '꺼졌어요 · 게임 전용 곡이 나와요', 1600); songSwap();
+});
+$('songBox').addEventListener('mousedown', e => { if (e.target === $('songBox')) songClose(); });
 segPick('segSize', v => { game.size = +v; save(); renderModes(); });
 segPick('segDiff', v => { game.diff = v; save(); });
 segSet('segSize', game.size); segSet('segDiff', game.diff);
@@ -5490,7 +5506,7 @@ function xrayBot(b, on) {
 // (and is still alive and in sight) is always the first choice, then the closest visible enemy
 function aimbotTick() {
   const stop = () => { ADM.lockT = null; if (ADM.aimFire) { ADM.aimFire = false; input.L = false; } };
-  if (!player.alive || !inPlay() || game.menuOpen || chatOpen || !$('admBox').hidden) return stop();
+  if (!player.alive || !inPlay() || game.menuOpen || chatOpen || !$('admBox').hidden || !$('songBox').hidden) return stop();
   const eye = new V3(player.pos.x, player.pos.y + player.eye, player.pos.z), vis = [];
   for (const b of targetsOfPlayer()) {
     if (!b.alive && b.alive !== undefined) continue;
