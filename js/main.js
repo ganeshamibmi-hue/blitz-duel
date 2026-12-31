@@ -1397,7 +1397,7 @@ function explode(p, n, cfg) {
   if (!cfg.remote && !(game.mode === 'online' && owner === player)) for (const b of enemiesOf(owner)) {
     if (b === player) continue;
     const c = new V3(b.pos.x, b.pos.y + .9, b.pos.z), d = c.distanceTo(p);
-    if (b === cfg.direct || d < R) { const dm = (b === cfg.direct ? cfg.dmg : lerp(cfg.dmg * .9, 20, d / R)) * mul; if (b.mob) { blastQ.push({ b, dm, src: WD.find(w => w.name === cfg.name) || { name: cfg.name }, p, own: owner, d }); continue; } hurt(b, dm, owner, { name: cfg.name, p: c }); b.vel.addScaledVector(c.clone().sub(p).normalize(), 8 * Math.max(0, 1 - d / R)); b.vel.y += 4; b.onGround = false; }
+    if (b === cfg.direct || d < R) { const dm = (b === cfg.direct ? cfg.dmg : lerp(cfg.dmg * .9, 20, d / R)) * mul; if (b.mob) { blastQ.push({ b, dm, src: WD.find(w => w.name === cfg.name) || { name: cfg.name }, p, own: owner, d, R }); continue; } coreBlast.p.copy(p); coreBlast.r = b === cfg.direct ? 99 : R; hurt(b, dm, owner, { name: cfg.name, p: c }); coreBlast.r = 0; b.vel.addScaledVector(c.clone().sub(p).normalize(), 8 * Math.max(0, 1 - d / R)); b.vel.y += 4; b.onGround = false; }
   }
   if (blastQ.length > 1) blastQ.sort((a, b) => a.d - b.d);
   if (owner === player && !cfg.remote) power.onBlast(p, cfg);
@@ -1429,8 +1429,8 @@ function explode(p, n, cfg) {
 const blastQ = [], _bk = new V3();
 function blastTick(dt) {
   for (let i = 0, n = Math.min(blastQ.length, Math.max(4, Math.ceil(blastQ.length / 9))); i < n; i++) {
-    const { b, dm, src, p, own } = blastQ.shift(); if (!b.alive) continue; const c = botChest(b), k = Math.max(0, 1 - c.distanceTo(p) / 7);
-    if (own === player) damageBot(b, dm, false, src, c, false, true); else hurt(b, dm, own, { name: src.name, p: c });
+    const { b, dm, src, p, own, R } = blastQ.shift(); if (!b.alive) continue; const c = botChest(b), k = Math.max(0, 1 - c.distanceTo(p) / 7);
+    coreBlast.p.copy(p); coreBlast.r = R || 0; if (own === player) damageBot(b, dm, false, src, c, false, true); else hurt(b, dm, own, { name: src.name, p: c }); coreBlast.r = 0;
     _bk.subVectors(c, p).normalize(); b.vel.addScaledVector(_bk, 8 * k); b.vel.y += 4; b.onGround = false;
   }
 }
@@ -1789,7 +1789,7 @@ function pickTarget(b) {
 function igniteEnt(b, t, src) { if (!b.alive || !src || (b === player && (src === player || !isEnemy(src, player))) || (b.prot > 0)) return; b.burnT = Math.max(b.burnT, t); b.burnSrc = src; }
 function damageBot(b, dmg, head, w, p, melee, quiet) {
   if (!b.alive || !isEnemy(player, b) || b.prot > 0) return;
-  if (b.bossKind) { dmg = bossDmg(b, dmg, p, true); if (dmg <= 0) return; }
+  if (b.bossKind) { dmg = bossDmg(b, dmg, p, true, melee || quiet && w && w.range); if (dmg <= 0) return; }
   b.hurtBy = player; b.hurtT = now;
   if (isRotW(w)) { dmg *= rk(w); b.rotUntil = now + 5; b.rotK = isAwk(w) ? .65 : .8; if (once('rot', .03)) { burst(p || new V3(b.pos.x, b.pos.y + 1, b.pos.z), 6, null, 3, rotHex(w), .45); if (Math.random() < .3) S.squelch(p || b.pos); } }
   if (ADM.on && ADM.dmg != null) dmg = ADM.dmg;
@@ -4550,8 +4550,15 @@ function updateAcid(dt) {
     if (hit || p.y < FY[4] + .05 || a.t > 3) { burst(p, 26, new V3(0, 1, 0), 5, 0x9aff2a, .6); puff(p, new V3(0, .6, 0), .4, 1.6, .9, .45, 0x5a8a2a); S.squelch(p); scene.remove(a.m); scene.remove(a.r); story.acid.splice(i, 1); }
   }
 }
-const coreW = new V3();
-function bossDmg(b, dmg, p, byPlayer) {
+// coreBlast: the explosion being dealt out right now (its damage point is the chest, not where it went off)
+const coreW = new V3(), coreBlast = { p: new V3(), r: 0 };
+// the shot stops on the body in front of the heart: what counts is whether its line runs through the open ribs
+function coreLine(b, p) {
+  const ex = player.pos.x, ey = player.pos.y + player.eye, ez = player.pos.z, dx = p.x - ex, dy = p.y - ey, dz = p.z - ez, L = Math.hypot(dx, dy, dz) || 1, cx = coreW.x - ex, cy = coreW.y - ey, cz = coreW.z - ez;
+  if (cx * Math.sin(b.yaw) + cz * Math.cos(b.yaw) < 0) return false; // from behind there is no opening
+  const t = (cx * dx + cy * dy + cz * dz) / L; return t > 0 && cx * cx + cy * cy + cz * cz - t * t < .8;
+}
+function bossDmg(b, dmg, p, byPlayer, wide) {
   if (b.zkind === 'coach') { b.slowT = Math.max(b.slowT, .18); if (byPlayer && Math.random() < .08) hint('도망쳐!', 1.4); return 0; }
   if (b.zkind === 'pe') { if (Math.random() < .5) { const q = p || botChest(b); spark(q, new V3(rand(-3, 3), rand(1, 4), rand(-3, 3)), 0xfff0a0, .25, 6); burst(q, 6, null, 6, 0xfff0a0, .2); if (byPlayer) { S.ricochet(q); dmgNumber(q, '튕김', false); } return 0; } return dmg; }
   if (b.zkind === 'shard') { // the pieces of the heart are the heart: what hits one, hits all of it
@@ -4562,7 +4569,7 @@ function bossDmg(b, dmg, p, byPlayer) {
     if (b.trans || b.ph === 'trans' || b.ph === 'inject' || b.sink > .5) return 0;
     if (b.ph === 'down') { if (byPlayer && now - (b.noT || -9) > 2) { b.noT = now; hint('총으로는 못 죽인다! 회복제를 꽂아라', 2); } return 0; }
     if (b.ph === 'sky') return dmg;
-    if (b.ph === 'rest' && !b.coreHit && p) { b.fx.core.getWorldPosition(coreW); if (p.distanceTo(coreW) < .75) { b.coreHit = true; const d = b.maxHp * .2; worldFlash(coreW, 0xff4020, 14, .4, 18); burst(coreW, 60, null, 9, 0xff4020, .8); S.roar(b.pos, 2.4); shake = Math.max(shake, .3); message('핵 적중!', '−20%', 1.4); b.phT = Math.min(b.phT, .6); return d; } }
+    if (b.ph === 'rest' && !b.coreHit && p) { b.fx.core.getWorldPosition(coreW); if (wide || p.distanceTo(coreW) < 1 || byPlayer && coreLine(b, p) || coreBlast.r && coreBlast.p.distanceTo(coreW) < coreBlast.r) { b.coreHit = true; const d = b.maxHp * .2; worldFlash(coreW, 0xff4020, 14, .4, 18); burst(coreW, 60, null, 9, 0xff4020, .8); S.roar(b.pos, 2.4); shake = Math.max(shake, .3); message('핵 적중!', '−20%', 1.4); b.phT = Math.min(b.phT, .6); return d; } }
     if (Math.random() < .5) { if (byPlayer) dmgNumber(p || botChest(b), '무효', false); return 0; }
     return dmg;
   }
