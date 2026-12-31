@@ -36,7 +36,7 @@ export function move(b, dt, o) {
   if (!ground) { m.air = damp(m.air, 1, 12, dt); m.vy = b.vel.y; m.wasAir = true; } else { if (m.wasAir) { m.wasAir = false; m.dv += clamp(-m.vy, 0, 14) * .26; for (const f of m.f) { f.s = -1; plant(f, f.x, f.z); } } m.air = damp(m.air, 0, 18, dt); }
   m.dv += (-190 * m.drop - 19 * m.dv) * dt; m.drop = clamp(m.drop + m.dv * dt, -.05, .4);
   // --- flinch when hurt
-  if (b.hp < m.hp - .5) { const q = clamp((m.hp - b.hp) / 40, .25, 1); m.fpv += (Math.random() < .3 ? -2.2 : 3.4) * q; m.frv += (Math.random() - .5) * 8 * q; } m.hp = b.hp;
+  if (b.hp < m.hp - .5) { const q = clamp((m.hp - b.hp) / 40, .25, 1) * (b.heavy || 1); m.fpv += (Math.random() < .3 ? -2.2 : 3.4) * q; m.frv += (Math.random() - .5) * 8 * q; } m.hp = b.hp;
   m.fpv += (-150 * m.fp - 15 * m.fpv) * dt; m.fp += m.fpv * dt; m.frv += (-150 * m.fr - 15 * m.frv) * dt; m.fr += m.frv * dt;
   // --- gait clock: longer strides and shorter ground contact the faster you go
   const W = (b.hipW || HX) * lerp(1.15, .55, r) * (b.wide || 1);
